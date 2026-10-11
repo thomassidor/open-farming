@@ -1,15 +1,19 @@
 // Colours shared by the map and the UI.
+import type { JobKind } from '../sim/data';
 
 /** Outline colours for the neighbours' fields, by `Rival.colour`. Kept clear of your yellow and leased blue. */
 export const RIVAL_COLOURS = ['#ff8a7a', '#c7a2ff', '#74e0a8', '#ffad5c'];
 
 /** Colour of the strip left behind by each kind of field work. */
-export const WORK_COLOR: Record<string, string> = {
+export const WORK_COLOR: Record<JobKind, string> = {
   plow: '#6e4b33',
   sow: '#5a4430',
   harvest: '#cdb47c',
   mow: '#8fbf62',
   spread: '#9a8a6a',
+  // A sprayed crop looks freshly glossy; a hoed one shows a little soil between the rows.
+  spray: '#4c7d40',
+  weed: '#7a6446',
 };
 
 /** Body colours: your own machines are red, contractors' blue (and a yellow combine). */

@@ -6,9 +6,9 @@
 // buildings or animals. Once a month a neighbour pays its bills and may buy or lease one more field
 // from the nearby ones the geo layer listed for it. Each neighbour draws from its own random
 // stream, so a game without neighbours rolls exactly the same weather and prices as before.
-import { CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECONOMY, FERTILISER_N, FERTILISER_PER_HA, STRAW_CHOPPED_N, type CropId } from './data';
+import { CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROP_PROTECTION_PER_HA, CROPS, ECONOMY, SPREADS, STRAW_CHOPPED_N, type CropId } from './data';
 import { inWindow, type GameDate } from './calendar';
-import { addNitrogen, clearHarvest, expectedYield, fertilityFactor, growFieldDay, harvestQuality, isDrought, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
+import { addLime, addNitrogen, clearHarvest, expectedYield, fertilityFactor, growFieldDay, harvestQuality, isDrought, limeFactor, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
 import { annualLease, areaPaymentFor, creditLine, formatMoney, landPrice, price, startBudget, startLoanInstalment } from './economy';
 import { contractorWait, leavesStraw } from './jobs';
 import { makeField } from './commands';
@@ -52,10 +52,12 @@ const WORKING_CAPITAL_PER_HA = 5_000;
 
 const ARABLE: CropId[] = ['winterWheat', 'springBarley', 'oats', 'winterRapeseed'];
 const STYLE: Record<Temper, Style> = {
-  careful: { reserve: 400_000, leaseAbove: 450_000, borrows: false, expandChance: 0.2, fertiliseBelow: 0.9, crops: ARABLE, harvestDelay: [24, 72] },
-  steady: { reserve: 350_000, leaseAbove: 200_000, borrows: false, expandChance: 0.3, fertiliseBelow: 0.8, crops: ARABLE, harvestDelay: [12, 48] },
-  bold: { reserve: 150_000, leaseAbove: 60_000, borrows: true, expandChance: 0.45, fertiliseBelow: 0.6, crops: [...ARABLE, 'potatoes'], harvestDelay: [0, 24] },
+  careful: { reserve: 400_000, leaseAbove: 450_000, borrows: false, expandChance: 0.2, fertiliseBelow: 0.9, crops: [...ARABLE, 'winterRye'], harvestDelay: [24, 72] },
+  steady: { reserve: 350_000, leaseAbove: 200_000, borrows: false, expandChance: 0.3, fertiliseBelow: 0.8, crops: [...ARABLE, 'fieldBeans'], harvestDelay: [12, 48] },
+  bold: { reserve: 150_000, leaseAbove: 60_000, borrows: true, expandChance: 0.45, fertiliseBelow: 0.6, crops: [...ARABLE, 'potatoes', 'sugarBeet'], harvestDelay: [0, 24] },
 };
+/** Neighbours lime a field when its lime falls below this. */
+const LIME_BELOW = 0.45;
 
 /**
  * Bring in the neighbours, right after `startFarm`. Each one starts like the player: the same
@@ -128,7 +130,8 @@ function daysLeft(doy: number, w: { from: number; to: number }): number {
 /** What a hectare of this crop should earn here after seed and harvesting, if sown in its window. */
 function cropMargin(s: GameState, f: FieldState, crop: CropId): number {
   const c = CROPS[crop];
-  const tonnes = c.baseYield * soilFactor(f.soil) * fertilityFactor(f.nitrogen) * rotationFactor(f.history, crop, tuning(s).rotationPenalty);
+  const tonnes =
+    c.baseYield * soilFactor(f.soil, c.soilWeight) * fertilityFactor(f.nitrogen) * limeFactor(f, crop) * rotationFactor(f.history, crop, tuning(s).rotationPenalty);
   return tonnes * price(s, c.product) - c.seedCostPerHa - harvestCostPerHa(crop);
 }
 
@@ -163,9 +166,20 @@ function maybeSow(s: GameState, r: Rival, f: FieldState, doy: number) {
   // Sowing is spread over the window, not all on its first day, but never left too late.
   if (daysLeft(doy, w) > 7 && rand(r) > 0.12) return;
   const fertilise = f.nitrogen < STYLE[r.temper].fertiliseBelow;
-  r.money -= f.ha * (CONTRACTOR_PER_HA.plow + CONTRACTOR_PER_HA.sow + CROPS[crop].seedCostPerHa + (fertilise ? CONTRACTOR_PER_HA.spread + FERTILISER_PER_HA : 0));
+  const lime = f.lime < LIME_BELOW;
+  // Neighbours always spray, so their crops stay clean; it is part of the cost of sowing.
+  const spread = (p: number) => CONTRACTOR_PER_HA.spread + p;
+  r.money -=
+    f.ha *
+    (CONTRACTOR_PER_HA.plow + CONTRACTOR_PER_HA.sow + CROPS[crop].seedCostPerHa + CROP_PROTECTION_PER_HA +
+      (fertilise ? spread(SPREADS.fertiliser.perHa) : 0) +
+      (lime ? spread(SPREADS.lime.perHa) : 0));
   plowField(f);
-  if (fertilise) addNitrogen(f, FERTILISER_N);
+  if (fertilise) {
+    addNitrogen(f, SPREADS.fertiliser.n);
+    addLime(f, SPREADS.fertiliser.lime);
+  }
+  if (lime) addLime(f, SPREADS.lime.lime);
   prepareSowing(s, f, crop, doy);
   r.work[f.id] = { kind: 'sow', crop, doneHour: s.hour + contractorWait(s, 'sow', doy) + 24 + Math.floor(rand(r) * 48) };
 }

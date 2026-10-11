@@ -1,5 +1,6 @@
 import { CROPS, SPECIES } from '../../sim/data';
 import { expectedYield } from '../../sim/crops';
+import { exposed } from '../../sim/protection';
 import type { FieldState, GameState } from '../../sim/state';
 import { MOW_FROM, SeasonStrip, grazersText, progressOf } from '../FieldPanel';
 import { useGame, useStore } from '../store';
@@ -74,6 +75,11 @@ function FieldRow({ g, f, on }: { g: GameState; f: FieldState; on: boolean }) {
           </span>
           {ready && <span className={`tag ${ready.rank < 3 ? 'ready' : ''}`}>{ready.label}</span>}
           {reminder && <span className="tag" title="You'll get a reminder when sowing opens">🔔 {CROPS[reminder.crop].name}</span>}
+          {exposed(f) && Math.max(f.weeds, f.pests, f.disease) >= 0.3 && (
+            <span className="tag" title="Weeds, pests or disease are getting a hold: see Crop care in the field">
+              🐞 Needs care
+            </span>
+          )}
         </div>
         <SeasonStrip steps={steps} compact />
         <div className="field-row-foot small">

@@ -24,7 +24,7 @@ export function waitingReason(g: GameState, job: Job): string {
   if (job.brokenUntil !== undefined && g.hour < job.brokenUntil) return `🔧 Broken down: back at work about ${at(job.brokenUntil)}.`;
   if (!isWorkHour(toDate(g.hour).hour)) return '⏸ Waiting for morning: field work runs 6:00–20:00.';
   const block = weatherBlock(g.weather, kind);
-  if (block === 'rain') return `⏸ Waiting for dry weather: too wet to ${kind === 'mow' ? 'mow' : 'harvest'}.`;
+  if (block === 'rain') return `⏸ Waiting for dry weather: too wet to ${kind === 'mow' ? 'mow' : kind === 'spray' ? 'spray' : 'harvest'}.`;
   if (block === 'wet') return '⏸ The ground is waterlogged. Waiting for it to dry out.';
   return `⏸ Waiting for the ${block === 'snow' ? 'snow' : 'storm'} to pass.`;
 }
