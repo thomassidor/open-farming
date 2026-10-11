@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { PROVIDERS, activeProvider, getToken, isUsable, saveProviderChoice, setToken } from '../../map/imagery/providers';
+import { useStore } from '../store';
+
+export function SettingsPanel() {
+  const map = useStore((s) => s.map);
+  const toast = useStore((s) => s.toast);
+  const [current, setCurrent] = useState(activeProvider().id);
+  const [tokens, setTokens] = useState<Record<string, string>>(() =>
+    Object.fromEntries(PROVIDERS.filter((p) => p.tokenEnv).map((p) => [p.id, getToken(p) ?? ''])),
+  );
+
+  const choose = (id: string) => {
+    const p = PROVIDERS.find((x) => x.id === id)!;
+    if (p.tokenEnv) setToken(p, tokens[id] || null);
+    if (!isUsable(p)) return toast(`${p.name} needs a token.`, 'error');
+    saveProviderChoice(id);
+    map?.setImagery(p);
+    setCurrent(id);
+  };
+
+  return (
+    <>
+      <h3>Aerial imagery</h3>
+      {PROVIDERS.map((p) => (
+        <div key={p.id} className={`provider ${current === p.id ? 'on' : ''}`}>
+          <label>
+            <input type="radio" name="imagery" checked={current === p.id} onChange={() => choose(p.id)} />
+            <strong>{p.name}</strong>
+          </label>
+          <div className="muted small">{p.attribution}</div>
+          {p.tokenEnv && (
+            <div className="buy-row">
+              <input
+                type="password"
+                placeholder="Token"
+                value={tokens[p.id] ?? ''}
+                onChange={(e) => setTokens({ ...tokens, [p.id]: e.target.value })}
+              />
+              <button className="btn small" onClick={() => choose(p.id)}>
+                Use
+              </button>
+              <span className="muted small">{p.tokenHelp}</span>
+            </div>
+          )}
+        </div>
+      ))}
+      <p className="muted small">Tokens are stored only in this browser.</p>
+      <h3>Controls</h3>
+      <ul className="muted small keys">
+        <li>Click a field to select it; drag to pan; scroll to zoom</li>
+        <li>Space: pause/resume · 1–4: game speed</li>
+        <li>R / Shift+R: rotate a building while placing · Esc: cancel</li>
+      </ul>
+      <p className="muted small">
+        Fields © Landbrugsstyrelsen (Marker 2026) · Roads © OpenStreetMap contributors
+      </p>
+    </>
+  );
+}

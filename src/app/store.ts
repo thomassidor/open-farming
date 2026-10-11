@@ -1,0 +1,169 @@
+import { create } from 'zustand';
+import type { BuildingType } from '../sim/data';
+import type { GameState, LogEntry } from '../sim/state';
+import type { Region } from '../geo/region';
+import { DEFAULT_REGION, REGIONS } from '../geo/regions';
+import type { MapPick, MapView } from '../map/MapView';
+
+/** Game hours per real second for each speed setting. */
+export const SPEEDS = [0, 0.5, 2, 8, 48];
+export const SPEED_LABELS = ['Pause', 'Calm', 'Normal', 'Fast', 'Very fast'];
+
+export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'rivals' | 'log' | 'settings' | 'saves';
+
+export interface Notice {
+  id: number;
+  msg: string;
+  fieldId?: string;
+}
+
+export interface Toast {
+  id: number;
+  msg: string;
+  kind: LogEntry['kind'] | 'error';
+}
+
+interface Store {
+  /** The region to farm in; the map follows it. Remembered per browser. */
+  regionId: string;
+  region: Region | null;
+  /** A loaded game waiting for its region's map to load. */
+  pendingGame: GameState | null;
+  game: GameState | null;
+  map: MapView | null;
+  /** Bumped whenever the game state changes, so components re-render. */
+  rev: number;
+  speed: number;
+  selectedFieldId: string | null;
+  hover: { id: string; x: number; y: number } | null;
+  /** The map icon whose popup is open, and where it was. */
+  picked: { pick: MapPick; at: [number, number] } | null;
+  /** Placement mode: a new building, or moving the building with id `moving`. */
+  placing: { type: BuildingType; rotation: number; moving?: string } | null;
+  panel: PanelId | null;
+  toasts: Toast[];
+  /** Reminders that stay on screen until the player deals with them. */
+  notices: Notice[];
+  /** Day/night cycle: the map darkens after sunset and the lights come on. Remembered per browser. */
+  dayNight: boolean;
+
+  bump(): void;
+  /** Run a command against the game state; shows its error as a toast. */
+  act(fn: (s: GameState) => string | null): boolean;
+  toast(msg: string, kind?: Toast['kind']): void;
+  notify(msg: string, fieldId?: string): void;
+  dismiss(id: number): void;
+  setPanel(p: PanelId | null): void;
+  toggleDayNight(): void;
+  /** Start-screen choice of where to farm. Loads that region's map. */
+  chooseRegion(id: string): void;
+  /** Play a loaded or imported game, switching the map to its region if need be. */
+  openGame(g: GameState): void;
+}
+
+let toastId = 1;
+
+const REGION_KEY = 'open-farming:region';
+function storedRegion(): string {
+  try {
+    const id = localStorage.getItem(REGION_KEY);
+    return id && REGIONS[id] ? id : DEFAULT_REGION;
+  } catch {
+    return DEFAULT_REGION;
+  }
+}
+
+const DAYNIGHT_KEY = 'open-farming:daynight';
+function storedDayNight(): boolean {
+  try {
+    return localStorage.getItem(DAYNIGHT_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export const useStore = create<Store>((set, get) => ({
+  regionId: storedRegion(),
+  region: null,
+  pendingGame: null,
+  game: null,
+  map: null,
+  rev: 0,
+  speed: 2,
+  selectedFieldId: null,
+  hover: null,
+  picked: null,
+  placing: null,
+  panel: null,
+  toasts: [],
+  notices: [],
+  dayNight: storedDayNight(),
+
+  bump: () => set((s) => ({ rev: s.rev + 1 })),
+  act(fn) {
+    const g = get().game;
+    if (!g) return false;
+    const err = fn(g);
+    if (err) get().toast(err, 'error');
+    get().bump();
+    return !err;
+  },
+  notify(msg, fieldId) {
+    set((s) => ({ notices: [...s.notices, { id: toastId++, msg, fieldId }] }));
+  },
+  dismiss(id) {
+    set((s) => ({ notices: s.notices.filter((n) => n.id !== id) }));
+  },
+  toast(msg, kind = 'info') {
+    const id = toastId++;
+    set((s) => ({ toasts: [...s.toasts.slice(-4), { id, msg, kind }] }));
+    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' ? 4000 : 5500);
+  },
+  setPanel: (p) => set((s) => ({ panel: s.panel === p ? null : p })),
+  toggleDayNight() {
+    const dayNight = !get().dayNight;
+    set({ dayNight });
+    try {
+      localStorage.setItem(DAYNIGHT_KEY, dayNight ? '1' : '0');
+    } catch {
+      // private mode or blocked storage: the toggle still works for this visit
+    }
+  },
+  chooseRegion(id) {
+    if (!REGIONS[id] || id === get().regionId) return;
+    set({ regionId: id, game: null, selectedFieldId: null, hover: null });
+    try {
+      localStorage.setItem(REGION_KEY, id);
+    } catch {
+      // the choice still holds for this visit
+    }
+  },
+  openGame(g) {
+    const st = get();
+    const fresh = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null };
+    if (g.regionId === st.region?.id) {
+      set({ ...fresh, game: g, rev: st.rev + 1 });
+      st.map?.setSelected(null);
+      st.map?.setPlacement(null);
+      if (g.homeFieldId) st.map?.flyToField(g.homeFieldId);
+      return;
+    }
+    if (!REGIONS[g.regionId]) return st.toast('This save is from a place the game no longer knows.', 'error');
+    // The map is rebuilt for the save's region; App hands over the game once it's ready.
+    set({ ...fresh, game: null, pendingGame: g, regionId: g.regionId });
+  },
+}));
+
+/** Re-render on game changes and return the current state. */
+export function useGame(): GameState {
+  useStore((s) => s.rev);
+  return useStore.getState().game!;
+}
+
+// Handy for debugging and automated browser checks.
+if (import.meta.env.DEV) {
+  (window as any).__of = useStore;
+  void Promise.all([import('../sim/commands'), import('../sim/jobs'), import('../sim/state'), import('../sim/rivals'), import('../geo/rivals')]).then(([commands, jobs, state, rivals, geoRivals]) => {
+    (window as any).__ofsim = { ...commands, ...jobs, ...state, ...rivals, ...geoRivals };
+  });
+}

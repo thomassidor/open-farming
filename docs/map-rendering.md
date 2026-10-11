@@ -1,0 +1,113 @@
+# Map and rendering
+
+All drawing goes through MapLibre GL in `src/map/MapView.ts`. The game is 2D top-down: aerial imagery underneath, with GeoJSON layers and canvas-drawn sprites on top.
+
+## Scale: metres to pixels
+MapLibre uses **512 px tiles**, so at zoom `z` and latitude `lat`:
+
+```
+mpp(z) = 78271.52 × cos(lat) / 2^z      // metres per CSS pixel
+```
+
+Anything that should keep its real size uses an `['interpolate', ['exponential', 2], ['zoom'], …]` expression built from `mpp`. Because `mpp` halves each zoom level, base-2 interpolation between two stops is exact. Examples:
+- **Building roofs:** `icon-size = (1 / BUILDING_PX_PER_M) / mpp(z)` between zoom 10 and 24. Exact, with no boost.
+- **Animals and machines (`entities` layer):** true size scaled by a "boost" at low zoom so they stay visible: ×14 at z13, ×7 at z15, ×3 at z17, ×1.5 at z19, ×1 at z22.
+- **Cars:** a milder boost (×8 at z13 down to ×1), so they read as traffic rather than blobs.
+- **Worked strips:** line width is computed in JavaScript every frame (`spacing / mpp`) and set as the feature's `px` property.
+
+## Layer order (bottom to top)
+
+| Layer | Source | Notes |
+|---|---|---|
+| `bg` | n/a | Background colour shown while tiles load. |
+| `imagery` | `imagery` (raster) | From the active provider. Replaced by `setImagery()`. |
+| `roads` | `roads` | Region roads (subtle). |
+| `fields-hit` | `fields` | Near-invisible fill used for hover and click picking. Feature-state `hover`, `selected`, `owned`, `tenure`. |
+| `farm-fill` | `farm` | Owned fields: `fill-pattern` from `directedPattern(patternId(field), dir)` (crop and stage texture, rows along the field). |
+| `work` | `work` | The strip a machine has worked so far. |
+| `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
+| `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
+| `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow. |
+| `buildings` | `farm-building-roofs` | Symbol layer: rotated roof sprite `bld-<type>` at the building centre. |
+| `night-shade`, `night-houses`, `night-farm`, `night-lamps`, `night-lamps-core` | `night-*` | Night overlay and lights (see below). Inserted before `ghost`. |
+| `ghost` | `ghost` | Building placement preview, green or red. |
+| `night-cars` | `traffic` | Headlight and tail-light glow under the cars. |
+| `traffic` | `traffic` | Ambient cars. |
+| `yards` | `yards` | Contractor yard signs (`mk-yard`), screen-sized. |
+| `entities` | `entities` | Machines (sort key z=10) and animals (z=1). |
+| `markers` | `markers` | "Work waiting" badges (`mk-waiting`) on fields whose job hasn't set off yet. |
+
+Visual properties that change come from **feature-state** (cheap) or from rebuilding GeoJSON in `syncFarm` (only when `visualKey` changes). `frame()` rewrites only `entities`, `work` and `traffic` each frame.
+
+## Assets (`src/assets/`)
+Every picture in the game, on the map and in the UI, comes from one registry in `src/assets/index.ts`. Each asset has an id, a group, a size in CSS px, an optional real length in metres, and a draw function.
+- **Drawn in code.** The drawing lives by kind: `crops.ts` (textures), `vehicles.ts` (tractors, combines, implements, cars), `animals.ts`, `buildings.ts` and `markers.ts`. Shared canvas helpers are in `draw.ts`, and colours used by both map and UI in `palette.ts`.
+- **Replaceable by files.** `src/assets/files/<id>.png` (or .webp, .svg, .jpg) replaces the drawing everywhere that asset appears, at the asset's size. `loadAssetFiles()` runs in `main.tsx` before anything renders, so the map can still register images synchronously. Open the app with `?assets` to see every id and size.
+- **One picture per thing.** Use the lookups rather than hard-coding ids: `machineAsset`, `animalAsset`, `buildingAsset`, `cropAsset`, `patternId(field)` and `jobAsset(state, job)`. In the UI, `AssetIcon`, `TileArt` and `TextureSwatch` (in `app/ui.tsx`) render them from cached data URLs drawn at 3× resolution.
+- **On the map**, every asset except bare implements is registered up front in `setup()` through `mapAssetIds()` and `mapImage()`, at pixel ratio 2 (`MAP_PIXEL_RATIO`). Adding images lazily through `styleimagemissing` left some tiles blank, so don't go back to that.
+- Crop textures are seamless 48 px tiles keyed by `p-<state>-<crop>-<stage>`, each crop with its own illustrated look per stage (`crops.ts`). `patternId(field)` maps a field to its texture.
+- **Crop rows follow the field.** Fill patterns can't rotate, so every texture with rows is also registered in 7 more directions as `<id>@<dir>`. `MapView` picks the nearest direction to the field's working lanes (`fieldAngle` → `patternDir` → `directedPattern`). The directions are small integer vectors (`DIRS` in `tiles.ts`), and the row spacing is chosen so the rows line up again one tile over, so turned tiles still have no seams. Pasture (`p-grass-*`) has no rows and comes in one direction only.
+- **Machines at work** are one sprite per job: a combine, or a `rig-<own|hire>-<small|large>-<implement>` with the implement hitched behind the tractor. Contractors bring large tractors. Your own job uses a large tractor if one is assigned to it.
+- Vehicle and animal sprites point **north**, and `icon-rotate` is the bearing in degrees clockwise from north. `assetMetresPerPx(id)` gives their real size, for scaling. Tractors and implements are drawn at `VEHICLE_PX_PER_M` (about 5.8 px per metre).
+- Building roofs are drawn at `BUILDING_PX_PER_M` = 4 px per metre, sized from `BUILDINGS[type].size` and coloured from `BUILDINGS[type].roof`:
+  - Pitched roofs have the ridge along the long side, a lit north plane and a shaded south plane.
+  - The farmhouse roof is hipped.
+  - Footprints rotate **anti-clockwise** (`Building.rotation`), so the icon uses `rotate: -rotation`.
+
+## Field work routes (`geo/fieldLanes.ts`)
+`fieldPath(polygon)` returns a back-and-forth route covering the field, in lon/lat with cumulative distance:
+1. Convert to a local metric frame and rotate so the **longest edge** is horizontal: farmers work along the long side.
+2. Lane spacing is `max(3, √area / 28)` m, so big fields don't get hundreds of lanes. Each lane is cut into the stretches inside the field, with a half-lane headland at each end.
+3. Stretches are grouped into **sections**: runs of lanes where exactly one stretch lines up with the next. Concave fields and fields with holes produce several sections.
+4. Sections are worked nearest-first. Every move between lanes or sections goes through a `Router`:
+   - A straight line if it stays inside the field.
+   - Otherwise the shortest path through points just inside the boundary's corners.
+   - If no such path exists, it retries with a tighter inset (0.3 m) for narrow necks.
+
+## Machines on the road (`geo/roads.ts`, `geo/dispatch.ts`)
+- `RoadNet` is a graph of major and minor roads **and farm tracks**, snapped to its largest connected part. `route(a, b)` drives straight onto the nearest road, takes the shortest path (Dijkstra), then drives straight off to the field's route start.
+- **Contractor yards:** OSM has no tag for machine contractors, so `contractorYards` picks the largest rural farmyards (clustered buildings with big sheds, outside villages, near a road), spread at least 1.8 km apart. Village A gets three.
+- **Own machines** set off from the machine shed nearest the field, or from the farmhouse if there is no shed.
+- **Clickable icons:** machines, animals, waiting badges and yard signs carry a flat `pick` property (`MapPick`). `MapView.pickAt` finds the topmost one within a few pixels of a click and reports it through `onPick`. `app/MapPopup.tsx` then shows a MapLibre popup with React content from the game state. Icons take the click and the hover tooltip ahead of the field underneath.
+- `MapView.frame` draws each job by its `jobPhase`: a waiting badge while queued, the machine along the road route while driving, the field route while working. When the work is done, the machine drives the same route home (`trips`, visual only) and disappears into the yard or shed.
+
+`pathUpTo(path, t)` gives the worked polyline and the machine's position and bearing at progress `t`. `MapView.pathFor(fieldId)` caches routes. Tests check that routes on U-shaped fields and fields with holes stay inside. Across all real fields, only about 66 m of roughly 1,900 km of routes leaves its field, all of it on one irregular edge field (f144).
+
+## Animals (in `MapView`)
+- Visual only: up to 60 sprites per herd, kept in `agents: Map<"herdId@fieldId", AgentGroup>`. When a herd moves, its key changes and it reappears in the new field.
+- Animals only choose targets they can reach in a straight line without leaving the pasture (`walkable`, which treats holes as outside). Sheep and pigs wander alone.
+- **Cows herd** (`HERDS`): the herd shares an anchor that rests 15–55 s, then ambles 40–120 m.
+  - Cows graze within `herdRadius(n)` of the anchor, a little ahead of it when it moves, and keep about 3 m apart.
+  - Each cow has its own `roam` value: about 25% are loners that graze 2–3× further out. There are also occasional excursions.
+  - Stragglers hurry back.
+- Speeds are in metres per animation-second: walking 3 m/s, the anchor 0.9 m/s.
+
+## Ambient traffic (`traffic.ts`)
+- **Network:** a graph built from `major` and `minor` road vertices. Junctions are vertices shared between ways. `track` and `path` roads are excluded.
+- **How busy each place is:** `geo/density.ts` counts real buildings within about 250 m to give a 0–1 town score per road node. That score drives:
+  - where cars spawn (weighted by length × busyness × town);
+  - which way they turn (straight on and busier roads preferred, pulled towards towns);
+  - local trips: 60% of new cars start from a dead-end street in town and usually "arrive home" at one.
+- **Entering and leaving:** gates are dead ends within 40 m of the region edge, where cars enter and leave.
+- **Volume and speed:** up to 180 cars, following `trafficLevel(hour)` (rush hours, quiet nights). Speeds are 22 m/s on major roads and 14 m/s on minor ones, and cars keep right (1.8 m from the centre line).
+- **Smoothing:** each car's drawn position eases towards its exact lane position over about 3 m of driving, and its heading over about 2.5 m. That rounds corners and makes U-turns into arcs.
+
+## Day and night (`night.ts`, `loop.ts`)
+- **Darkness:** each frame, `darkness(hour + fraction, lat)` from the sun sets the darkness (0–1). It eases only after jumps: toggling, crossing the Very fast threshold, or loading a game. At Very fast (48 h/s) it stays day to avoid strobing.
+- **Lights:**
+  - `night-shade` is a dark blue fill over the world, with opacity 0.68 × darkness.
+  - Each light has a threshold `th`. Its opacity is `clamp((darkness − th) / 0.08)`, so **lights come on one by one**: houses at 0.08–0.68, lamps at 0.28–0.40, the farmhouse at 0.15.
+  - House lights: 72% of OSM buildings, as a warm glow sized from the footprint area. Street lamps: every 32 m along major and minor roads where town > 0.12 (or > 0.05 on major roads). Farm lights follow your own buildings.
+  - Car lights use the `car-glow` sprite: beams and tail lights centred on the car, at 0.5 m per px.
+- **Sprites dim** to 1 − 0.4 × darkness. Night layers are hidden when darkness is 0, so they cost nothing by day.
+- The toggle lives in the store (`dayNight`, saved in `localStorage` under `open-farming:daynight`). It is on by default, and **N** or the 🌗/☀️ button switches it.
+
+## Imagery providers (`map/imagery/providers.ts`)
+```ts
+interface ImageryProvider { id; name; attribution; tiles: string[]; tileSize; maxZoom; tokenEnv?; tokenHelp? }
+```
+- `dataforsyningen-orto` (the default) is the Danish spring orthophoto WMTS `orto_foraar_webm_DAF` with the `DFD_GoogleMapsCompatible` matrix. It needs a token, replaced into `{token}`.
+- `esri-world-imagery` is the fallback when no token is set.
+- The token comes from `localStorage` (in-game Settings) or `VITE_DATAFORSYNINGEN_TOKEN`. `activeProvider()` picks the saved choice if it's usable, otherwise the first usable provider.
+- To add a source, append to `PROVIDERS`. `MapView.setImagery()` swaps the raster source under the other layers, and no game code depends on which provider is active.
+- Note: a browser app exposes its token. Use a free, domain-restricted token.
