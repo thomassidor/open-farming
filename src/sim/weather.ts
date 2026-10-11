@@ -33,7 +33,8 @@ export function nextMoisture(m: number, w: Weather): number {
 export function weatherBlock(w: { kind: Weather; soilMoisture: number }, job: JobKind): 'storm' | 'snow' | 'rain' | 'wet' | null {
   if (w.kind === 'storm' || w.kind === 'snow') return w.kind;
   const harvesting = job === 'harvest' || job === 'mow';
-  if (harvesting && w.kind === 'rain') return 'rain';
+  // Spray washes off in the rain, so the sprayer waits for a dry day too.
+  if ((harvesting || job === 'spray') && w.kind === 'rain') return 'rain';
   if (w.soilMoisture > (harvesting ? WET_SOIL.harvest : WET_SOIL.work)) return 'wet';
   return null;
 }

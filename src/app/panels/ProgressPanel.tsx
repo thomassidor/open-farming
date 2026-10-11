@@ -26,14 +26,14 @@ const COL = 206;
 const ROW = 88;
 const NODE_W = 174;
 const NODE_H = 72;
-const ROWS = 7;
+const ROWS = 11;
 const COLS = 4;
 /** Rows each branch's lane spans. */
 const LANES: { branch: Branch; from: number; to: number }[] = [
-  { branch: 'fields', from: 0, to: 1 },
-  { branch: 'machinery', from: 2, to: 3 },
-  { branch: 'livestock', from: 4, to: 5 },
-  { branch: 'business', from: 6, to: 6 },
+  { branch: 'fields', from: 0, to: 3 },
+  { branch: 'machinery', from: 4, to: 5 },
+  { branch: 'livestock', from: 6, to: 9 },
+  { branch: 'business', from: 10, to: 10 },
 ];
 
 const MILESTONE_ICON: Record<string, string> = {

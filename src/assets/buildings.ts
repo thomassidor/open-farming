@@ -84,6 +84,18 @@ const ROOFS: Record<BuildingType, (g: Ctx, w: number, h: number) => void> = {
     g.fillStyle = '#4a4a46';
     for (let x = 9; x < w - 9; x += 6) g.fillRect(x, h / 2 - 2, 3, 4);
   },
+  henhouse(g, w, h) {
+    pitchedRoof(g, w, h, { base: BUILDINGS.henhouse.roof, lines: 'ribs' });
+    // a row of little ventilation chimneys along the ridge, and skylights on the sunny side
+    for (let x = w * 0.08; x < w * 0.95; x += w * 0.12) {
+      g.fillStyle = '#4a4f45';
+      g.fillRect(x - 2, h / 2 - 2, 4, 4);
+      g.fillStyle = '#2c2f28';
+      g.fillRect(x - 1, h / 2 - 1, 2, 2);
+    }
+    g.fillStyle = 'rgba(214,232,240,0.7)';
+    for (let x = w * 0.14; x < w * 0.9; x += w * 0.24) g.fillRect(x, 6, 10, 8);
+  },
   pigsty(g, w, h) {
     pitchedRoof(g, w, h, { base: BUILDINGS.pigsty.roof, lines: 'ribs' });
     // round extraction fans along the ridge

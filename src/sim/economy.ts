@@ -1,4 +1,4 @@
-import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CROPS, ECO_BONUS_PER_HA, ECONOMY, ORGANIC, QUALITY, SPECIES, type Commodity, type Species } from './data';
+import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CROPS, ECO_BONUS_PER_HA, ECONOMY, ORGANIC, QUALITY, SPECIES, WILDFLOWER_BONUS_PER_HA, type Commodity, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
 import { log, type FieldState, type GameState } from './state';
@@ -86,7 +86,8 @@ export function areaPaymentFor(fields: FieldState[]): number {
   let total = 0;
   for (const f of fields) {
     const green = f.status === 'grass' || (f.status === 'growing' && !!f.crop && !!CROPS[f.crop].cover);
-    total += f.ha * (AREA_PAYMENT_PER_HA + (green ? ECO_BONUS_PER_HA : 0));
+    const meadow = f.status === 'growing' && f.crop === 'wildflowers';
+    total += f.ha * (AREA_PAYMENT_PER_HA + (meadow ? WILDFLOWER_BONUS_PER_HA : green ? ECO_BONUS_PER_HA : 0));
   }
   return Math.round(total);
 }
@@ -124,6 +125,13 @@ export function storageCapacity(s: GameState): number {
 
 export function storageUsed(s: GameState): number {
   return Object.values(s.storage).reduce((a, b) => a + b, 0);
+}
+
+/** Deliver a harvest straight to the factory at today's price (sugar beet). Returns the income. */
+export function sellDirect(s: GameState, c: Commodity, tonnes: number, quality = 1): number {
+  const income = tonnes * price(s, c) * quality * organicFactor(s, c);
+  addMoney(s, income, 'Crop sales');
+  return income;
 }
 
 /**

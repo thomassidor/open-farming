@@ -2,6 +2,7 @@ import { formatWindow, inWindow, toDate } from './calendar';
 import { CROPS } from './data';
 import { dailyAnimals } from './animals';
 import { dailyCrops } from './crops';
+import { dailyPressure } from './protection';
 import { monthlyBills, payAreaSupport, samplePrices, updateMarket } from './economy';
 import { CONTRACT_DUE, dailyContracts, offerContracts } from './contracts';
 import { checkGoals, newGoalYear } from './goals';
@@ -21,6 +22,7 @@ export function tickHour(s: GameState) {
     rollWeather(s, d.month);
     updateMarket(s);
     dailyCrops(s, d);
+    dailyPressure(s, d);
     dailyRivals(s, d);
     dailyAnimals(s, d);
     dailyContracts(s);

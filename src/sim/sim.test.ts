@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, newGame, rivalOwner, type FieldInfo, type GameState } from './state';
 import { acceptContract, buildFence, buyAnimals, buyField, leaseField, buyMachine, deliverContract, demolishBuilding, fieldPrice, machinePrice, moveBuilding, placeBuilding, relocateCost, repairCost, repairMachine, resaleValue, repayLoan, sell, sellAnimals, takeLoan, setSowReminder, startFarm, startOrganic, stopOrganic } from './commands';
-import { contractorWait, jobPhase, jobStint, jobWorking, quoteJob, startJob } from './jobs';
+import { contractorWait, jobBlocker, jobPhase, jobStint, jobWorking, quoteJob, startJob } from './jobs';
 import { tickHour, tickHours } from './tick';
 import { canWork, nextMoisture } from './weather';
 import { DRIFT_MAX, DRIFT_MIN, MONTHS_KEPT, addMoney, annualLease, landPrice, areaPayment, maxLoan, startBudget, fenceCost, gradeLabel, organicStatus, price, salePrice, storageCapacity, store, updateMarket } from './economy';
-import { dailyCrops, effectiveHa, expectedYield, harvestQuality, rotationFactor } from './crops';
+import { dailyCrops, effectiveHa, expectedYield, harvestQuality, limeFactor, pollinationFactor, rotationFactor, soilFactor } from './crops';
+import { outbreakReduction } from './protection';
 import { OFFER_DAYS } from './contracts';
 import { goalEvent, yearResult } from './goals';
 import { CATEGORY_GROUPS, WEEKS_KEPT, sampleFinance, statement } from './finance';
 import { inWindow, monthIndex, toDate } from './calendar';
-import { AREA_PAYMENT_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WEANER_PRICE, WET_SOIL } from './data';
-import { manureCapacity } from './animals';
+import { AREA_PAYMENT_PER_HA, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WEANER_PRICE, WET_SOIL } from './data';
+import { manureCapacity, spaceFor } from './animals';
 import { deserialize, serialize } from '../save/persistence';
 import { checkMilestones, learnNode, unlockAll, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
 import { addRivals, chooseCrop, playerNetWorth, rivalMaxLoan, rivalNetWorth, standings, type RivalSeed } from './rivals';
@@ -521,7 +522,15 @@ describe('market and contracts', () => {
   });
 
   it('leased barley after a break crop pays a living, not a fortune', () => {
-    const s = farm(11);
+    // Averaged over a few seeds, so one year's price luck doesn't decide it.
+    const perHa = [11, 12, 13, 14].map(leasedBarleyPerHa).reduce((a, b) => a + b, 0) / 4;
+    expect(perHa).toBeGreaterThan(1_500); // about 1,800–2,700 kr/ha after a 3.5% lease, depending on prices
+    expect(perHa).toBeLessThan(8_000);
+  });
+
+  /** One season of barley after rapeseed, done by contractors, net per hectare after a lease. */
+  function leasedBarleyPerHa(seed: number): number {
+    const s = farm(seed);
     const f = s.fields.f1;
     f.history = ['winterRapeseed'];
     expect(startJob(s, 'f1', 'plow', true)).toBeNull();
@@ -529,6 +538,9 @@ describe('market and contracts', () => {
     expect(startJob(s, 'f1', 'spread', true)).toBeNull();
     runUntil(s, () => !f.jobId, 10);
     expect(startJob(s, 'f1', 'sow', true, 'springBarley')).toBeNull();
+    // A sensible farmer sprays the weeds once they show.
+    runUntil(s, () => f.weeds > 0.15 && !f.jobId, 60);
+    expect(startJob(s, 'f1', 'spray', true, null, null, { product: 'herbicide' })).toBeNull();
     runUntil(s, () => f.status === 'ripe', 220);
     expect(startJob(s, 'f1', 'harvest', true)).toBeNull();
     runUntil(s, () => f.status === 'stubble', 20);
@@ -536,10 +548,8 @@ describe('market and contracts', () => {
     runUntil(s, () => toDate(s.hour).month === 12, 200);
     tickHours(s, 1);
     const net = yearResult(s, 1);
-    const perHa = (net - annualLease(f.value)) / effectiveHa(s, f);
-    expect(perHa).toBeGreaterThan(1_500); // about 2,700 kr/ha after a 3.5% lease
-    expect(perHa).toBeLessThan(8_000);
-  });
+    return (net - annualLease(f.value)) / effectiveHa(s, f);
+  }
 });
 
 describe('weather risk and machinery', () => {
@@ -1105,5 +1115,201 @@ describe('progression', () => {
     }
     expect(s.progress.points).toBeGreaterThanOrEqual(5);
     expect(s.progress.level).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('more crops, animals, fertilisers and crop care', () => {
+  /** Margin per hectare from the data alone: an ideal crop at base price, less seed and the contractor's harvest. */
+  function margin(crop: CropId, soil: number): number {
+    const c = CROPS[crop];
+    const harvest = c.harvestWith === 'potatoHarvester' ? CONTRACTOR_POTATO_HARVEST_PER_HA : CONTRACTOR_PER_HA.harvest;
+    return c.baseYield * soilFactor(soil, c.soilWeight) * COMMODITIES[c.product].basePrice - c.seedCostPerHa - harvest;
+  }
+
+  /** Plough, wait for the sowing window, sow and grow a crop to ripeness on the home field. */
+  function grow(s: GameState, crop: CropId, opts: { spray?: boolean } = {}) {
+    const f = s.fields.f1;
+    expect(startJob(s, 'f1', 'plow', true)).toBeNull();
+    runUntil(s, () => f.status === 'plowed', 20);
+    runUntil(s, () => inWindow(toDate(s.hour).dayOfYear, CROPS[crop].sowWindow), 365);
+    expect(startJob(s, 'f1', 'sow', true, crop)).toBeNull();
+    runUntil(s, () => f.status === 'growing', 20);
+    if (opts.spray) {
+      runUntil(s, () => f.weeds > 0.12 && !f.jobId, 200);
+      expect(startJob(s, 'f1', 'spray', true, null, null, { product: 'herbicide' })).toBeNull();
+    }
+    runUntil(s, () => f.status === 'ripe', 400);
+  }
+
+  it('gives each new crop a sensible margin against spring barley', () => {
+    const barley = margin('springBarley', 0.7);
+    expect(margin('winterRye', 0.7) / barley).toBeGreaterThan(0.8);
+    expect(margin('winterRye', 0.7) / barley).toBeLessThan(1.2);
+    expect(margin('winterRye', 0.45)).toBeGreaterThan(margin('springBarley', 0.45)); // rye is for poor soil
+    expect(margin('fieldBeans', 0.7) / barley).toBeGreaterThan(0.7);
+    expect(margin('sugarBeet', 0.7) / barley).toBeGreaterThan(1.5);
+    expect(margin('sugarBeet', 0.7) / barley).toBeLessThan(2.5);
+    expect(margin('maize', 0.7) / barley).toBeGreaterThan(0.6);
+    expect(margin('maize', 0.7) / barley).toBeLessThan(1.2);
+  });
+
+  it('beans feed the soil and break the cereal rotation', () => {
+    const s = farm();
+    const f = s.fields.f1;
+    f.nitrogen = 0.6;
+    grow(s, 'fieldBeans');
+    expect(startJob(s, 'f1', 'harvest', true)).toBeNull();
+    runUntil(s, () => f.status === 'stubble', 20);
+    expect(s.storage.beans).toBeGreaterThan(20);
+    expect(f.nitrogen).toBeGreaterThan(0.75); // fixed more than the harvest took
+    expect(rotationFactor(f.history, 'winterWheat', 0.08)).toBeGreaterThan(1);
+  });
+
+  it('sugar beet goes straight to the factory, and maize into the silage store', () => {
+    const s = farm();
+    s.money = 5e6;
+    grow(s, 'sugarBeet');
+    const before = s.ledger[1]?.['Crop sales'] ?? 0;
+    expect(startJob(s, 'f1', 'harvest', true)).toBeNull();
+    runUntil(s, () => s.fields.f1.status === 'stubble', 30);
+    expect(s.storage.sugarBeet).toBe(0);
+    expect((s.ledger[1]?.['Crop sales'] ?? 0) - before).toBeGreaterThan(100_000);
+
+    const t = farm();
+    t.money = 5e6;
+    grow(t, 'maize');
+    expect(quoteJob(t, t.fields.f1, 'harvest', false).reason).toMatch(/forage harvester/i);
+    expect(startJob(t, 'f1', 'harvest', true)).toBeNull();
+    runUntil(t, () => t.fields.f1.status === 'stubble', 30);
+    expect(t.storage.silage).toBeGreaterThan(80);
+    expect(t.storage.straw).toBe(0); // maize leaves no straw
+  });
+
+  it('untreated weeds, pests and disease cost a little on Relaxed and about twice that on Challenging', () => {
+    const lost = (difficulty: 'cozy' | 'hard', spray: boolean) => {
+      let sum = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const s = farm(seed);
+        s.difficulty = difficulty;
+        s.money = 5e6;
+        grow(s, 'springBarley', { spray });
+        sum += s.fields.f1.damage;
+      }
+      return sum / 6;
+    };
+    const cozy = lost('cozy', false);
+    expect(cozy).toBeGreaterThan(0.02);
+    expect(cozy).toBeLessThan(0.15);
+    expect(lost('hard', false) / cozy).toBeGreaterThan(1.6);
+    expect(lost('hard', false) / cozy).toBeLessThan(2.4);
+    // Spraying the weeds early saves more than the herbicide costs.
+    const saved = (cozy - lost('cozy', true)) * CROPS.springBarley.baseYield * COMMODITIES.barley.basePrice;
+    expect(saved).toBeGreaterThan(SPRAYS.herbicide.perHa);
+  });
+
+  it('organic farms may hoe and release ladybirds, but not spray chemicals', () => {
+    const s = farm();
+    expect(startOrganic(s)).toBeNull();
+    grow(s, 'springBarley');
+    const f = s.fields.f1;
+    expect(jobBlocker(s, f, 'spray', null, { product: 'insecticide' })).toMatch(/ripe/i);
+    f.status = 'growing';
+    f.growth = 0.2;
+    f.weeds = 0.4;
+    f.pests = 0.4;
+    expect(startJob(s, 'f1', 'spray', true, null, null, { product: 'herbicide' })).toMatch(/organic/i);
+    expect(startJob(s, 'f1', 'spray', true, null, null, { product: 'biocontrol' })).toBeNull();
+    runUntil(s, () => !f.jobId, 10);
+    expect(f.pests).toBeLessThan(0.25);
+    expect(startJob(s, 'f1', 'weed', true)).toBeNull();
+    runUntil(s, () => !f.jobId, 10);
+    expect(f.weeds).toBeLessThan(0.25);
+    expect(startJob(s, 'f1', 'spread', true, null, null, { source: 'fertiliser' })).toMatch(/organic/i);
+    expect(startJob(s, 'f1', 'spread', true, null, null, { source: 'pellets' })).toBeNull();
+  });
+
+  it('lime leaches away slowly, fertiliser sours the soil, and liming puts it right', () => {
+    const s = farm();
+    const f = s.fields.f1;
+    const start = f.lime;
+    tickHours(s, 24 * 365);
+    expect(start - f.lime).toBeCloseTo(LIME.lossPerYear, 2);
+    const before = f.lime;
+    expect(startJob(s, 'f1', 'spread', true, null, null, { source: 'fertiliser' })).toBeNull();
+    runUntil(s, () => !f.jobId, 10);
+    expect(f.lime).toBeLessThan(before - 0.02);
+    f.lime = 0.3;
+    expect(limeFactor(f, 'fieldBeans')).toBeLessThan(limeFactor(f, 'winterRye'));
+    expect(limeFactor(f, 'fieldBeans')).toBeGreaterThan(0.5);
+    expect(startJob(s, 'f1', 'spread', true, null, null, { source: 'lime' })).toBeNull();
+    runUntil(s, () => !f.jobId, 10);
+    expect(f.lime).toBeCloseTo(0.3 + SPREADS.lime.lime, 1);
+    expect(s.ledger[toDate(s.hour).year]['Lime']).toBeLessThan(0);
+  });
+
+  it('a wildflower meadow earns the biodiversity payment and keeps pests down', () => {
+    const s = farm();
+    expect(buyField(s, { ...PASTURE, realCrop: 'Vårbyg' })).toBeNull();
+    s.fields.f2.status = 'growing';
+    s.fields.f2.crop = 'wildflowers';
+    expect(areaPayment(s)).toBe((HOME.ha + PASTURE.ha) * AREA_PAYMENT_PER_HA + PASTURE.ha * WILDFLOWER_BONUS_PER_HA);
+    expect(outbreakReduction(s)).toBe(0.5);
+  });
+
+  it('laying hens, dairy goats and beehives pay modestly', () => {
+    const s = farm();
+    s.money = 5e6;
+    expect(buyField(s, PASTURE)).toBeNull();
+    expect(buildFence(s, 'f2')).toBeNull();
+    expect(buyAnimals(s, 'hen', 200, { kind: 'field', id: 'f2' })).toBeNull();
+    expect(buyAnimals(s, 'goat', 10, { kind: 'field', id: 'f2' })).toBeNull();
+    expect(buyAnimals(s, 'bees', 10, { kind: 'field', id: 'f1' })).toBeNull(); // no fence needed
+    s.fields.f1.status = 'growing';
+    s.fields.f1.crop = 'wildflowers';
+    s.fields.f1.growth = 0.3;
+    tickHours(s, 24 * 365);
+    const sum = (...cats: string[]) => Object.values(s.ledger).reduce((a, y) => a + cats.reduce((b, c) => b + (y[c] ?? 0), 0), 0);
+    const perHen = sum('Eggs', 'Egg costs') / 200;
+    expect(perHen).toBeGreaterThan(60);
+    expect(perHen).toBeLessThan(300);
+    const perGoat = sum('Goat milk', 'Goat dairy costs') / 10;
+    expect(perGoat).toBeGreaterThan(500);
+    expect(perGoat).toBeLessThan(1_500);
+    const hives = s.herds.find((h) => h.species === 'bees')!.count;
+    const perHive = (sum('Honey') - hives * HONEY.winterFeed) / hives;
+    expect(perHive).toBeGreaterThan(300);
+    expect(perHive).toBeLessThan(2_500);
+  });
+
+  it('beehives stand among crops and never hold up the plough', () => {
+    const s = farm();
+    expect(buyAnimals(s, 'bees', 5, { kind: 'field', id: 'f1' })).toBeNull();
+    expect(jobBlocker(s, s.fields.f1, 'plow')).toBeNull();
+    s.fields.f1.status = 'growing';
+    s.fields.f1.crop = 'fieldBeans';
+    s.fields.f1.growth = 0.5;
+    expect(pollinationFactor(s, s.fields.f1)).toBeGreaterThan(1);
+    expect(spaceFor(s, 'bees', { kind: 'field', id: 'f1' })).toBe(Math.floor(effectiveHa(s, s.fields.f1) * HONEY.hivesPerHa) - 5);
+  });
+
+  it('upgrades a version 13 save with the new commodities and clean fields', () => {
+    const a = farm(5);
+    const old = JSON.parse(serialize(a));
+    old.version = 13;
+    for (const c of ['rye', 'beans', 'sugarBeet', 'silage']) {
+      delete old.storage[c];
+      delete old.quality[c];
+      delete old.priceHistory[c];
+      delete old.priceDrift[c];
+    }
+    for (const f of Object.values(old.fields) as any[]) for (const k of ['lime', 'weeds', 'pests', 'disease', 'damage']) delete f[k];
+    const b = deserialize(JSON.stringify(old));
+    expect(b.version).toBe(SAVE_VERSION);
+    expect(b.storage.silage).toBe(0);
+    expect(b.priceDrift.rye).toBe(1);
+    expect(b.fields.f1).toMatchObject({ weeds: 0, pests: 0, disease: 0, damage: 0 });
+    expect(b.fields.f1.lime).toBeGreaterThan(0.5);
+    tickHours(b, 24 * 200);
+    expect(Number.isFinite(b.money)).toBe(true);
   });
 });

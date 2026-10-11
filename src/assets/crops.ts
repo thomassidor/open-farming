@@ -86,17 +86,22 @@ export function directedPattern(id: string, dir: number): string {
 
 // ---------------- drawing ----------------
 
-type Look = 'wheat' | 'barley' | 'oats' | 'rapeseed' | 'potato' | 'ley' | 'cover';
+type Look = 'wheat' | 'barley' | 'oats' | 'rye' | 'rapeseed' | 'beans' | 'potato' | 'beet' | 'maize' | 'ley' | 'cover' | 'meadow';
 
 /** Which illustration each crop uses (visual only, so it lives here rather than in sim data). */
 const LOOK: Record<CropId, Look> = {
   winterWheat: 'wheat',
   springBarley: 'barley',
   oats: 'oats',
+  winterRye: 'rye',
   winterRapeseed: 'rapeseed',
+  fieldBeans: 'beans',
   potatoes: 'potato',
+  sugarBeet: 'beet',
+  maize: 'maize',
   grass: 'ley',
   catchCrop: 'cover',
+  wildflowers: 'meadow',
 };
 
 /** Draw texture `id` into a PATTERN_PX square, rows in direction `dir`. Returns false for an unknown id. */
@@ -116,7 +121,20 @@ export function drawPattern(g: Ctx, id: string, dir = 0): boolean {
       case 'wheat':
       case 'barley':
       case 'oats':
+      case 'rye':
         cereal(g, dir, stage, c, look);
+        break;
+      case 'beans':
+        beans(g, dir, kind === 'bloom' ? -1 : stage, c, crop.bloom ?? '#efeadf');
+        break;
+      case 'beet':
+        beet(g, dir, stage, c);
+        break;
+      case 'maize':
+        maize(g, dir, stage, c);
+        break;
+      case 'meadow':
+        meadow(g, dir, kind === 'bloom' ? -1 : stage, c);
         break;
       case 'rapeseed':
         rapeseed(g, dir, kind === 'bloom' ? -1 : stage, c, crop.bloom ?? '#f2d62c');
@@ -291,7 +309,7 @@ function tufts(g: Ctx, f: Frame, spots: Spot[], size: number, dark: string, ligh
   });
 }
 
-function cereal(g: Ctx, dir: number, stage: number, c: readonly string[], look: 'wheat' | 'barley' | 'oats') {
+function cereal(g: Ctx, dir: number, stage: number, c: readonly string[], look: 'wheat' | 'barley' | 'oats' | 'rye') {
   const f = rowFrame(dir, look === 'oats' ? 6.5 : 6);
   const [young, mature, ripe] = c;
   if (stage <= 1) {
@@ -339,6 +357,14 @@ function cereal(g: Ctx, dir: number, stage: number, c: readonly string[], look: 
       stroke(g, ink(mix(ripe, '#fff9e0', 0.4)), 0.35, 0, 0, Math.cos(a + 0.35) * 3.2, Math.sin(a + 0.35) * 3.2 + 0.6);
       g.fillStyle = ink(s.r < 0.3 ? dark : mix(ripe, '#b8963e', 0.3));
       ellipse(g, 0, 0, 1.2, 0.7, a);
+    });
+  } else if (look === 'rye') {
+    // Rye: tall, slender ears nodding over, with short bristly awns.
+    stamp(g, f, scatter(f, 12, 73, 0.35), 3.5, (s, ink) => {
+      const a = (s.r - 0.5) * 0.9;
+      g.fillStyle = ink(s.r < 0.3 ? dark : mix(ripe, '#a88a52', 0.35));
+      ellipse(g, 0, 0, 2.4, 0.55, a);
+      stroke(g, ink(mix(ripe, '#fff6d8', 0.5)), 0.3, Math.cos(a) * 2.2, Math.sin(a) * 2.2, Math.cos(a) * 3.4, Math.sin(a) * 3.4 + 0.4);
     });
   } else {
     // Oats: loose panicles of small hanging spikelets on fine stalks.
@@ -474,4 +500,140 @@ function cover(g: Ctx, dir: number, stage: number, c: readonly string[]) {
       circle(g, 0, 0, 0.75);
     }, 'rgba(20,45,10,0.3)');
   }
+}
+
+/** Field beans: upright stems in rows with paired grey-green leaves. `stage` −1 is in flower. */
+function beans(g: Ctx, dir: number, stage: number, c: readonly string[], bloom: string) {
+  const f = rowFrame(dir, 7);
+  const [young, mature, ripe] = c;
+  const leaf = mix(young, '#7fa89a', 0.25), leafDark = mix(mature, '#244d3a', 0.3);
+  if (stage === 6) {
+    // Ripe: blackened stems and pods, standing in rows.
+    fill(g, mix(ripe, SOIL, 0.35));
+    eachRow(g, f, 2, (v, _row, u0, u1) => {
+      g.fillStyle = mix(ripe, '#1d1610', 0.4);
+      g.fillRect(u0, v - f.gap * 0.25, u1 - u0, f.gap * 0.5);
+    });
+    stamp(g, f, scatter(f, 9, 211, 0.2), 2.5, (s, ink) => {
+      g.fillStyle = ink(s.r < 0.5 ? '#2a2018' : '#5a4a36');
+      ellipse(g, 0, 0, 2, 0.6, (s.r - 0.5) * 2);
+    }, 'rgba(20,12,4,0.35)');
+    return;
+  }
+  if (stage === 0 || stage === 1) {
+    soil(g, f, 0.6);
+    sprouts(g, f, stage, young, 7);
+    return;
+  }
+  const t = stage === -1 ? 1 : (stage - 2) / 3;
+  fill(g, mix(mix(SOIL, leafDark, 0.5), leafDark, t));
+  eachRow(g, f, 2, (v, _row, u0, u1) => {
+    g.fillStyle = mix(leafDark, leaf, 0.3);
+    g.fillRect(u0, v - f.gap * (0.2 + 0.2 * t), u1 - u0, f.gap * (0.4 + 0.4 * t));
+  });
+  // Pairs of oval leaflets along each stem.
+  stamp(g, f, scatter(f, 8, 221 + Math.max(0, stage), 0.1), 2.6 + t, (s, ink) => {
+    const r = 1 + t * 0.8;
+    g.fillStyle = ink(s.r < 0.5 ? leaf : mix(leaf, '#d8ecd0', 0.25));
+    ellipse(g, -r * 0.7, 0, r, r * 0.55, 0.5);
+    ellipse(g, r * 0.7, 0, r, r * 0.55, -0.5);
+    g.fillStyle = ink(leafDark);
+    circle(g, 0, 0, r * 0.3);
+  });
+  if (stage === -1) {
+    // White flowers, each with its black blotch.
+    stamp(g, null, scatter(null, 9, 231), 1.4, (s, ink) => {
+      g.fillStyle = ink(s.r < 0.6 ? bloom : '#f6f0ff');
+      ellipse(g, 0, 0, 1, 0.75, s.r * 3);
+      g.fillStyle = ink('#1c1a20');
+      circle(g, 0.3, 0, 0.35);
+    }, 'rgba(20,45,10,0.3)');
+  }
+}
+
+/** Sugar beet: big glossy rosettes in wide rows; at lifting time the pale crowns show. */
+function beet(g: Ctx, dir: number, stage: number, c: readonly string[]) {
+  const f = rowFrame(dir, 8);
+  const [young, mature, ripe] = c;
+  if (stage <= 1) {
+    soil(g, f, 0.6);
+    sprouts(g, f, stage, young, 6);
+    return;
+  }
+  const t = Math.min(1, (stage - 2) / 3);
+  const leafA = stage === 6 ? ripe : mix(young, mature, t);
+  const leafB = mix(stage === 6 ? ripe : mature, '#1d4a1a', 0.35);
+  if (stage <= 3) soil(g, f, 0.5);
+  else fill(g, mix(mix(SOIL, leafB, 0.6), leafB, t));
+  const r = 1.6 + t * 3;
+  stamp(g, f, scatter(f, 5, 241 + Math.min(stage, 5), 0.05), r + 1.2, (s, ink) => {
+    // Six long spoon-shaped leaves, each with a glossy streak.
+    for (let i = 0; i < 6; i++) {
+      const a = s.r * 4 + (i * Math.PI) / 3;
+      g.fillStyle = ink(i % 2 ? leafA : leafB);
+      ellipse(g, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.6, r * 0.3, a);
+      g.fillStyle = ink(mix(leafA, '#f4ffe0', 0.35));
+      ellipse(g, Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, r * 0.3, r * 0.06, a);
+    }
+    if (stage === 6) {
+      g.fillStyle = ink('#efe2c4');
+      circle(g, 0, 0, r * 0.28);
+    }
+  });
+}
+
+/** Silage maize: wide rows of tall plants with long strap leaves; tasselled and drying when ripe. */
+function maize(g: Ctx, dir: number, stage: number, c: readonly string[]) {
+  const f = rowFrame(dir, 10);
+  const [young, mature, ripe] = c;
+  if (stage <= 1) {
+    soil(g, f, 0.6);
+    sprouts(g, f, stage, young, 5);
+    return;
+  }
+  const t = Math.min(1, (stage - 2) / 3);
+  const leaf = stage === 6 ? ripe : mix(young, mature, t);
+  const dark = mix(leaf, '#173a12', 0.4);
+  if (stage <= 3) soil(g, f, 0.5);
+  else fill(g, mix(mix(SOIL, dark, 0.55), dark, t));
+  const l = 2 + t * 4.5;
+  stamp(g, f, scatter(f, 6, 251 + Math.min(stage, 5), 0.05), l + 1, (s, ink) => {
+    // Leaves arch out from each stem in every direction.
+    for (let i = 0; i < 6; i++) {
+      const a = s.r * 3 + i * 2.1;
+      const len = l * (0.6 + 0.4 * ((i * 0.31 + s.r) % 1));
+      stroke(g, ink(i % 2 ? leaf : mix(leaf, '#e8f5c0', 0.25)), 0.9, 0, 0, Math.cos(a) * len, Math.sin(a) * len);
+    }
+    if (stage >= 5) {
+      // Tassels at the top.
+      g.fillStyle = ink(stage === 6 ? '#d9c48a' : '#e3d98a');
+      for (let i = 0; i < 4; i++) ellipse(g, Math.cos(i * 1.6) * 0.8, Math.sin(i * 1.6) * 0.8, 0.9, 0.3, i * 1.6);
+    }
+  }, 'rgba(20,35,8,0.35)');
+}
+
+/** Wildflower meadow: grass with cornflowers, poppies, chamomile and marigolds. `stage` −1 is in full flower. */
+function meadow(g: Ctx, dir: number, stage: number, c: readonly string[]) {
+  const f = rowFrame(dir, 5);
+  const [young, mature] = c;
+  if (stage === 0 || stage === 1) {
+    soil(g, f, 0.5);
+    sprouts(g, f, stage, young, 10);
+    return;
+  }
+  const lvl = stage === -1 ? 1 : Math.min(1, (stage - 1) / 4);
+  fill(g, mix(mix(SOIL, young, 0.6), mature, lvl));
+  tufts(g, f, scatter(null, 9, 261), 1.6 + lvl, mix(mature, '#244f16', 0.3), mix(young, '#eef7c8', 0.2));
+  const n = stage === -1 ? 12 : Math.round(lvl * 7);
+  if (n === 0) return;
+  const colours = ['#3d6fd1', '#d9343a', '#f7f4ea', '#f2c230', '#b45ad6'];
+  stamp(g, null, scatter(null, n, 271), 1.6, (s, ink) => {
+    const col = colours[Math.floor(s.r * colours.length)];
+    g.fillStyle = ink(col);
+    circle(g, 0, 0, 0.75 + (stage === -1 ? 0.35 : 0));
+    if (col === '#f7f4ea') {
+      g.fillStyle = ink('#f2c230');
+      circle(g, 0, 0, 0.35);
+    }
+  }, 'rgba(20,45,10,0.3)');
 }

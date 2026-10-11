@@ -1,9 +1,21 @@
 // Game content definitions. Numbers are tuned for a calm "cozy-light" pace, loosely
 // inspired by Danish farming (prices in DKK).
 
-export type CropId = 'winterWheat' | 'springBarley' | 'oats' | 'winterRapeseed' | 'potatoes' | 'grass' | 'catchCrop';
-export type Commodity = 'wheat' | 'barley' | 'oats' | 'rapeseed' | 'potatoes' | 'hay' | 'straw';
-export type JobKind = 'plow' | 'sow' | 'harvest' | 'mow' | 'spread';
+export type CropId =
+  | 'winterWheat'
+  | 'springBarley'
+  | 'oats'
+  | 'winterRye'
+  | 'winterRapeseed'
+  | 'fieldBeans'
+  | 'potatoes'
+  | 'sugarBeet'
+  | 'maize'
+  | 'grass'
+  | 'catchCrop'
+  | 'wildflowers';
+export type Commodity = 'wheat' | 'barley' | 'oats' | 'rye' | 'rapeseed' | 'beans' | 'potatoes' | 'sugarBeet' | 'silage' | 'hay' | 'straw';
+export type JobKind = 'plow' | 'sow' | 'harvest' | 'mow' | 'spread' | 'spray' | 'weed';
 export type MachineType =
   | 'tractorSmall'
   | 'tractorLarge'
@@ -13,9 +25,12 @@ export type MachineType =
   | 'combine'
   | 'potatoHarvester'
   | 'spreader'
-  | 'baler';
-export type Species = 'cow' | 'sheep' | 'pig' | 'beef';
-export type BuildingType = 'farmhouse' | 'barn' | 'silo' | 'machineShed' | 'cowshed' | 'pigsty';
+  | 'baler'
+  | 'sprayer'
+  | 'weeder'
+  | 'forageHarvester';
+export type Species = 'cow' | 'sheep' | 'pig' | 'beef' | 'hen' | 'goat' | 'bees';
+export type BuildingType = 'farmhouse' | 'barn' | 'silo' | 'machineShed' | 'cowshed' | 'pigsty' | 'henhouse';
 export type Difficulty = 'cozy' | 'hard';
 
 /**
@@ -45,6 +60,8 @@ export interface Tuning {
   contractorPeakWait: number;
   /** Contractors are also booked up in the spring rush. */
   springRush: boolean;
+  /** How hard weeds, pests and disease hit an untreated crop. */
+  pestDamage: number;
 }
 
 export const DIFFICULTY: Record<Difficulty, Tuning> = {
@@ -61,6 +78,7 @@ export const DIFFICULTY: Record<Difficulty, Tuning> = {
     breakdownChance: 0.03,
     contractorPeakWait: 30,
     springRush: false,
+    pestDamage: 1,
   },
   hard: {
     name: 'Challenging',
@@ -75,11 +93,12 @@ export const DIFFICULTY: Record<Difficulty, Tuning> = {
     breakdownChance: 0.08,
     contractorPeakWait: 72,
     springRush: true,
+    pestDamage: 2,
   },
 };
 
 /** Crop families for rotation: following a crop with one of its own family costs yield. */
-export type CropFamily = 'cereal' | 'oilseed' | 'root' | 'ley' | 'cover';
+export type CropFamily = 'cereal' | 'oilseed' | 'pulse' | 'root' | 'ley' | 'cover';
 
 /** Day-of-year windows, inclusive. Windows may wrap the new year. */
 export interface Window {
@@ -99,7 +118,7 @@ export interface CropDef {
   baseYield: number;
   seedCostPerHa: number;
   /** Which harvest job and machine this crop needs. */
-  harvestWith: 'combine' | 'potatoHarvester' | 'mower';
+  harvestWith: 'combine' | 'potatoHarvester' | 'forageHarvester' | 'mower';
   family: CropFamily;
   /** Soil nitrogen (fertility) the harvest takes out of the field. */
   nUse: number;
@@ -112,6 +131,23 @@ export interface CropDef {
   colors: [string, string, string];
   /** Optional flowering colour shown mid-growth (rapeseed!). */
   bloom?: string;
+  /** How much the yield depends on soil quality (default 0.45); hardy crops care less. */
+  soilWeight?: number;
+  /** Shrugs off hard frost when young. */
+  hardy?: boolean;
+  /** How much the yield suffers on sour soil (default 0.25). */
+  limeSense?: number;
+  /** Bees visiting the flowers raise the yield. */
+  pollinated?: boolean;
+  /** How prone the crop is to weeds, pests and disease (default 1 each). */
+  pressure?: Partial<Pressure>;
+}
+
+/** Weeds, insect pests and fungal disease on a growing crop, each 0..1. */
+export interface Pressure {
+  weeds: number;
+  pests: number;
+  disease: number;
 }
 
 const d = (month: number, day: number) => {
@@ -160,6 +196,23 @@ export const CROPS: Record<CropId, CropDef> = {
     nUse: 0.25,
     colors: ['#93c27a', '#73a85a', '#d8c58e'],
   },
+  winterRye: {
+    id: 'winterRye',
+    name: 'Winter rye',
+    product: 'rye',
+    sowWindow: { from: d(9, 1), to: d(10, 31) },
+    growDays: 210,
+    baseYield: 6.5,
+    seedCostPerHa: 700,
+    harvestWith: 'combine',
+    family: 'cereal',
+    nUse: 0.25,
+    colors: ['#78ad5a', '#5f9550', '#c9b072'],
+    soilWeight: 0.2,
+    hardy: true,
+    limeSense: 0.1,
+    pressure: { weeds: 0.7, disease: 0.6 },
+  },
   winterRapeseed: {
     id: 'winterRapeseed',
     name: 'Winter rapeseed',
@@ -173,6 +226,26 @@ export const CROPS: Record<CropId, CropDef> = {
     nUse: 0.35,
     colors: ['#5d9a4a', '#4f8a3d', '#8a7a45'],
     bloom: '#f2d62c',
+    pollinated: true,
+    pressure: { pests: 1.5 },
+  },
+  fieldBeans: {
+    id: 'fieldBeans',
+    name: 'Field beans',
+    product: 'beans',
+    sowWindow: { from: d(3, 1), to: d(4, 20) },
+    growDays: 140,
+    baseYield: 4.5,
+    seedCostPerHa: 1000,
+    harvestWith: 'combine',
+    family: 'pulse',
+    nUse: 0.05,
+    nFix: 0.0018,
+    colors: ['#5f9a4e', '#3e7d3c', '#4a3d2c'],
+    bloom: '#efeadf',
+    limeSense: 0.5,
+    pollinated: true,
+    pressure: { weeds: 1.3, pests: 1.2 },
   },
   potatoes: {
     id: 'potatoes',
@@ -186,6 +259,36 @@ export const CROPS: Record<CropId, CropDef> = {
     family: 'root',
     nUse: 0.4,
     colors: ['#6f9a4c', '#3f7a35', '#7a6a45'],
+    pressure: { disease: 1.8 },
+  },
+  sugarBeet: {
+    id: 'sugarBeet',
+    name: 'Sugar beet',
+    product: 'sugarBeet',
+    sowWindow: { from: d(3, 15), to: d(4, 30) },
+    growDays: 190,
+    baseYield: 60,
+    seedCostPerHa: 2600,
+    harvestWith: 'potatoHarvester',
+    family: 'root',
+    nUse: 0.35,
+    colors: ['#6aa64e', '#3f8a3a', '#5f7d3c'],
+    limeSense: 0.5,
+    pressure: { weeds: 1.6 },
+  },
+  maize: {
+    id: 'maize',
+    name: 'Silage maize',
+    product: 'silage',
+    sowWindow: { from: d(4, 20), to: d(5, 25) },
+    growDays: 150,
+    baseYield: 14,
+    seedCostPerHa: 1800,
+    harvestWith: 'forageHarvester',
+    family: 'cereal',
+    nUse: 0.35,
+    colors: ['#7dba52', '#3f8a35', '#b7a55a'],
+    pressure: { weeds: 1.4, pests: 0.6 },
   },
   grass: {
     id: 'grass',
@@ -216,6 +319,21 @@ export const CROPS: Record<CropId, CropDef> = {
     cover: true,
     colors: ['#8ec26a', '#5e9e45', '#5e9e45'],
   },
+  wildflowers: {
+    id: 'wildflowers',
+    name: 'Wildflower meadow',
+    product: 'hay', // never harvested
+    sowWindow: { from: d(4, 1), to: d(6, 15) },
+    growDays: 60,
+    baseYield: 0,
+    seedCostPerHa: 900,
+    harvestWith: 'mower',
+    family: 'cover',
+    nUse: 0,
+    cover: true,
+    colors: ['#93c46e', '#6aa452', '#6aa452'],
+    bloom: '#d9566b',
+  },
 };
 
 /** Nitrogen a fully grown catch crop gives back when ploughed in. */
@@ -224,25 +342,82 @@ export const CATCH_CROP_N = 0.25;
 export const N_MAX = 1.3;
 /** Yearly nitrogen released by the soil itself, so neglect never ends at zero. */
 export const N_MINERALISE = 0.03;
-/** Bought mineral fertiliser: price per hectare and nitrogen added. */
-export const FERTILISER_PER_HA = 700;
-export const FERTILISER_N = 0.35;
 /** Spreading is only possible until the crop is this far grown. */
 export const SPREAD_UNTIL_GROWTH = 0.5;
+
+export type SpreadSource = 'fertiliser' | 'pellets' | 'manure' | 'lime';
+
+export interface SpreadDef {
+  id: SpreadSource;
+  name: string;
+  /** Bought per hectare (manure is your own, so 0). */
+  perHa: number;
+  /** Nitrogen added. */
+  n: number;
+  /** Lime added (negative: it sours the soil). */
+  lime: number;
+  /** Allowed on an organic farm. */
+  organic: boolean;
+}
+
+/** What the spreader can put on a field. */
+export const SPREADS: Record<SpreadSource, SpreadDef> = {
+  fertiliser: { id: 'fertiliser', name: 'Fertiliser', perHa: 700, n: 0.35, lime: -0.03, organic: false },
+  pellets: { id: 'pellets', name: 'Poultry pellets', perHa: 1050, n: 0.25, lime: 0, organic: true },
+  manure: { id: 'manure', name: 'Manure', perHa: 0, n: 0.3, lime: 0, organic: true },
+  lime: { id: 'lime', name: 'Lime', perHa: 600, n: 0, lime: 0.35, organic: true },
+};
+/** Bought mineral fertiliser: price per hectare and nitrogen added. */
+export const FERTILISER_PER_HA = SPREADS.fertiliser.perHa;
+export const FERTILISER_N = SPREADS.fertiliser.n;
+
+/** Soil lime runs 0 (sour) to 1; below `good` sensitive crops start to suffer. It slowly leaches away. */
+export const LIME = { good: 0.7, lossPerYear: 0.04 };
+
+export type SprayProduct = 'herbicide' | 'insecticide' | 'fungicide' | 'biocontrol';
+
+export interface SprayDef {
+  id: SprayProduct;
+  name: string;
+  perHa: number;
+  /** Which pressure it treats, and what share of it is left afterwards. */
+  treats: keyof Pressure;
+  leaves: number;
+  /** Allowed until the crop is this far grown. */
+  untilGrowth: number;
+  organic: boolean;
+}
+
+export const SPRAYS: Record<SprayProduct, SprayDef> = {
+  herbicide: { id: 'herbicide', name: 'Herbicide', perHa: 200, treats: 'weeds', leaves: 0.1, untilGrowth: 0.5, organic: false },
+  insecticide: { id: 'insecticide', name: 'Insecticide', perHa: 180, treats: 'pests', leaves: 0, untilGrowth: 0.9, organic: false },
+  fungicide: { id: 'fungicide', name: 'Fungicide', perHa: 300, treats: 'disease', leaves: 0, untilGrowth: 0.9, organic: false },
+  biocontrol: { id: 'biocontrol', name: 'Ladybirds', perHa: 350, treats: 'pests', leaves: 0.35, untilGrowth: 0.9, organic: true },
+};
+/** Hoeing between the rows: organic weed control, while the crop is still small. */
+export const HOEING = { leaves: 0.35, untilGrowth: 0.35 };
+/** What a neighbour pays per hectare to keep their crops clean (they always spray). */
+export const CROP_PROTECTION_PER_HA = 450;
 
 export interface CommodityDef {
   id: Commodity;
   name: string;
   /** DKK per tonne. */
   basePrice: number;
+  /** Delivered straight to the factory at harvest, never stored (sugar beet). */
+  direct?: boolean;
 }
 
 export const COMMODITIES: Record<Commodity, CommodityDef> = {
   wheat: { id: 'wheat', name: 'Wheat', basePrice: 1500 },
   barley: { id: 'barley', name: 'Barley', basePrice: 1350 },
   oats: { id: 'oats', name: 'Oats', basePrice: 1300 },
+  rye: { id: 'rye', name: 'Rye', basePrice: 1250 },
   rapeseed: { id: 'rapeseed', name: 'Rapeseed', basePrice: 3200 },
+  beans: { id: 'beans', name: 'Field beans', basePrice: 1900 },
   potatoes: { id: 'potatoes', name: 'Potatoes', basePrice: 850 },
+  sugarBeet: { id: 'sugarBeet', name: 'Sugar beet', basePrice: 320, direct: true },
+  silage: { id: 'silage', name: 'Maize silage', basePrice: 550 },
   hay: { id: 'hay', name: 'Hay & silage', basePrice: 700 },
   straw: { id: 'straw', name: 'Straw', basePrice: 450 },
 };
@@ -251,6 +426,8 @@ export const COMMODITIES: Record<Commodity, CommodityDef> = {
 export const AREA_PAYMENT_PER_HA = 1_500;
 /** Eco-scheme bonus for land under grass or a catch crop on that day. */
 export const ECO_BONUS_PER_HA = 400;
+/** Biodiversity payment for a wildflower meadow, instead of the eco bonus. */
+export const WILDFLOWER_BONUS_PER_HA = 2_500;
 /** Organic farming: years of conversion, then price premiums. No mineral fertiliser from the start. */
 export const ORGANIC = { conversionYears: 2, cropPremium: 1.35, milkPremium: 1.2 };
 /** Quality above this is sold as premium (malting barley, bread wheat); below `feedGrade` as feed. */
@@ -277,7 +454,10 @@ export const MANURE_N = 0.3;
 /** Nitrogen per tonne of manure dropped straight on a pasture (some is lost). */
 export const PASTURE_MANURE_N_PER_T = 0.008;
 
-export const GRAIN_FEED: Commodity[] = ['barley', 'wheat', 'oats'];
+export const GRAIN_FEED: Commodity[] = ['barley', 'wheat', 'oats', 'rye', 'beans'];
+/** Hay eaters take silage first; cows and goats milk this much better on an all-silage ration. */
+export const ROUGHAGE: Commodity[] = ['silage', 'hay'];
+export const SILAGE_MILK_BONUS = 0.08;
 
 export interface MachineDef {
   type: MachineType;
@@ -299,9 +479,12 @@ export const MACHINES: Record<MachineType, MachineDef> = {
   seeder: { type: 'seeder', name: 'Seed drill', price: 95_000, capacity: 2.4, needsTractor: true, sprite: 'tractor', width: 4 },
   mower: { type: 'mower', name: 'Mower', price: 55_000, capacity: 2.5, needsTractor: true, sprite: 'tractor', width: 3 },
   combine: { type: 'combine', name: 'Combine harvester', price: 1_250_000, capacity: 2, needsTractor: false, sprite: 'combine', width: 6 },
-  potatoHarvester: { type: 'potatoHarvester', name: 'Potato harvester', price: 320_000, capacity: 0.6, needsTractor: true, sprite: 'tractor', width: 3 },
+  potatoHarvester: { type: 'potatoHarvester', name: 'Root harvester', price: 320_000, capacity: 0.6, needsTractor: true, sprite: 'tractor', width: 3 },
   spreader: { type: 'spreader', name: 'Spreader', price: 60_000, capacity: 6, needsTractor: true, sprite: 'tractor', width: 12 },
   baler: { type: 'baler', name: 'Baler', price: 180_000, capacity: 2, needsTractor: true, sprite: 'tractor', width: 3 },
+  sprayer: { type: 'sprayer', name: 'Field sprayer', price: 140_000, capacity: 10, needsTractor: true, sprite: 'tractor', width: 24 },
+  weeder: { type: 'weeder', name: 'Row hoe', price: 70_000, capacity: 3, needsTractor: true, sprite: 'tractor', width: 6 },
+  forageHarvester: { type: 'forageHarvester', name: 'Forage harvester', price: 1_100_000, capacity: 2.5, needsTractor: false, sprite: 'combine', width: 6 },
 };
 
 /** Implement needed per job. Harvest depends on the crop. */
@@ -315,8 +498,14 @@ export function implementFor(kind: JobKind, crop?: CropId): MachineType {
       return 'mower';
     case 'spread':
       return 'spreader';
-    case 'harvest':
-      return crop ? CROPS[crop].harvestWith === 'potatoHarvester' ? 'potatoHarvester' : 'combine' : 'combine';
+    case 'spray':
+      return 'sprayer';
+    case 'weed':
+      return 'weeder';
+    case 'harvest': {
+      const w = crop ? CROPS[crop].harvestWith : 'combine';
+      return w === 'mower' ? 'combine' : w;
+    }
   }
 }
 
@@ -327,6 +516,8 @@ export const CONTRACTOR_PER_HA: Record<JobKind, number> = {
   harvest: 1200,
   mow: 450,
   spread: 350,
+  spray: 150,
+  weed: 250,
 };
 export const CONTRACTOR_POTATO_HARVEST_PER_HA = 3000;
 /** Own machines: fuel and wear per hectare. */
@@ -347,8 +538,10 @@ export interface SpeciesDef {
   au: number;
   /** Tonnes of hay (or grain for pigs) per day when not grazing. */
   feedPerDay: number;
-  feed: 'hay' | 'grain';
-  housedIn: BuildingType;
+  /** 'none' for bees, which find their own. */
+  feed: 'hay' | 'grain' | 'none';
+  /** Where they can be housed; null if they can't (beehives stand out in the fields). */
+  housedIn: BuildingType | null;
   /** Tonnes of manure per animal per day: stored when housed, fertilises the pasture outdoors. */
   manurePerDay: number;
   /** Tonnes of straw bedding per animal per day when housed. */
@@ -360,7 +553,21 @@ export const SPECIES: Record<Species, SpeciesDef> = {
   sheep: { id: 'sheep', name: 'Sheep', plural: 'Sheep', buyPrice: 1_600, sellPrice: 1_250, au: 0.18, feedPerDay: 0.0025, feed: 'hay', housedIn: 'barn', manurePerDay: 0.005, beddingPerDay: 0.0006 },
   pig: { id: 'pig', name: 'Free-range pig', plural: 'Free-range pigs', buyPrice: 1_900, sellPrice: 1_600, au: 0.25, feedPerDay: 0.0028, feed: 'grain', housedIn: 'pigsty', manurePerDay: 0.01, beddingPerDay: 0.0005 },
   beef: { id: 'beef', name: 'Beef cow', plural: 'Beef cattle', buyPrice: 9_000, sellPrice: 7_500, au: 1, feedPerDay: 0.012, feed: 'hay', housedIn: 'cowshed', manurePerDay: 0.04, beddingPerDay: 0.004 },
+  hen: { id: 'hen', name: 'Laying hen', plural: 'Laying hens', buyPrice: 60, sellPrice: 25, au: 0.012, feedPerDay: 0.00012, feed: 'grain', housedIn: 'henhouse', manurePerDay: 0.0002, beddingPerDay: 0.00002 },
+  goat: { id: 'goat', name: 'Dairy goat', plural: 'Dairy goats', buyPrice: 2_200, sellPrice: 1_500, au: 0.17, feedPerDay: 0.0024, feed: 'hay', housedIn: 'barn', manurePerDay: 0.005, beddingPerDay: 0.0006 },
+  bees: { id: 'bees', name: 'Beehive', plural: 'Beehives', buyPrice: 2_500, sellPrice: 1_200, au: 0, feedPerDay: 0, feed: 'none', housedIn: null, manurePerDay: 0, beddingPerDay: 0 },
 };
+
+/** Laying hens: eggs a day, price per egg, packing, vet and replacement costs per egg, and the free-range price multiplier. */
+export const EGGS = { perHenPerDay: 0.8, price: 1.2, costPerEgg: 0.65, freeRange: 1.25 };
+/** Dairy goats: litres a day, price and costs per litre; kids born in April, mostly sold. */
+export const GOAT_MILK = { perDay: 2.4, price: 5.8, costPerLitre: 4.7, kidsPerGoat: 1.6, kidsKept: 0.25, kidPrice: 400 };
+/**
+ * Beehives: honey (kg) on 15 August from `base + forage × perForage`, the winter sugar each hive
+ * needs on 1 October, how many hives a hectare carries, the most pollination adds to a crop,
+ * and the share of healthy hives that swarm into a new colony on 1 May.
+ */
+export const HONEY = { base: 8, perForage: 25, price: 60, winterFeed: 150, hivesPerHa: 3, pollination: 0.1, swarm: 0.1 };
 
 /** Beef cows calve in April and the calves are weaned and sold in October. */
 export const BEEF_CALVING_RATE = 0.9;
@@ -403,6 +610,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   silo: { type: 'silo', name: 'Grain silo', price: 210_000, size: [14, 14], storage: 900, houses: 0, machineSlots: 0, manureStore: 0, roof: '#c9ccd1', description: '+900 t storage.' },
   machineShed: { type: 'machineShed', name: 'Machine shed', price: 160_000, size: [30, 16], storage: 0, houses: 0, machineSlots: 6, manureStore: 0, roof: '#6d7a85', description: 'Room for 6 more machines.' },
   cowshed: { type: 'cowshed', name: 'Cowshed', price: 650_000, size: [48, 26], storage: 60, houses: 80, machineSlots: 0, manureStore: 800, roof: '#9e9a8f', description: 'Houses 80 cattle all year round. Its slurry store holds 800 t of manure.' },
+  henhouse: { type: 'henhouse', name: 'Henhouse', price: 380_000, size: [40, 14], storage: 0, houses: 1200, machineSlots: 0, manureStore: 120, roof: '#7d8b6a', description: 'Houses 1,200 laying hens. Their rich manure goes in the store.' },
   pigsty: { type: 'pigsty', name: 'Pigsty', price: 480_000, size: [42, 18], storage: 0, houses: 250, machineSlots: 0, manureStore: 600, roof: '#a8a294', description: 'Houses 250 pigs. Its slurry store holds 600 t of manure.' },
 };
 

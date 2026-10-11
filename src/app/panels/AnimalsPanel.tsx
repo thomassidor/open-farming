@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BUILDINGS, DAIRY_COST_PER_LITRE, MILK_PER_COW_PER_DAY, MILK_PRICE, SPECIES, WEANER_PRICE, type Species } from '../../sim/data';
+import { BUILDINGS, DAIRY_COST_PER_LITRE, EGGS, GOAT_MILK, HONEY, MILK_PER_COW_PER_DAY, MILK_PRICE, SPECIES, WEANER_PRICE, type Species } from '../../sim/data';
 import { buyAnimals, locationError, moveHerd, sellAnimals } from '../../sim/commands';
 import { animalPrice, formatMoney } from '../../sim/economy';
 import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/animals';
@@ -16,7 +16,13 @@ const BLURB: Record<Species, string> = {
   sheep: 'Easy keepers. Lambs in April, wool sold every June.',
   pig: 'Piglets all year round. Need grain feed, even outdoors.',
   beef: `Hardy suckler cows that winter outside. Calves in April, sold as weaners in October for about ${WEANER_PRICE.toLocaleString('da-DK')} kr each.`,
+  hen: `Eggs every day at ${EGGS.price.toLocaleString('da-DK')} kr each, more if they range free. Need grain, and a henhouse keeps the fox out.`,
+  goat: `~${GOAT_MILK.perDay.toLocaleString('da-DK')} L a day for the cheese dairy at ${GOAT_MILK.price.toLocaleString('da-DK')} kr/L. Kids in April; winter them in the barn.`,
+  bees: `No fence needed: set hives on any field, up to ${HONEY.hivesPerHa} per ha. Honey in August, more with flowers about.`,
 };
+
+/** How many animals can be bought at once: hens come by the hundred. */
+const MAX_BUY: Partial<Record<Species, number>> = { hen: 2000 };
 
 type Loc = Herd['location'];
 const locKey = (l: Loc) => `${l.kind}:${l.id}`;
@@ -30,7 +36,7 @@ const parseLoc = (k: string): Loc => {
 function locations(g: GameState, region: ReturnType<typeof useStore.getState>['region'], sp: Species) {
   const out: { loc: Loc; label: string }[] = [];
   for (const f of Object.values(g.fields)) {
-    if (!f.fenced) continue;
+    if (!f.fenced && sp !== 'bees') continue; // hives need no fence
     out.push({ loc: { kind: 'field', id: f.id }, label: `${fieldLabel(region, f.id)}${f.status === 'grass' ? ' (grass)' : ''}` });
   }
   for (const b of g.buildings) {
@@ -58,6 +64,8 @@ export function AnimalsPanel() {
   const chosen = locs.find((l) => locKey(l.loc) === locK) ?? locs[0];
   const space = chosen ? spaceFor(g, sp, chosen.loc) : 0;
   const price = animalPrice(g, sp, 'buy');
+  const maxBuy = MAX_BUY[sp] ?? 500;
+  const housing = SPECIES[sp].housedIn;
 
   const where = (h: Herd) => {
     if (h.location.kind === 'field') return fieldLabel(region, h.location.id);
@@ -83,15 +91,15 @@ export function AnimalsPanel() {
       </div>
       {spLocked ? (
         <p className="muted small">
-          No animals yet. Learn <b>{TREE.grazing.name}</b> in the farm book to keep sheep, then beef, dairy and pigs.
+          No animals yet. Learn <b>{TREE.grazing.name}</b> in the farm book to keep sheep, then beef, dairy, pigs, goats and hens, or <b>{TREE.beekeeping.name}</b> for hives.
         </p>
       ) : locs.length === 0 ? (
         <p className="warn small">
-          {SPECIES[sp].plural} need a fenced field (ideally grass) or a {BUILDINGS[SPECIES[sp].housedIn].name.toLowerCase()}. Fence a field first.
+          {SPECIES[sp].plural} need a fenced field (ideally grass){housing ? ` or a ${BUILDINGS[housing].name.toLowerCase()}` : ''}. Fence a field first.
         </p>
       ) : (
         <div className="buy-row">
-          <input type="number" min={1} max={500} step={1} value={count} onChange={(e) => setCount(wholeCount(e.target.value, 500))} />
+          <input type="number" min={1} max={maxBuy} step={1} value={count} onChange={(e) => setCount(wholeCount(e.target.value, maxBuy))} />
           <select value={chosen ? locKey(chosen.loc) : ''} onChange={(e) => setLocK(e.target.value)}>
             {locs.map((l) => (
               <option key={locKey(l.loc)} value={locKey(l.loc)}>
@@ -129,16 +137,16 @@ export function AnimalsPanel() {
   );
 }
 
-/** From mid-October, warn about dairy cows that will spend the winter out without shelter. */
+/** From mid-October, warn about dairy cows and goats that will spend the winter out without shelter. */
 function WinterNote({ g }: { g: GameState }) {
   const d = toDate(g.hour);
   const soon = isWinterGrazing(d.month) || (d.month === 10 && d.day >= 15);
   if (!soon || d.month === 3) return null;
-  const out = g.herds.filter((h) => h.species === 'cow' && !sheltered(g, h));
+  const out = g.herds.filter((h) => (h.species === 'cow' || h.species === 'goat') && !sheltered(g, h));
   if (!out.length) return null;
   return (
     <p className="warn small">
-      ❄️ Dairy cows out on pasture in winter give {Math.round(tuning(g).winterMilkLoss * 100)}% less milk. Move them into a cowshed, or build a cowshed or barn on their field.
+      ❄️ Dairy cows and goats out on pasture in winter give {Math.round(tuning(g).winterMilkLoss * 100)}% less milk. Move them indoors, or build a cowshed or barn on their field.
     </p>
   );
 }

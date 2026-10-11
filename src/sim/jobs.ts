@@ -5,13 +5,13 @@ import {
   DRYING_PER_T,
   CONTRACTOR_PER_HA,
   CONTRACTOR_POTATO_HARVEST_PER_HA,
+  COMMODITIES,
   CROPS,
-  FERTILISER_N,
-  FERTILISER_PER_HA,
   MACHINES,
-  MANURE_N,
   MANURE_PER_HA,
   OWN_COST_PER_HA,
+  SPRAYS,
+  SPREADS,
   SPREAD_UNTIL_GROWTH,
   STRAW_CHOPPED_N,
   STRAW_PER_HA,
@@ -19,25 +19,48 @@ import {
   type CropId,
   type JobKind,
   type MachineType,
+  type SprayProduct,
 } from './data';
 import { isWorkHour, toDate } from './calendar';
-import { addMoney, gradeLabel, organicStatus, store } from './economy';
-import { addNitrogen, clearHarvest, effectiveHa, expectedYield, harvestQuality, plowField, prepareSowing, sowField } from './crops';
+import { addMoney, gradeLabel, organicStatus, sellDirect, store } from './economy';
+import { addLime, addNitrogen, clearHarvest, effectiveHa, expectedYield, harvestQuality, plowField, prepareSowing, sowField } from './crops';
+import { applyHoeing, applySpray, hoeBlocker, seedWeeds, sprayBlocker } from './protection';
 import { canWork } from './weather';
 import { goalEvent } from './goals';
 import { addHarvested, lockedReason } from './progress';
 import { rand } from './rng';
 import { log, nextId, tuning, type FieldState, type GameState, type Job, type Machine, type SpreadSource } from './state';
 
-/** Extra choices for some jobs: what to spread, and whether to bale the straw behind the combine. */
+/** Extra choices for some jobs: what to spread or spray, and whether to bale the straw behind the combine. */
 export interface JobOpts {
   source?: SpreadSource;
+  product?: SprayProduct;
   bale?: boolean;
 }
 
-/** True if harvesting this crop leaves straw worth baling. */
+/** True if harvesting this crop leaves straw worth baling (combined cereals, not chopped maize). */
 export function leavesStraw(crop: CropId | null): boolean {
-  return !!crop && CROPS[crop].family === 'cereal';
+  return !!crop && CROPS[crop].family === 'cereal' && CROPS[crop].harvestWith === 'combine';
+}
+
+/** What goes on the field with a job and is bought for it: seed, fertiliser, lime or spray, per hectare. */
+export function inputPerHa(kind: JobKind, crop: CropId | null | undefined, opts: JobOpts): number {
+  if (kind === 'sow' && crop) return CROPS[crop].seedCostPerHa;
+  if (kind === 'spread') return SPREADS[opts.source ?? 'fertiliser'].perHa;
+  if (kind === 'spray') return SPRAYS[opts.product ?? 'herbicide'].perHa;
+  return 0;
+}
+
+/** The ledger category for what was bought for a job. */
+function inputCategory(kind: JobKind, opts: JobOpts): string {
+  if (kind === 'spray') return 'Crop protection';
+  if (kind === 'spread') return opts.source === 'lime' ? 'Lime' : 'Fertiliser';
+  return 'Seed & fuel';
+}
+
+/** Herds that stand in the way of field work: beehives don't, they are moved aside. */
+function blockingHerd(s: GameState, f: FieldState): boolean {
+  return s.herds.some((h) => h.location.kind === 'field' && h.location.id === f.id && h.species !== 'bees');
 }
 
 /** "malting barley", "bread wheat", or the plain grade name. */
@@ -57,12 +80,14 @@ export const JOB_LABEL: Record<JobKind, string> = {
   harvest: 'Harvest',
   mow: 'Mow',
   spread: 'Spread',
+  spray: 'Spray',
+  weed: 'Hoe',
 };
 
 /** Why a job can't be done on this field right now, or null. */
-export function jobBlocker(s: GameState, f: FieldState, kind: JobKind, crop?: CropId | null): string | null {
+export function jobBlocker(s: GameState, f: FieldState, kind: JobKind, crop?: CropId | null, opts: JobOpts = {}): string | null {
   if (f.jobId) return 'Work is already in progress here.';
-  const hasHerd = s.herds.some((h) => h.location.kind === 'field' && h.location.id === f.id);
+  const hasHerd = blockingHerd(s, f);
   const cover = f.status === 'growing' && !!f.crop && !!CROPS[f.crop].cover;
   switch (kind) {
     case 'plow':
@@ -87,6 +112,10 @@ export function jobBlocker(s: GameState, f: FieldState, kind: JobKind, crop?: Cr
       if (f.status === 'ripe') return 'Harvest the crop first.';
       if (f.status === 'growing' && f.growth >= SPREAD_UNTIL_GROWTH) return 'The crop is too far grown to spread on.';
       return null;
+    case 'spray':
+      return sprayBlocker(s, f, opts.product ?? 'herbicide');
+    case 'weed':
+      return hoeBlocker(f);
   }
 }
 
@@ -131,8 +160,8 @@ export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor:
   const ha = effectiveHa(s, f);
   const implType = implementFor(kind, kind === 'harvest' ? f.crop ?? undefined : undefined);
   const impl = MACHINES[implType];
-  // Seed for sowing, fertiliser for spreading: bought either way. Manure is your own.
-  const seed = kind === 'sow' && crop ? CROPS[crop].seedCostPerHa * ha : kind === 'spread' && opts.source !== 'manure' ? FERTILISER_PER_HA * ha : 0;
+  // Seed, fertiliser, lime or spray: bought either way. Manure is your own.
+  const seed = inputPerHa(kind, crop, opts) * ha;
   const bale = kind === 'harvest' && !!opts.bale && leavesStraw(f.crop);
   if (contractor) {
     const perHa = (implType === 'potatoHarvester' ? CONTRACTOR_POTATO_HARVEST_PER_HA : CONTRACTOR_PER_HA[kind]) + (bale ? BALE_CONTRACTOR_PER_HA : 0);
@@ -186,13 +215,14 @@ export function startJob(
   const f = s.fields[fieldId];
   if (!f) return 'You do not own this field.';
   if (kind === 'sow' && !crop) return 'Choose a crop.';
-  const blocked = jobBlocker(s, f, kind, crop);
+  const blocked = jobBlocker(s, f, kind, crop, opts);
   if (blocked) return blocked;
   const q = quoteJob(s, f, kind, contractor, crop, opts);
   if (!q.available) return q.reason ?? 'Not available.';
   if (s.money < q.cost) return 'Not enough money.';
   const source = kind === 'spread' ? opts.source ?? 'fertiliser' : undefined;
-  if (source === 'fertiliser' && organicStatus(s) !== 'none') return 'Organic farms can’t use mineral fertiliser. Spread manure instead.';
+  const product = kind === 'spray' ? opts.product ?? 'herbicide' : undefined;
+  if (source && !SPREADS[source].organic && organicStatus(s) !== 'none') return 'Organic farms can’t use mineral fertiliser. Spread manure or poultry pellets instead.';
   if (source === 'manure' && s.manure < manureNeeded(s, f) - 1e-6) {
     return `You need ${Math.ceil(manureNeeded(s, f))} t of manure for this field, and have ${Math.floor(s.manure)} t.`;
   }
@@ -217,6 +247,7 @@ export function startJob(
   };
   if (q.waitHours) s.jobs[id].startAfter = s.hour + 1 + q.waitHours;
   if (source) s.jobs[id].source = source;
+  if (product) s.jobs[id].product = product;
   if (kind === 'harvest' && opts.bale && leavesStraw(f.crop)) s.jobs[id].bale = true;
   for (const mid of q.machineIds) {
     const m = s.machines.find((x) => x.id === mid);
@@ -224,13 +255,10 @@ export function startJob(
   }
   f.jobId = id;
   if (kind === 'sow' && crop) prepareSowing(s, f, crop, toDate(s.hour).dayOfYear);
-  if (source === 'manure') {
-    s.manure = Math.max(0, s.manure - manureNeeded(s, f)); // loaded up now, so it can't be promised twice
-    addMoney(s, -q.cost, contractor ? 'Contractors' : 'Fuel');
-  } else if (source === 'fertiliser') {
-    addMoney(s, -FERTILISER_PER_HA * effectiveHa(s, f), 'Fertiliser');
-    addMoney(s, -(q.cost - FERTILISER_PER_HA * effectiveHa(s, f)), contractor ? 'Contractors' : 'Fuel');
-  } else addMoney(s, -q.cost, contractor ? 'Contractors' : kind === 'sow' ? 'Seed & fuel' : 'Fuel');
+  if (source === 'manure') s.manure = Math.max(0, s.manure - manureNeeded(s, f)); // loaded up now, so it can't be promised twice
+  const bought = kind === 'sow' ? 0 : inputPerHa(kind, crop, opts) * effectiveHa(s, f);
+  if (bought > 0) addMoney(s, -bought, inputCategory(kind, opts));
+  addMoney(s, -(q.cost - bought), contractor ? 'Contractors' : kind === 'sow' ? 'Seed & fuel' : 'Fuel');
   log(s, `${JOB_LABEL[kind]}ing ordered${contractor ? ' from a contractor' : ''}.`);
   s.flags[`job_${kind}`] = true;
   return null;
@@ -250,11 +278,25 @@ function completeJob(s: GameState, jobId: string) {
       log(s, `Field ploughed (${f.ha.toFixed(1)} ha)${turnedIn ? `, ${CROPS[turnedIn].name.toLowerCase()} turned in` : ''}.`);
       break;
     }
-    case 'spread':
-      addNitrogen(f, job.source === 'manure' ? MANURE_N : FERTILISER_N);
-      log(s, `${job.source === 'manure' ? 'Manure' : 'Fertiliser'} spread on field ${f.id.replace(/^f/, '#')}.`);
+    case 'spread': {
+      const p = SPREADS[job.source ?? 'fertiliser'];
+      addNitrogen(f, p.n);
+      addLime(f, p.lime);
+      log(s, `${p.name} spread on field ${f.id.replace(/^f/, '#')}.`);
+      break;
+    }
+    case 'spray': {
+      const p = SPRAYS[job.product ?? 'herbicide'];
+      if (f.crop && f.status === 'growing') applySpray(f, p.id);
+      log(s, p.id === 'biocontrol' ? `Ladybirds released on field ${f.id.replace(/^f/, '#')}.` : `${p.name} sprayed on field ${f.id.replace(/^f/, '#')}.`);
+      break;
+    }
+    case 'weed':
+      if (f.crop && f.status === 'growing') applyHoeing(f);
+      log(s, `Field ${f.id.replace(/^f/, '#')} hoed.`);
       break;
     case 'sow':
+      seedWeeds(s, f, job.crop!);
       sowField(f, job.crop!);
       log(s, `${CROPS[job.crop!].name} sown.`, 'good');
       goalEvent(s, { kind: 'sow', crop: job.crop! });
@@ -270,15 +312,21 @@ function completeJob(s: GameState, jobId: string) {
         addMoney(s, -t * DRYING_PER_T, 'Drying');
         log(s, `The ${crop.name.toLowerCase()} came in damp and had to be dried (${Math.round(t * DRYING_PER_T).toLocaleString('da-DK')} kr).`);
       }
-      const kept = store(s, crop.product, t, q);
-      const overflow = t - kept;
-      const grade = crop.perennial ? '' : ` (${premiumName(crop.id, gradeLabel(q))})`;
-      log(
-        s,
-        `Harvested ${t.toFixed(1)} t of ${crop.name.toLowerCase()}${grade}` +
-          (overflow > 0.05 ? ` — storage full, ${overflow.toFixed(1)} t sold off the field.` : '.'),
-        'good',
-      );
+      if (COMMODITIES[crop.product].direct) {
+        // Sugar beet goes straight from the field to the factory.
+        const income = sellDirect(s, crop.product, t, q);
+        log(s, `Harvested ${t.toFixed(1)} t of ${crop.name.toLowerCase()} and delivered it to the factory for ${Math.round(income).toLocaleString('da-DK')} kr.`, 'good');
+      } else {
+        const kept = store(s, crop.product, t, q);
+        const overflow = t - kept;
+        const grade = crop.perennial ? '' : ` (${premiumName(crop.id, gradeLabel(q))})`;
+        log(
+          s,
+          `Harvested ${t.toFixed(1)} t of ${crop.name.toLowerCase()}${grade}` +
+            (overflow > 0.05 ? ` — storage full, ${overflow.toFixed(1)} t sold off the field.` : '.'),
+          'good',
+        );
+      }
       addNitrogen(f, -crop.nUse);
       if (job.kind === 'harvest') {
         goalEvent(s, { kind: 'harvest', tonnes: t });

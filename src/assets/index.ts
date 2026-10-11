@@ -7,10 +7,10 @@ import { BUILDINGS, MACHINES, implementFor, type BuildingType, type CropId, type
 import type { GameState, Job } from '../sim/state';
 import { allPatternIds, cropPatternId, directedPattern, drawPattern, hasRows, PATTERN_DIRS, PATTERN_PX } from './crops';
 import { roof } from './buildings';
-import { beefCow, dairyCow, pig, sheep } from './animals';
+import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
 import { markerWaiting, markerYard } from './markers';
 import { CAR_BODIES, HIRE_COLOUR, OWN_COLOUR } from './palette';
-import { CAR_GLOW, IMPLEMENTS, VEHICLE_PX_PER_M, car, carGlow, combine, rig, tractor, type ImplementType, type Shape } from './vehicles';
+import { CAR_GLOW, IMPLEMENTS, VEHICLE_PX_PER_M, car, carGlow, combine, forageHarvester, rig, tractor, type ImplementType, type Shape } from './vehicles';
 import type { Ctx } from './draw';
 
 export { patternId, cropPatternId, directedPattern, patternDir } from './crops';
@@ -61,6 +61,8 @@ for (const o of OWNERS) {
 }
 add('combine-own', 'vehicle', combine('#3c8c3a'), 9);
 add('combine-hire', 'vehicle', combine('#d0a21e'), 9);
+add('forager-own', 'vehicle', forageHarvester('#3c8c3a'), 8);
+add('forager-hire', 'vehicle', forageHarvester('#d0a21e'), 8);
 for (const [type, impl] of Object.entries(IMPLEMENTS)) add(`impl-${type}`, 'implement', impl, vehicleMetres(impl));
 CAR_BODIES.forEach((b, i) => add(`car-${i}`, 'vehicle', car(b)));
 add('car-glow', 'effect', { w: CAR_GLOW.w, h: CAR_GLOW.h, draw: carGlow });
@@ -69,6 +71,9 @@ add('cow', 'animal', dairyCow, 2.4);
 add('beef', 'animal', beefCow, 2.4);
 add('sheep', 'animal', sheep, 1.4);
 add('pig', 'animal', pig, 1.5);
+add('hen', 'animal', hen, 0.45);
+add('goat', 'animal', goat, 1.3);
+add('bees', 'animal', beehive, 0.6);
 
 for (const t of Object.keys(BUILDINGS) as BuildingType[]) add(`bld-${t}`, 'building', roof(t), BUILDINGS[t].size[1]);
 
@@ -97,6 +102,7 @@ export function machineAsset(type: MachineType): string {
   if (type === 'tractorSmall') return 'tractor-small-own';
   if (type === 'tractorLarge') return 'tractor-large-own';
   if (type === 'combine') return 'combine-own';
+  if (type === 'forageHarvester') return 'forager-own';
   return `impl-${type}`;
 }
 
@@ -111,6 +117,7 @@ export const cropAsset = (crop: CropId) => cropPatternId(crop);
 export function jobAsset(s: GameState, job: Job): string {
   const owner: Owner = job.contractor ? 'hire' : 'own';
   const impl = implementFor(job.kind, job.crop ?? undefined);
+  if (impl === 'forageHarvester') return `forager-${owner}`;
   if (MACHINES[impl].sprite === 'combine') return `combine-${owner}`;
   const large = job.contractor || job.machineIds.some((id) => s.machines.find((m) => m.id === id)?.type === 'tractorLarge');
   return `rig-${owner}-${large ? 'large' : 'small'}-${impl as ImplementType}`;

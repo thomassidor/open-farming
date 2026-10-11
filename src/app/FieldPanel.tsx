@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { CROPS, ECONOMY, FERTILISER_N, MANURE_N, N_MAX, SPECIES, STRAW_PER_HA, type CropId, type JobKind } from '../sim/data';
+import { COMMODITIES, CROPS, ECONOMY, HOEING, LIME, N_MAX, SPECIES, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
 import { buildFence, buyField, fieldPrice, leaseField, releaseField, setSowReminder } from '../sim/commands';
-import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
+import { annualLease, fenceCost, formatMoney, landPrice, organicStatus } from '../sim/economy';
+import { diseaseName, exposed, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
 import { BREAK_CROP_BONUS, effectiveHa, expectedYield, rotationFactor, stageLabel } from '../sim/crops';
 import { JOB_LABEL, jobBlocker, jobStint, jobWorking, leavesStraw, manureNeeded, quoteJob, startJob, type JobOpts } from '../sim/jobs';
 import { dispatchFor } from '../geo/dispatch';
@@ -130,6 +131,7 @@ function OwnedField({ g, f }: { g: GameState; f: FieldState }) {
   return (
     <>
       <CropStatus g={g} f={f} />
+      <CropCare g={g} f={f} />
       {/* While work runs, the progress header says who is doing what. */}
       {!f.jobId && <Work g={g} f={f} />}
       <Soil g={g} f={f} />
@@ -164,7 +166,8 @@ export const MOW_FROM = 0.35;
 
 /** "60 sheep", "12 dairy cows and 10 sheep": who grazes the field, or null if nobody. */
 export function grazersText(g: GameState, f: FieldState): string | null {
-  const herds = herdsAt(g, 'field', f.id);
+  // Beehives stand on a field but never graze it.
+  const herds = herdsAt(g, 'field', f.id).filter((h) => h.species !== 'bees');
   if (!herds.length) return null;
   return herds.map((h) => `${h.count} ${(h.count === 1 ? SPECIES[h.species].name : SPECIES[h.species].plural).toLowerCase()}`).join(' and ');
 }
@@ -263,6 +266,7 @@ function CropStatus({ g, f }: { g: GameState; f: FieldState }) {
           <Bar value={f.health} color={f.health > 0.75 ? 'var(--green)' : 'var(--warn)'} />
         </div>
         <p className="muted small">Expected harvest ≈ {t1(expectedYield(g, f))} t</p>
+        {f.damage > 0.005 && <p className="muted small">About {Math.round(f.damage * 100)}% of it lost to weeds, pests and disease so far.</p>}
       </Section>
     );
   }
@@ -357,6 +361,74 @@ function Work({ g, f }: { g: GameState; f: FieldState }) {
   }
 }
 
+/** Weeds, pests and disease on a growing crop, and what can be done about them. */
+function CropCare({ g, f }: { g: GameState; f: FieldState }) {
+  if (!exposed(f)) return null;
+  const crop = f.crop!;
+  const rows: { label: string; value: number }[] = [
+    { label: 'Weeds', value: f.weeds },
+    { label: capital(pestName(crop)), value: f.pests },
+    { label: capital(diseaseName(crop)), value: f.disease },
+  ];
+  const worst = Math.max(f.weeds, f.pests, f.disease);
+  return (
+    <Section title="Crop care">
+      {rows.map((r) => (
+        <div className="kv" key={r.label}>
+          <span>{r.label}</span>
+          <span className="soil">
+            <Bar value={r.value} color={r.value >= 0.3 ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{pressureLabel(r.value)}</span>
+          </span>
+        </div>
+      ))}
+      {!f.jobId && (
+        <details className="more" open={worst >= 0.3}>
+          <summary>Treat the crop…</summary>
+          <SprayTask g={g} f={f} />
+          {f.growth < HOEING.untilGrowth && (
+            <Task g={g} f={f} kind="weed" hint={`Cuts out about ${Math.round((1 - HOEING.leaves) * 100)}% of the weeds between the rows. Fine for organic farms; only while the crop is small.`} />
+          )}
+        </details>
+      )}
+    </Section>
+  );
+}
+
+const capital = (x: string) => x[0].toUpperCase() + x.slice(1);
+
+const SPRAY_HINT: Record<SprayProduct, string> = {
+  herbicide: 'Clears most of the weeds while the crop is still small.',
+  insecticide: 'Clears the insect pests.',
+  fungicide: 'Stops the disease. It can come back in damp weather.',
+  biocontrol: 'Releases ladybirds and other helpers that eat most of the pests. Fine for organic farms.',
+};
+
+/** Spray the crop: the product that deals with its worst trouble is picked first. */
+function SprayTask({ g, f }: { g: GameState; f: FieldState }) {
+  const organic = organicStatus(g) !== 'none';
+  const pestCure: SprayProduct = organic ? 'biocontrol' : 'insecticide';
+  const want: SprayProduct = f.disease >= f.pests && f.disease >= f.weeds ? 'fungicide' : f.pests >= f.weeds ? pestCure : 'herbicide';
+  const usable = (p: SprayProduct) => !sprayBlocker(g, f, p);
+  const [picked, setPicked] = useState<SprayProduct | null>(null);
+  const products = Object.keys(SPRAYS) as SprayProduct[];
+  const product = picked && usable(picked) ? picked : usable(want) ? want : (products.find(usable) ?? want);
+  return (
+    <Task g={g} f={f} kind="spray" opts={{ product }} title={product === 'biocontrol' ? 'Release ladybirds' : `Spray ${SPRAYS[product].name.toLowerCase()}`} hint={SPRAY_HINT[product]}>
+      <div className="crop-chips">
+        {products.map((p) => (
+          <button key={p} className={`chip ${p === product ? 'on' : ''}`} disabled={!usable(p)} title={sprayBlocker(g, f, p) ?? ''} onClick={() => setPicked(p)}>
+            {SPRAYS[p].name}
+          </button>
+        ))}
+      </div>
+    </Task>
+  );
+}
+
+export function limeLabel(lime: number): string {
+  return lime >= LIME.good ? 'Good' : lime > 0.5 ? 'A little sour' : 'Sour';
+}
+
 export function fertilityLabel(n: number): string {
   return n > 0.95 ? 'Rich' : n > 0.75 ? 'Good' : n > 0.5 ? 'Fair' : n > 0.25 ? 'Low' : 'Worn out';
 }
@@ -373,6 +445,12 @@ function Soil({ g, f }: { g: GameState; f: FieldState }) {
           <Bar value={f.nitrogen / N_MAX} color={low ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{fertilityLabel(f.nitrogen)}</span>
         </span>
       </div>
+      <div className="kv">
+        <span>Lime</span>
+        <span className="soil">
+          <Bar value={f.lime} color={f.lime < LIME.good ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{limeLabel(f.lime)}</span>
+        </span>
+      </div>
       {f.history.length > 0 && (
         <p className="muted small">Grown here before: {f.history.map((c) => CROPS[c].name.toLowerCase()).join(' → ')}</p>
       )}
@@ -380,8 +458,8 @@ function Soil({ g, f }: { g: GameState; f: FieldState }) {
         (blocked ? (
           <p className="muted small">{blocked}</p>
         ) : (
-          <details className="more" open={low}>
-            <summary>Fertilise…</summary>
+          <details className="more" open={low || f.lime < LIME.good}>
+            <summary>Fertilise or lime…</summary>
             <SpreadTask g={g} f={f} />
           </details>
         ))}
@@ -389,36 +467,39 @@ function Soil({ g, f }: { g: GameState; f: FieldState }) {
   );
 }
 
-/** Spread bought fertiliser, or your own manure when the stores have enough. */
+/** Spread fertiliser, poultry pellets, your own manure (when the stores have enough), or lime. */
 function SpreadTask({ g, f }: { g: GameState; f: FieldState }) {
   const need = manureNeeded(g, f);
   const enough = g.manure >= need;
-  const [source, setSource] = useState<'fertiliser' | 'manure'>(enough ? 'manure' : 'fertiliser');
+  const organic = organicStatus(g) !== 'none';
+  const usable = (s: SpreadSource) => (s === 'manure' ? enough : SPREADS[s].organic || !organic);
+  // Sour soil wants lime first; otherwise your own manure, then whatever the farm may use.
+  const fallback: SpreadSource = f.lime < LIME.good - 0.1 ? 'lime' : enough ? 'manure' : organic ? 'pellets' : 'fertiliser';
+  const [picked, setPicked] = useState<SpreadSource | null>(null);
+  const source = picked && usable(picked) ? picked : fallback;
   const pct = (n: number) => `${Math.round((n / N_MAX) * 100)}%`;
-  const manure = source === 'manure' && enough;
+  const hint: Record<SpreadSource, string> = {
+    fertiliser: `Mineral fertiliser lifts fertility by about ${pct(SPREADS.fertiliser.n)}, and sours the soil a little. Clover, catch crops, manure and a good rotation feed the soil for free.`,
+    pellets: `Pelleted poultry manure lifts fertility by about ${pct(SPREADS.pellets.n)}. Allowed on organic farms.`,
+    manure: `Uses ${Math.ceil(need)} t of your ${Math.floor(g.manure)} t of manure and lifts fertility by about ${pct(SPREADS.manure.n)}.`,
+    lime: `Ground limestone sweetens sour soil for years. Beans and beet suffer most on sour soil.`,
+  };
+  const chips: SpreadSource[] = ['fertiliser', 'pellets', 'manure', 'lime'];
   return (
-    <Task
-      g={g}
-      f={f}
-      kind="spread"
-      opts={{ source: manure ? 'manure' : 'fertiliser' }}
-      title={manure ? 'Spread manure' : 'Spread fertiliser'}
-      hint={
-        manure
-          ? `Uses ${Math.ceil(need)} t of your ${Math.floor(g.manure)} t of manure and lifts fertility by about ${pct(MANURE_N)}.`
-          : `Mineral fertiliser lifts fertility by about ${pct(FERTILISER_N)}. Clover, catch crops, manure and a good rotation feed the soil for free.`
-      }
-    >
-      {g.manure > 0 && (
-        <div className="crop-chips">
-          <button className={`chip ${!manure ? 'on' : ''}`} onClick={() => setSource('fertiliser')}>
-            Fertiliser
+    <Task g={g} f={f} kind="spread" opts={{ source }} title={`Spread ${SPREADS[source].name.toLowerCase()}`} hint={hint[source]}>
+      <div className="crop-chips">
+        {chips.map((c) => (
+          <button
+            key={c}
+            className={`chip ${c === source ? 'on' : ''}`}
+            disabled={!usable(c)}
+            onClick={() => setPicked(c)}
+            title={usable(c) ? '' : c === 'manure' ? `Needs ${Math.ceil(need)} t` : 'Not allowed on an organic farm'}
+          >
+            {c === 'manure' ? `Manure · ${Math.floor(g.manure)} t` : SPREADS[c].name}
           </button>
-          <button className={`chip ${manure ? 'on' : ''}`} disabled={!enough} onClick={() => setSource('manure')} title={enough ? '' : `Needs ${Math.ceil(need)} t`}>
-            Manure · {Math.floor(g.manure)} t
-          </button>
-        </div>
-      )}
+        ))}
+      </div>
     </Task>
   );
 }
@@ -428,7 +509,13 @@ function HarvestTask({ g, f }: { g: GameState; f: FieldState }) {
   const straw = leavesStraw(f.crop);
   const [bale, setBale] = useState(false);
   return (
-    <Task g={g} f={f} kind="harvest" opts={{ bale: straw && bale }} hint="Bring the crop in to your storage.">
+    <Task
+      g={g}
+      f={f}
+      kind="harvest"
+      opts={{ bale: straw && bale }}
+      hint={f.crop && COMMODITIES[CROPS[f.crop].product].direct ? 'Lift the beet and deliver it straight to the sugar factory.' : 'Bring the crop in to your storage.'}
+    >
       {straw && (
         <label className="small check">
           <input type="checkbox" checked={bale} onChange={(e) => setBale(e.target.checked)} /> Bale the straw (about {t1(STRAW_PER_HA * effectiveHa(g, f) * f.health)} t) for bedding or to sell.
@@ -451,7 +538,7 @@ export function rotationNote(g: GameState, f: FieldState, crop: CropId): { text:
 
 function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState; f: FieldState; kind: JobKind; crop?: CropId; opts?: JobOpts; title?: string; hint?: ReactNode; children?: ReactNode }) {
   const act = useStore((s) => s.act);
-  const blocked = jobBlocker(g, f, kind, crop);
+  const blocked = jobBlocker(g, f, kind, crop, opts);
   const own = quoteJob(g, f, kind, false, crop, opts);
   const hire = quoteJob(g, f, kind, true, crop, opts);
   const hrs = (h: number) => (h < 1 ? 'under 1 h' : `about ${Math.ceil(h)} h`);
@@ -513,7 +600,7 @@ function SowTask({ g, f }: { g: GameState; f: FieldState }) {
   const rank = (c: (typeof CROPS)[CropId]) => (isUnlocked(g, 'crop', c.id) ? 2 : 0) + (inWindow(doy, c.sowWindow) ? 1 : 0);
   const sorted = Object.values(CROPS).sort((a, b) => rank(b) - rank(a));
   // With animals on the field, grass is the useful choice: they can graze it.
-  const grazed = g.herds.some((h) => h.location.kind === 'field' && h.location.id === f.id);
+  const grazed = g.herds.some((h) => h.location.kind === 'field' && h.location.id === f.id && h.species !== 'bees');
   const reminder = g.reminders.find((r) => r.fieldId === f.id);
   const [crop, setCrop] = useState<CropId>(reminder?.crop ?? (grazed ? 'grass' : sorted[0].id));
   const c = CROPS[crop];
@@ -573,6 +660,8 @@ function SowTask({ g, f }: { g: GameState; f: FieldState }) {
 function Grazing({ g, f }: { g: GameState; f: FieldState }) {
   const act = useStore((s) => s.act);
   const herds = herdsAt(g, 'field', f.id);
+  // Beehives don't graze: the pasture notes are about the animals that do.
+  const grazers = herds.filter((h) => h.species !== 'bees');
   const use = stocking(g, f.id);
   return (
     <Section title="Grazing" right={f.fenced ? <span className="tag ok">Fenced</span> : null}>
@@ -599,7 +688,7 @@ function Grazing({ g, f }: { g: GameState; f: FieldState }) {
           <Bar value={h.health} color={h.health > 0.7 ? 'var(--green)' : 'var(--warn)'} label="Health" />
         </div>
       ))}
-      {herds.length > 0 && (
+      {grazers.length > 0 && (
         <p className={`small ${f.status !== 'grass' || use > 1 ? 'warn' : 'muted'}`}>
           Pasture use {Math.round(use * 100)}%
           {f.status !== 'grass' ? ' · no grass here, so the animals eat stored feed' : use > 1 ? ' · overgrazed, so expect to feed hay' : ''}

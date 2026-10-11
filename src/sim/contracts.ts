@@ -12,7 +12,7 @@ export const CONTRACT_DUE = { spring: 275, autumn: 242 };
 export const OFFER_DAYS = 30;
 /** Days before the deadline that the player is reminded. */
 const REMIND_DAYS = 14;
-const CANDIDATES: Commodity[] = ['wheat', 'barley', 'oats', 'rapeseed', 'potatoes', 'hay'];
+const CANDIDATES: Commodity[] = ['wheat', 'barley', 'oats', 'rye', 'rapeseed', 'beans', 'potatoes', 'hay'];
 
 /** Typical tonnes per hectare for the crop that produces a commodity. */
 function typicalYield(c: Commodity): number {

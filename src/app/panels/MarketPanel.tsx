@@ -55,8 +55,12 @@ export function MarketPanel() {
                   <Sparkline values={[...(g.priceHistory[c] ?? []), p]} base={COMMODITIES[c].basePrice} />
                 </td>
                 <td>
-                  {t1(have)} t{grade && grade !== 'Standard' && <span className={`tag ${grade === 'Premium' ? 'ok' : ''}`}> {grade}</span>}
+                  {COMMODITIES[c].direct ? '—' : `${t1(have)} t`}
+                  {grade && grade !== 'Standard' && <span className={`tag ${grade === 'Premium' ? 'ok' : ''}`}> {grade}</span>}
                 </td>
+                {COMMODITIES[c].direct ? (
+                  <td className="right muted small">Goes straight to the factory at harvest</td>
+                ) : (
                 <td className="right">
                   <button className="btn small" disabled={have < 0.05} onClick={() => act((s) => sell(s, c, Math.min(10, s.storage[c])))}>
                     Sell 10 t
@@ -65,6 +69,7 @@ export function MarketPanel() {
                     Sell all · {formatMoney(have * salePrice(g, c))}
                   </button>
                 </td>
+                )}
               </tr>
             );
           })}
@@ -178,7 +183,7 @@ function Organic({ g }: { g: GameState }) {
       {status === 'none' && (
         <>
           <p className="muted small">
-            Farm without mineral fertiliser: feed the soil with clover, catch crops, manure and a good rotation. After {ORGANIC.conversionYears} years of
+            Farm without mineral fertiliser or chemical sprays: feed the soil with clover, catch crops, manure and poultry pellets, and keep pests down with the hoe, ladybirds and wildflowers. After {ORGANIC.conversionYears} years of
             conversion you sell at organic prices: {premium}.
           </p>
           {lockedReason(g, 'perk', 'organic') ? (

@@ -1,4 +1,4 @@
-import { BUILDINGS, CATCH_CROP_N, CROPS, N_MAX, N_MINERALISE, QUALITY, type CropId } from './data';
+import { BUILDINGS, CATCH_CROP_N, CROPS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, type CropId } from './data';
 import { inWindow, type GameDate } from './calendar';
 import { log, tuning, type FieldState, type GameState } from './state';
 
@@ -10,8 +10,49 @@ export function effectiveHa(s: GameState, f: FieldState): number {
   return Math.max(0.05, f.ha - built);
 }
 
-export function soilFactor(soil: number) {
-  return 0.7 + 0.45 * soil;
+/** Yield multiplier from soil quality. `weight` is how much the crop cares: hardy rye barely minds poor soil. */
+export function soilFactor(soil: number, weight = 0.45) {
+  return 1.15 - weight * (1 - soil);
+}
+
+/** Starting lime: better soils are usually better limed. */
+export function initialLime(soil: number): number {
+  return 0.55 + 0.4 * soil;
+}
+
+/** Add (or take) soil lime, keeping it within 0..1. */
+export function addLime(f: FieldState, x: number) {
+  f.lime = Math.min(1, Math.max(0, f.lime + x));
+}
+
+/** Yield multiplier on sour soil: nothing lost above `LIME.good`, down to `1 − limeSense` when fully sour. */
+export function limeFactor(f: FieldState, crop: CropId): number {
+  const sense = CROPS[crop].limeSense ?? 0.25;
+  return 1 - (sense * Math.max(0, LIME.good - (f.lime ?? 1))) / LIME.good;
+}
+
+/** Hectares of the farm in flower for bees: rapeseed, beans and wildflowers, and clover grass at half weight. */
+export function flowerHa(s: GameState): number {
+  let ha = 0;
+  for (const f of Object.values(s.fields)) {
+    if (!f.crop || (f.status !== 'growing' && f.status !== 'grass')) continue;
+    const c = CROPS[f.crop];
+    if (c.pollinated || c.id === 'wildflowers') ha += f.ha;
+    else if (c.id === 'grass') ha += f.ha * 0.5;
+  }
+  return ha;
+}
+
+/**
+ * Bees raise the yield of crops they pollinate: up to `HONEY.pollination` with a hive for every
+ * hectare of them. Only on your own fields, with your own hives.
+ */
+export function pollinationFactor(s: GameState, f: FieldState): number {
+  if (!f.crop || !CROPS[f.crop].pollinated || s.fields[f.id] !== f) return 1;
+  const hives = s.herds.reduce((a, h) => a + (h.species === 'bees' ? h.count : 0), 0);
+  if (!hives) return 1;
+  const ha = Object.values(s.fields).reduce((a, x) => a + (x.crop && CROPS[x.crop].pollinated ? x.ha : 0), 0);
+  return 1 + HONEY.pollination * Math.min(1, hives / Math.max(1, ha));
 }
 
 /** Yield multiplier from soil nitrogen: worn-out soil still gives 70%, and there is no gain above 1. */
@@ -30,7 +71,7 @@ export function pushHistory(f: FieldState, crop: CropId) {
 }
 
 /** Crops that break a cereal rotation: roots, oilseeds and grass leave the soil in good heart. */
-const BREAK_FAMILIES = new Set(['oilseed', 'ley', 'root']);
+const BREAK_FAMILIES = new Set(['oilseed', 'pulse', 'ley', 'root']);
 export const BREAK_CROP_BONUS = 1.1;
 
 /**
@@ -57,7 +98,8 @@ export function rotationFactor(history: CropId[], crop: CropId, penalty: number)
  */
 export function harvestQuality(f: FieldState): number {
   if (!f.crop || CROPS[f.crop].perennial) return 1;
-  const q = 0.75 + 0.1 * f.health + 0.2 * Math.min(1, f.nitrogen) + (f.rotation > 1 ? 0.05 : 0);
+  // Weeds, pests and disease take the shine off a sample too.
+  const q = 0.75 + 0.1 * f.health + 0.2 * Math.min(1, f.nitrogen) + (f.rotation > 1 ? 0.05 : 0) - 0.3 * (f.damage ?? 0);
   return Math.min(QUALITY.max, Math.max(QUALITY.min, q));
 }
 
@@ -68,7 +110,10 @@ export function expectedYield(s: GameState, f: FieldState): number {
   const ha = effectiveHa(s, f);
   // For grass, sowFactor only weighs on the first cut; mowing resets it to 1.
   const growth = c.perennial ? Math.min(1, f.growth) : 1;
-  return c.baseYield * ha * soilFactor(f.soil) * growth * f.health * f.sowFactor * f.rotation * fertilityFactor(f.nitrogen);
+  return (
+    c.baseYield * ha * soilFactor(f.soil, c.soilWeight) * growth * f.health * f.sowFactor * f.rotation * fertilityFactor(f.nitrogen) *
+    limeFactor(f, c.id) * pollinationFactor(s, f) * (1 - (f.damage ?? 0))
+  );
 }
 
 function isWinter(month: number) {
@@ -110,6 +155,7 @@ export function isDrought(s: GameState, d: GameDate): boolean {
  */
 export function growFieldDay(s: GameState, f: FieldState, d: GameDate, drought: boolean): 'ripe' | 'spoiling' | null {
   addNitrogen(f, N_MINERALISE / 365);
+  addLime(f, -LIME.lossPerYear / 365);
   if (f.jobId && f.status !== 'growing') return null;
   if (f.status === 'growing' && f.crop && CROPS[f.crop].cover) {
     // Catch crops grow until ploughed in and never ripen.
@@ -117,6 +163,7 @@ export function growFieldDay(s: GameState, f: FieldState, d: GameDate, drought: 
   } else if (f.status === 'growing' && f.crop) {
     const c = CROPS[f.crop];
     f.growth += growthFactor(d.month, s.weather.temp, s.weather.dryDays) / c.growDays;
+    if (c.nFix) addNitrogen(f, c.nFix); // beans fix nitrogen from the air as they grow
     if (drought) f.health = Math.max(0.5, f.health - 0.006);
     else f.health = Math.min(1, f.health + 0.002);
     if (f.growth >= 1) {
@@ -157,7 +204,7 @@ export function weatherHit(s: GameState, f: FieldState): 'frost' | 'storm' | nul
   if (!f.crop || (f.status !== 'growing' && f.status !== 'ripe')) return null;
   const t = tuning(s);
   const c = CROPS[f.crop];
-  if (kind === 'frost' && f.status === 'growing' && c.sowWindow.from > 200 && !c.cover && f.growth < 0.12) {
+  if (kind === 'frost' && f.status === 'growing' && c.sowWindow.from > 200 && !c.cover && !c.hardy && f.growth < 0.12) {
     f.health = Math.max(0.4, f.health - t.frostKill);
     return 'frost';
   }
@@ -177,7 +224,16 @@ export function plowField(f: FieldState): CropId | null {
   f.status = 'plowed';
   f.crop = null;
   f.growth = 0;
+  clearPressure(f);
   return turnedIn;
+}
+
+/** No crop, no weeds, pests or disease to speak of, and nothing lost to them yet. */
+export function clearPressure(f: FieldState) {
+  f.weeds = 0;
+  f.pests = 0;
+  f.disease = 0;
+  f.damage = 0;
 }
 
 /** Set when sowing is ordered: out-of-season or unploughed sowing yields less, and so does a poor rotation. */
@@ -203,6 +259,7 @@ export function clearHarvest(f: FieldState, crop: CropId) {
   f.crop = null;
   f.growth = 0;
   f.health = 1;
+  clearPressure(f);
 }
 
 /** Initial state when a field is acquired, based on what's really growing there. */
@@ -219,8 +276,12 @@ export function realCropId(realCrop: string): CropId | null {
   if (r.includes('hvede')) return 'winterWheat';
   if (r.includes('byg')) return 'springBarley';
   if (r.includes('havre')) return 'oats';
+  if (/(^|vinter|hybrid|vår)rug/.test(r)) return 'winterRye'; // not "landbrug" or "frugt"
   if (r.includes('raps')) return 'winterRapeseed';
+  if (r.includes('bønne') || r.includes('ært')) return 'fieldBeans';
   if (r.includes('kartof')) return 'potatoes';
+  if (r.includes('roe')) return 'sugarBeet';
+  if (r.includes('majs')) return 'maize';
   return null;
 }
 

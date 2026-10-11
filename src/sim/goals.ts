@@ -7,7 +7,7 @@ import { earnKnowHow, hasPerk, isUnlocked } from './progress';
 import { log, nextId, type GameState, type Goal } from './state';
 
 type Kind = Goal['kind'];
-const BREAK_CROPS: CropId[] = ['winterRapeseed', 'potatoes', 'grass'];
+const BREAK_CROPS: CropId[] = ['winterRapeseed', 'fieldBeans', 'potatoes', 'sugarBeet', 'grass'];
 /** Fertility the UI calls "good". */
 const GOOD_FERTILITY = 0.75;
 
@@ -30,7 +30,7 @@ function makeGoal(s: GameState, kind: Kind): Omit<Goal, 'id' | 'progress' | 'don
       return { kind, target, reward: round(target * 120, 5_000), text: `Bring in ${target} t of harvest` };
     }
     case 'breakCrop':
-      return { kind, target: 1, reward: 20_000, text: 'Sow a break crop: rapeseed, potatoes or grass' };
+      return { kind, target: 1, reward: 20_000, text: 'Sow a break crop: rapeseed, beans, roots or grass' };
     case 'catchCrop':
       return { kind, target: 1, reward: 15_000, text: 'Sow a catch crop after harvest' };
     case 'fertility':

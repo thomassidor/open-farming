@@ -36,6 +36,9 @@ function happenings(s: GameState): Happening[] {
   const growing = Object.values(s.fields).filter((f) => f.status === 'growing' && f.crop && f.growth > 0.3);
   const stored = (Object.keys(s.storage) as Commodity[]).filter((c) => s.storage[c] >= 5);
   const pick = <T,>(xs: T[]): T => xs[Math.floor(rand(s) * xs.length)];
+  // Animals behind a fence (beehives have none), and hens out on a field with no henhouse to shut them in.
+  const fenced = herds.filter((h) => h.location.kind === 'field' && h.species !== 'bees');
+  const foxPrey = fenced.filter((h) => h.species === 'hen' && h.count > 1 && !s.buildings.some((b) => b.fieldId === h.location.id && b.type === 'henhouse'));
   return [
     {
       weight: 2,
@@ -102,11 +105,22 @@ function happenings(s: GameState): Happening[] {
           },
         }
       : null,
-    hard && herds.some((h) => h.location.kind === 'field')
+    hard && foxPrey.length
       ? {
           weight: 1,
           run: () => {
-            const h = pick(herds.filter((x) => x.location.kind === 'field'));
+            const h = pick(foxPrey);
+            const lost = Math.min(h.count - 1, Math.max(1, Math.round(h.count * (0.02 + 0.03 * rand(s)))));
+            h.count -= lost;
+            log(s, `A fox got in among the free-range hens one night and took ${lost}. A henhouse on the field would keep them safe.`, 'warn', h.location.id);
+          },
+        }
+      : null,
+    hard && fenced.length
+      ? {
+          weight: 1,
+          run: () => {
+            const h = pick(fenced);
             const f = s.fields[h.location.id];
             const cost = Math.round((f?.perimeterM ?? 500) * 4);
             h.health = Math.max(0.3, h.health - 0.05);

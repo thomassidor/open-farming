@@ -107,6 +107,11 @@ interface Trip {
 
 /** Species that graze as a herd rather than scattering over the field. */
 const HERDS: Partial<Record<Herd['species'], true>> = { cow: true, beef: true };
+/** Species that never move: beehives stand in a tidy row, a few metres apart. */
+const STILL: Partial<Record<Herd['species'], true>> = { bees: true };
+/** Metres between hives, and hives per row. */
+const HIVE_GAP = 3;
+const HIVES_PER_ROW = 6;
 const ANCHOR_SPEED = 0.9; // m per animation second; slower than walking so the herd keeps up
 const WALK_SPEED = 3;
 const PERSONAL_SPACE = 3; // m between cows
@@ -728,6 +733,16 @@ export class MapView {
       }
       const list = group.agents;
       const hd = group.herding;
+      const still = STILL[h.species];
+      if (still && !list.length) {
+        // Hives in rows from one spot, all facing south to the sun.
+        const a = randomPointIn(geo, rnd);
+        const [kx, ky] = metresPerDeg(a[1]);
+        for (let i = 0; i < n; i++) {
+          const p: [number, number] = [a[0] + ((i % HIVES_PER_ROW) * HIVE_GAP) / kx, a[1] - (Math.floor(i / HIVES_PER_ROW) * HIVE_GAP) / ky];
+          list.push({ pos: p, target: p, wait: Infinity, bearing: 0, species: h.species, roam: 1 });
+        }
+      }
       while (list.length < n) {
         const p = hd ? (this.nearAnchor(hd, geo, herdRadius(n) * 1.5, list) ?? randomPointIn(geo, rnd)) : randomPointIn(geo, rnd);
         const bearing = hd ? (Math.atan2(hd.heading[0], hd.heading[1]) * 180) / Math.PI + (rnd() - 0.5) * 60 : rnd() * 360;
@@ -736,7 +751,7 @@ export class MapView {
       list.length = n;
       if (hd && animDt > 0) this.stepAnchor(hd, geo, animDt);
       for (const a of list) {
-        if (animDt > 0) {
+        if (animDt > 0 && !still) {
           if (hd) this.stepHerdMember(a, hd, geo, list, animDt);
           else this.stepAgent(a, geo, animDt);
         }

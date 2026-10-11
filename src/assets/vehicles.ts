@@ -97,6 +97,45 @@ export function combine(body: string): Shape {
   };
 }
 
+/** A self-propelled forage harvester (30×40 px): a wide maize header and a spout turned out to the side. */
+export function forageHarvester(body: string): Shape {
+  return {
+    w: 30,
+    h: 40,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = '#5a5a5a';
+      roundRect(g, 1, 2, 28, 7, 1.5); // rotary maize header
+      noShadow(g);
+      g.fillStyle = '#c9c9c4';
+      for (let x = 3.5; x < 28; x += 4.5) circle(g, x, 5.5, 1.8); // the row units' drums
+      shadow(g);
+      g.fillStyle = TYRE;
+      roundRect(g, 5, 11, 5, 10, 1.5);
+      roundRect(g, 20, 11, 5, 10, 1.5);
+      roundRect(g, 6.5, 29, 4, 7, 1);
+      roundRect(g, 19.5, 29, 4, 7, 1);
+      noShadow(g);
+      g.fillStyle = body;
+      roundRect(g, 8, 9, 14, 28, 2.5);
+      g.fillStyle = '#d9eef7';
+      roundRect(g, 10, 11, 10, 6, 1.5); // cab glass
+      g.fillStyle = mix(body, '#000000', 0.25);
+      roundRect(g, 10.5, 24, 9, 10, 1.5); // engine hood
+      // The discharge spout, swung out to blow chopped maize into a trailer alongside.
+      g.strokeStyle = mix(body, '#000000', 0.15);
+      g.lineWidth = 2.4;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(15, 20);
+      g.quadraticCurveTo(24, 18, 29, 14);
+      g.stroke();
+      g.fillStyle = '#8fbf4a';
+      circle(g, 29.2, 13.6, 1); // a puff of chopped maize
+    },
+  };
+}
+
 /** An ambient car (10×20 px). */
 export function car(body: string): Shape {
   return {
@@ -327,8 +366,69 @@ const baler: Shape = {
   },
 };
 
+/** A trailed field sprayer: a white tank and long booms folded out to either side. */
+const sprayer: Shape = {
+  w: 44,
+  h: 22,
+  draw(g) {
+    const tank = '#f1efe8';
+    drawbar(g, 44, 5);
+    shadow(g);
+    g.fillStyle = TYRE;
+    roundRect(g, 14, 9, 3, 7, 1);
+    roundRect(g, 27, 9, 3, 7, 1);
+    g.fillStyle = tank;
+    roundRect(g, 16, 4, 12, 13, 4); // tank
+    noShadow(g);
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    roundRect(g, 23, 5, 4, 11, 2); // shade on the tank's east side
+    g.fillStyle = '#2f7fbf';
+    circle(g, 22, 7, 1.4); // filler lid
+    // Booms, a thin lattice reaching out across the crop.
+    g.fillStyle = '#d0a21e';
+    g.fillRect(1, 18, 42, 1.4);
+    g.fillStyle = '#7d6a1a';
+    for (let x = 2; x < 43; x += 3) g.fillRect(x, 19.4, 0.6, 1.2); // nozzles
+    g.strokeStyle = '#d0a21e';
+    g.lineWidth = 0.6;
+    g.beginPath();
+    g.moveTo(16, 15);
+    g.lineTo(3, 18);
+    g.moveTo(28, 15);
+    g.lineTo(41, 18);
+    g.stroke();
+  },
+};
+
+/** A row hoe: a frame of sprung tines and little shields that run between the crop rows. */
+const weeder: Shape = {
+  w: 26,
+  h: 16,
+  draw(g) {
+    const frame = '#2f6f9f';
+    drawbar(g, 26, 5);
+    shadow(g);
+    g.fillStyle = frame;
+    roundRect(g, 1, 4, 24, 3.4, 1); // tool bar
+    noShadow(g);
+    g.fillStyle = TYRE;
+    roundRect(g, 0.5, 7.5, 2.5, 4.5, 1); // depth wheels
+    roundRect(g, 23, 7.5, 2.5, 4.5, 1);
+    g.strokeStyle = '#3a3a3a';
+    g.lineWidth = 0.7;
+    for (let x = 4.5; x < 22; x += 3) {
+      g.beginPath(); // a sprung tine, curling back to its blade
+      g.moveTo(x, 7.4);
+      g.quadraticCurveTo(x + 1.2, 10, x, 13);
+      g.stroke();
+      g.fillStyle = '#c4cace';
+      g.fillRect(x - 1, 12.8, 2, 1.4); // hoe blade
+    }
+  },
+};
+
 /** Implements that a tractor pulls, keyed by machine type. */
-export const IMPLEMENTS = { plow: plough, seeder, mower, potatoHarvester, spreader, baler };
+export const IMPLEMENTS = { plow: plough, seeder, mower, potatoHarvester, spreader, baler, sprayer, weeder };
 export type ImplementType = keyof typeof IMPLEMENTS;
 
 /** A tractor with an implement hitched behind it, as one sprite. */

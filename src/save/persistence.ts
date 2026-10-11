@@ -1,6 +1,7 @@
 import { get, set, del, keys } from 'idb-keyval';
 import { SAVE_VERSION, type GameState } from '../sim/state';
 import { checkMilestones, unlockAll } from '../sim/progress';
+import { initialLime } from '../sim/crops';
 
 const PREFIX = 'of.save.';
 export const AUTOSAVE = 'auto';
@@ -110,6 +111,19 @@ function migrate(s: GameState): GameState {
     unlockAll(s);
     checkMilestones(s, true);
     s.version = 13;
+  }
+  if (s.version < 14) {
+    // v14: new crops and animals, soil lime, and weeds, pests and disease. Crops already in
+    // the ground start clean; the new commodities start empty.
+    for (const c of ['rye', 'beans', 'sugarBeet', 'silage'] as const) {
+      s.storage[c] ??= 0;
+      s.quality[c] ??= 1;
+      s.priceHistory[c] ??= [];
+      s.priceDrift[c] ??= 1;
+    }
+    const fields = [...Object.values(s.fields), ...s.rivals.flatMap((r) => Object.values(r.fields))];
+    for (const f of fields) Object.assign(f, { lime: initialLime(f.soil), weeds: 0, pests: 0, disease: 0, damage: 0 });
+    s.version = 14;
   }
   return s;
 }

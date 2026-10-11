@@ -1,7 +1,7 @@
 // Player actions. Each returns an error message, or null on success.
 import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, REPAIR_SHARE, SPECIES, WEANER_PRICE, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
 import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
-import { initialNitrogen, initialStatus, realCropId } from './crops';
+import { initialLime, initialNitrogen, initialStatus, realCropId } from './crops';
 import { herdsAt, spaceFor } from './animals';
 import { rollWeather } from './weather';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
@@ -28,6 +28,11 @@ export function makeField(info: FieldInfo, tenure: FieldState['tenure']): FieldS
     nitrogen: initialNitrogen(info.soil),
     history: pastCrops(info.realCrop),
     ripeDays: 0,
+    lime: initialLime(info.soil),
+    weeds: 0,
+    pests: 0,
+    disease: 0,
+    damage: 0,
     jobId: null,
   };
 }
@@ -242,6 +247,7 @@ export function locationError(s: GameState, sp: Species, loc: Herd['location']):
   if (loc.kind === 'field') {
     const f = s.fields[loc.id];
     if (!f) return 'Not your field.';
+    if (sp === 'bees') return null; // hives stand anywhere, among crops too
     if (!f.fenced) return 'The field needs a fence first.';
     if (f.status === 'growing' || f.status === 'ripe') return 'The animals would eat your crop!';
     if (f.jobId) return 'Field work is in progress.';

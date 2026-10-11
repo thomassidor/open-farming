@@ -1,7 +1,9 @@
-import type { BuildingType, Commodity, CropId, Difficulty, JobKind, MachineType, Species, Tuning } from './data';
+import type { BuildingType, Commodity, CropId, Difficulty, JobKind, MachineType, Species, SpreadSource, SprayProduct, Tuning } from './data';
 import { COMMODITIES, DIFFICULTY } from './data';
 
-export const SAVE_VERSION = 13;
+export type { SpreadSource } from './data';
+
+export const SAVE_VERSION = 14;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -53,6 +55,14 @@ export interface FieldState {
   history: CropId[];
   /** Days the crop has been ripe and not harvested. */
   ripeDays: number;
+  /** Soil lime, 0 (sour) to 1. Rain and fertiliser take it away; liming puts it back. */
+  lime: number;
+  /** Weeds, insect pests and fungal disease on the growing crop, each 0..1 (see `protection.ts`). */
+  weeds: number;
+  pests: number;
+  disease: number;
+  /** Share of this crop's yield lost to them so far (0..`MAX_DAMAGE`); spraying stops it growing, but can't win it back. */
+  damage: number;
   jobId: string | null;
 }
 
@@ -70,6 +80,8 @@ export interface Job {
   sprite: 'tractor' | 'combine';
   /** Spreading: what is spread. */
   source?: SpreadSource;
+  /** Spraying: which product. */
+  product?: SprayProduct;
   /** Cereal harvest: bale the straw too. */
   bale?: boolean;
   /** Visual width of the worked strip, metres. */
@@ -109,9 +121,9 @@ export interface Herd {
   birthAcc: number;
   /** Beef calves at foot, born in April and sold as weaners in October. */
   calves?: number;
+  /** Beehives: how well the bees have foraged this summer (0..1), for the August honey. */
+  forage?: number;
 }
-
-export type SpreadSource = 'fertiliser' | 'manure';
 
 export interface Building {
   id: string;

@@ -54,9 +54,9 @@ Headless checks have been done with `playwright-core` driving the locally instal
 ## Recipes
 
 ### Add a crop
-1. `sim/data.ts`: add to `CropId`, to `CROPS` (sow window, grow days, yield, seed cost, harvest machine, colours, optional `bloom`) and, if it's a new product, to `Commodity`, `COMMODITIES` and possibly `GRAIN_FEED`.
-2. Textures are generated automatically from `colors` through `allPatternIds()` and `drawPattern()` in `assets/crops.ts`.
-3. Check `crops.initialStatus` if real crop names should map to it.
+1. `sim/data.ts`: add to `CropId`, to `CROPS` (sow window, grow days, yield, seed cost, harvest machine, colours, optional `bloom`, `soilWeight`, `limeSense`, `pressure`, `pollinated`) and, if it's a new product, to `Commodity`, `COMMODITIES` and possibly `GRAIN_FEED`. A new commodity needs a save migration step (see the v14 step) and maybe a place in contracts' `CANDIDATES`.
+2. `assets/crops.ts`: give it a `LOOK` (reuse one, or draw a new look). Texture ids come from `allPatternIds()`.
+3. Check `crops.realCropId` if real crop names should map to it, `progress.ts` for where it unlocks, and `rivals.ts` `STYLE` if neighbours should grow it.
 
 ### Add a building
 1. `sim/data.ts`: add to `BuildingType` and `BUILDINGS` (size in metres, price, storage, housing, machine slots, description).

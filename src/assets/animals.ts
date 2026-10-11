@@ -230,3 +230,88 @@ export const pig: Shape = {
     circle(g, cx + 0.55, 1, 0.28);
   },
 };
+
+/** A laying hen (8×10 px): a plump brown body, a red comb, and tail feathers cocked up behind. */
+export const hen: Shape = {
+  w: 8,
+  h: 10,
+  draw(g) {
+    const cx = 4, plumage = '#a8582a';
+    // tail feathers fanned up behind
+    g.fillStyle = mix(plumage, '#000000', 0.35);
+    ellipse(g, cx, 8.6, 1.6, 1.1);
+    body(g, () => outline(g, cx, [[2.6, 1.1], [4, 2.6], [6, 2.9], [7.8, 2.2], [8.8, 1]]), plumage, () => {
+      g.fillStyle = 'rgba(255,220,170,0.35)'; // folded wings catch the light
+      ellipse(g, cx - 1.6, 6, 0.8, 1.9, 0.2);
+      ellipse(g, cx + 1.6, 6, 0.8, 1.9, -0.2);
+      shade(g, cx, 2.9, 2, 9, 0.9);
+    });
+    headOn(g, () => outline(g, cx, [[0.8, 0.6], [1.6, 1.1], [3, 1]]), mix(plumage, '#ffffff', 0.1), () => shade(g, cx, 1.1, 0, 3, 0.8));
+    g.fillStyle = '#d72e2e';
+    ellipse(g, cx, 1.5, 0.45, 0.8); // comb
+    g.fillStyle = '#e9b23a';
+    ellipse(g, cx, 0.35, 0.35, 0.45); // beak
+  },
+};
+
+/** A dairy goat (12×20 px): slim, white, with swept-back horns and long ears. */
+export const goat: Shape = {
+  w: 12,
+  h: 20,
+  draw(g) {
+    const cx = 6, coat = '#f1ece2';
+    g.strokeStyle = mix(coat, '#000000', 0.3);
+    g.lineWidth = 0.6;
+    g.lineCap = 'round';
+    g.beginPath(); // a short tail flicked up
+    g.moveTo(cx, 18.6);
+    g.lineTo(cx + 0.3, 19.6);
+    g.stroke();
+    body(g, () => outline(g, cx, [[6, 2], [8, 3.2], [11, 3.8], [15, 3.7], [18, 3], [19, 1.8]]), coat, () => {
+      shade(g, cx, 3.8, 5, 20);
+      g.fillStyle = 'rgba(255,255,255,0.15)';
+      g.fillRect(cx - 0.35, 8, 0.7, 10); // spine
+    });
+    // long ears out sideways, and horns sweeping back over the neck
+    for (const s of [-1, 1]) {
+      g.fillStyle = mix(coat, '#c9b8a0', 0.4);
+      ellipse(g, cx + s * 2.2, 4.4, 1.5, 0.55, s * 0.35);
+      g.strokeStyle = '#8b7a62';
+      g.lineWidth = 0.7;
+      g.beginPath();
+      g.moveTo(cx + s * 0.7, 4);
+      g.quadraticCurveTo(cx + s * 1.4, 5.6, cx + s * 1.1, 7);
+      g.stroke();
+    }
+    headOn(g, () => outline(g, cx, [[0.6, 0.8], [2, 1.3], [4.2, 1.5], [6, 1.3]]), coat, () => shade(g, cx, 1.5, 0, 6, 0.9));
+    g.fillStyle = '#d8b8a8';
+    ellipse(g, cx, 0.9, 0.8, 0.5); // muzzle
+  },
+};
+
+/** A beehive (10×10 px) seen from above: a white box with a sloping tin roof and a few bees about. */
+export const beehive: Shape = {
+  w: 10,
+  h: 10,
+  draw(g) {
+    shadow(g);
+    g.fillStyle = '#f2ead6';
+    g.fillRect(1.5, 2, 7, 6.5); // the hive box
+    noShadow(g);
+    g.fillStyle = '#9aa3aa';
+    g.fillRect(1, 1.5, 8, 3.6); // tin roof, north half lit
+    g.fillStyle = '#7c858c';
+    g.fillRect(1, 5.1, 8, 3.4);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(1, 5, 8, 0.4); // ridge
+    g.fillStyle = '#3a2a14';
+    g.fillRect(3.5, 8.6, 3, 0.6); // entrance slot
+    // bees coming and going
+    for (const [x, y] of [[2, 9.4], [7.6, 9.2], [8.8, 0.8]] as [number, number][]) {
+      g.fillStyle = '#e8b52a';
+      ellipse(g, x, y, 0.55, 0.38);
+      g.fillStyle = '#2a2014';
+      g.fillRect(x - 0.1, y - 0.38, 0.2, 0.76);
+    }
+  },
+};
