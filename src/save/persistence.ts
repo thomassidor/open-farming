@@ -1,0 +1,150 @@
+import { get, set, del, keys } from 'idb-keyval';
+import { SAVE_VERSION, type GameState } from '../sim/state';
+
+const PREFIX = 'of.save.';
+export const AUTOSAVE = 'auto';
+
+export interface SaveMeta {
+  slot: string;
+  savedAt: number;
+  hour: number;
+  money: number;
+  fields: number;
+  /** Where the farm is. Saves from before regions could be chosen lack it: they are all Kirke Hyllinge. */
+  regionId?: string;
+}
+
+interface SaveFile {
+  meta: SaveMeta;
+  state: GameState;
+}
+
+export function serialize(s: GameState): string {
+  return JSON.stringify(s);
+}
+
+export function deserialize(json: string): GameState {
+  const s = JSON.parse(json) as GameState;
+  if (!s || typeof s !== 'object' || typeof s.hour !== 'number' || !s.fields) throw new Error('Not a valid save file.');
+  if (s.version > SAVE_VERSION) throw new Error('This save was made by a newer version of the game.');
+  return migrate(s);
+}
+
+/** Upgrade old saves in place as the format evolves. */
+function migrate(s: GameState): GameState {
+  s.flags ??= {};
+  s.ledger ??= {};
+  if (s.version < 2) {
+    // v2: jobs drive out to the field. Jobs already under way count as arrived.
+    for (const j of Object.values(s.jobs)) Object.assign(j, { from: null, travelTotal: 0, travelH: 0, createdHour: -1 });
+    s.version = 2;
+  }
+  if (s.version < 3) {
+    // v3: sowing reminders
+    s.reminders = [];
+    s.version = 3;
+  }
+  if (s.version < 4) {
+    // v4: difficulty; older farms keep the relaxed rules they were made with
+    s.difficulty = 'cozy';
+    s.version = 4;
+  }
+  if (s.version < 5) {
+    // v5: soil fertility and crop rotation. The past is unknown, so no rotation effect yet.
+    for (const f of Object.values(s.fields)) Object.assign(f, { nitrogen: 0.6 + 0.3 * f.soil, history: [], rotation: 1 });
+    s.version = 5;
+  }
+  if (s.version < 6) {
+    // v6: manure and straw
+    s.manure = 0;
+    s.storage.straw ??= 0;
+    s.priceDrift.straw ??= 1;
+    s.version = 6;
+  }
+  if (s.version < 7) {
+    // v7: grain quality, price history, contracts and organic farming
+    s.quality = {} as GameState['quality'];
+    s.priceHistory = {} as GameState['priceHistory'];
+    for (const c of Object.keys(s.storage) as (keyof GameState['storage'])[]) {
+      s.quality[c] = 1;
+      s.priceHistory[c] = [];
+    }
+    s.contracts = [];
+    s.organic = null;
+    s.version = 7;
+  }
+  if (s.version < 8) {
+    // v8: soil moisture and machine wear
+    s.weather.soilMoisture = 0.5;
+    for (const m of s.machines) Object.assign(m, { hours: 0, condition: 1 });
+    s.version = 8;
+  }
+  if (s.version < 9) {
+    // v9: yearly goals and event offers. Goals start next 1 March.
+    s.goals = [];
+    s.offers = [];
+    s.version = 9;
+  }
+  if (s.version < 10) {
+    // v10: neighbouring farms. Older games were played alone.
+    s.rivals = [];
+    s.race = null;
+    s.version = 10;
+  }
+  if (s.version < 11) {
+    // v11: finance history. The past is unknown, so the charts start from here.
+    s.finance = { weekly: [], months: {} };
+    s.version = 11;
+  }
+  if (s.version < 12) {
+    // v12: a start loan paid back in instalments. Older farms got their home field free and owe nothing on it.
+    s.startLoanLeft = 0;
+    for (const r of s.rivals) r.startLoanLeft = 0;
+    s.version = 12;
+  }
+  return s;
+}
+
+export async function saveGame(slot: string, s: GameState): Promise<void> {
+  const file: SaveFile = {
+    meta: { slot, savedAt: Date.now(), hour: s.hour, money: s.money, fields: Object.keys(s.fields).length, regionId: s.regionId },
+    state: JSON.parse(serialize(s)),
+  };
+  await set(PREFIX + slot, file);
+}
+
+export async function loadGame(slot: string): Promise<GameState | null> {
+  try {
+    const file = (await get(PREFIX + slot)) as SaveFile | undefined;
+    return file ? migrate(file.state) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteSave(slot: string) {
+  await del(PREFIX + slot);
+}
+
+export async function listSaves(): Promise<SaveMeta[]> {
+  try {
+    const all = (await keys()).filter((k) => typeof k === 'string' && k.startsWith(PREFIX)) as string[];
+    const files = await Promise.all(all.map((k) => get(k) as Promise<SaveFile | undefined>));
+    return files.filter((f): f is SaveFile => !!f).map((f) => f.meta).sort((a, b) => b.savedAt - a.savedAt);
+  } catch {
+    return [];
+  }
+}
+
+export function exportSave(s: GameState) {
+  const blob = new Blob([serialize(s)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `open-farming-${s.regionId}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export async function importSave(file: File): Promise<GameState> {
+  return deserialize(await file.text());
+}

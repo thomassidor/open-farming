@@ -1,0 +1,53 @@
+import * as turf from '@turf/turf';
+import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
+import type { FieldInfo } from '../sim/state';
+
+export interface FieldProps {
+  id: string;
+  ha: number;
+  soil: number;
+  realCrop: string;
+}
+
+export interface RegionData {
+  id: string;
+  name: string;
+  bbox: [number, number, number, number];
+  center: [number, number];
+  attribution: string;
+  fields: FeatureCollection<Polygon, FieldProps>;
+  roads: FeatureCollection<LineString, { kind: string; name: string | null }>;
+  buildings: FeatureCollection<Polygon>;
+  water: FeatureCollection<Polygon>;
+  woods: FeatureCollection<Polygon>;
+}
+
+export interface Region extends RegionData {
+  info: Map<string, FieldInfo>;
+  feature: Map<string, Feature<Polygon, FieldProps>>;
+}
+
+export async function loadRegion(id: string): Promise<Region> {
+  const res = await fetch(`${import.meta.env.BASE_URL}data/regions/${id}.json`);
+  if (!res.ok) throw new Error(`Could not load region ${id} (${res.status})`);
+  const data: RegionData = await res.json();
+  const info = new Map<string, FieldInfo>();
+  const feature = new Map<string, Feature<Polygon, FieldProps>>();
+  for (const f of data.fields.features) {
+    const p = f.properties;
+    feature.set(p.id, f);
+    info.set(p.id, {
+      id: p.id,
+      ha: p.ha,
+      soil: p.soil,
+      realCrop: p.realCrop,
+      perimeterM: turf.length(turf.polygonToLine(f) as Feature<LineString>, { units: 'meters' }),
+    });
+  }
+  return { ...data, info, feature };
+}
+
+/** Numeric feature id used for MapLibre feature-state. */
+export function numericId(fieldId: string): number {
+  return Number(fieldId.slice(1));
+}

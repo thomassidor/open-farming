@@ -1,0 +1,53 @@
+import type { ReactNode } from 'react';
+import { useStore } from '../store';
+import { BuildPanel } from './BuildPanel';
+import { FieldsPanel } from './FieldsPanel';
+import { MachineryPanel } from './MachineryPanel';
+import { AnimalsPanel } from './AnimalsPanel';
+import { MarketPanel } from './MarketPanel';
+import { FinancePanel } from './FinancePanel';
+import { RivalsPanel } from './RivalsPanel';
+import { LogPanel } from './LogPanel';
+import { SettingsPanel } from './SettingsPanel';
+import { SavesPanel } from './SavesPanel';
+
+const TITLES = {
+  fields: 'Your fields',
+  build: 'Build',
+  machinery: 'Machinery',
+  animals: 'Animals',
+  market: 'Market & storage',
+  finance: 'Finance',
+  rivals: 'Neighbours',
+  log: 'Farm diary',
+  saves: 'Saves',
+  settings: 'Settings',
+};
+
+export function Panels() {
+  const panel = useStore((s) => s.panel);
+  if (!panel) return null;
+  const body: Record<typeof panel, ReactNode> = {
+    fields: <FieldsPanel />,
+    build: <BuildPanel />,
+    machinery: <MachineryPanel />,
+    animals: <AnimalsPanel />,
+    market: <MarketPanel />,
+    finance: <FinancePanel />,
+    rivals: <RivalsPanel />,
+    log: <LogPanel />,
+    saves: <SavesPanel />,
+    settings: <SettingsPanel />,
+  };
+  return (
+    <div className="panel card">
+      <header className="panel-head">
+        <h2>{TITLES[panel]}</h2>
+        <button className="close" onClick={() => useStore.setState({ panel: null })} aria-label="Close">
+          ×
+        </button>
+      </header>
+      <div className="panel-body">{body[panel]}</div>
+    </div>
+  );
+}

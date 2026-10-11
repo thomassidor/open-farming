@@ -1,0 +1,92 @@
+# Architecture
+
+Open Farming is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region.
+
+```
+             ┌─────────────────────────── browser ───────────────────────────┐
+             │                                                                │
+ public/     │  geo/region.ts ──► Region (fields, roads, buildings, …)        │
+ data/       │        │                                                       │
+ regions/ ───┼────────┤                                                       │
+ *.json      │        ▼                                                       │
+             │  map/MapView.ts ◄──── app/loop.ts (requestAnimationFrame) ───┐ │
+             │   MapLibre layers       │ tickHour() × n  ──► sim/ (pure TS) │ │
+             │   traffic, night,       │ syncFarm() when the farm changes   │ │
+             │   animals, machines     │ frame() every frame                │ │
+             │        ▲                ▼                                    │ │
+             │        │          app/store.ts (Zustand: game, ui state) ◄───┘ │
+             │        │                ▲                                      │
+             │        └── callbacks ── app/*.tsx (React HUD, panels)          │
+             │                         save/persistence.ts ──► IndexedDB      │
+             └────────────────────────────────────────────────────────────────┘
+```
+
+## Layers and their rules
+
+| Folder | Responsibility | Rules |
+|---|---|---|
+| `src/sim/` | The game: state, time, crops, jobs, animals, weather, market, commands | **Pure TypeScript.** No DOM, React, MapLibre or `Math.random`. Deterministic given the seed. All randomness through `rng.ts`, whose state lives in `GameState.rng`. |
+| `src/geo/` | Geometry: region loading, local metric projection, field driving routes, building placement, building density | No UI. May use turf. |
+| `src/assets/` | The asset registry: every sprite, roof, texture and marker, drawn in code or replaced by an image file | Used by both `map/` and `app/`, so the map and the UI show the same pictures. |
+| `src/map/` | Everything drawn on the map: imagery providers, MapLibre layers, ambient traffic, night lights, animal and machine animation | Reads `GameState`; never mutates it. Purely visual state (animal positions, cars) lives here and is **not saved**. |
+| `src/app/` | React UI, Zustand store, the game loop | UI changes the game only through commands from `sim/commands.ts` and `sim/jobs.ts`, via `store.act()`. |
+| `src/save/` | IndexedDB saves, autosave, JSON export and import, migrations | |
+| `scripts/` | Node tooling (region baking) | Not shipped to the browser. |
+
+### Why the split matters
+- The sim can be unit-tested headlessly and run thousands of hours in milliseconds (`tickHours`).
+- Saves are just `JSON.stringify(GameState)`: anything in `GameState` must stay plain JSON (no Maps, classes or functions).
+- Visual-only behaviour (cow herding, cars, lights) can change freely without breaking saves or tests.
+
+## Data flow
+
+### Startup (`App.tsx`)
+1. `loadRegion('kirke-hyllinge')` fetches `public/data/regions/kirke-hyllinge.json`, builds `region.info` (`FieldInfo` per field, including perimeter) and `region.feature` (GeoJSON per field id).
+2. `new MapView(container, region, activeProvider(), callbacks)` creates the map, registers every sprite and texture, and adds all sources and layers (`setup()`).
+3. When the map is ready, the store gets `{ region, map }` and `startLoop()` begins.
+4. `StartScreen` either creates a game with `newGame()` (then the player picks a home field and calls `startFarm`) or loads a save.
+
+### Each animation frame (`app/loop.ts`)
+1. Accumulate `dt × SPEEDS[speed]` game hours; run `tickHour(g)` for each whole hour (capped at 200 per frame).
+2. If any tick ran, `store.bump()` makes React re-render (components read the game through `useGame()`).
+3. If `visualKey(g)` changed (fields owned, crop textures, fences, buildings), call `map.syncFarm(g)` to rebuild the farm GeoJSON.
+4. Work out the darkness from the sun (`sim/calendar.darkness`) and call `map.setDarkness()`.
+5. `map.frame(g, fracHour, animDt, dt)` moves machines along their routes, updates worked strips, steps animals and traffic.
+6. New log entries become toasts. Autosave every 20 s and when the tab is hidden.
+
+### Player actions
+UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mutate the state and return `null`, or return an error string, which is shown as a toast. `act` then bumps the revision so the UI re-renders.
+
+## Time model
+- 1 tick = 1 game hour. `GameState.hour` counts hours since **1 March, year 1, 00:00**. Every game year has 365 days laid out like 2027 (no 29 February), so sow windows fall on the same dates each year.
+- Daily logic runs at midnight: weather, market, crops, animals. Monthly logic runs on day 1: lease and interest bills.
+- Field work progresses hourly, but only from 6:00 to 20:00 and when the weather allows.
+- Speeds (`store.SPEEDS`) are 0, 0.5, 2, 8 and 48 game hours per real second.
+- Visual animation uses `animDt = dt × hoursPerSec / 2`, so things move at their natural pace at Normal speed and scale with game speed. Cars use `√(animDt·dt)`, so they don't become streaks at high speed.
+
+## State ownership
+
+| State | Lives in | Saved |
+|---|---|---|
+| Fields, jobs, machines, herds, buildings, money, weather, market, log, onboarding flags, neighbours (`rivals`) and the `race` | `GameState` (`sim/state.ts`) | ✔ IndexedDB and export |
+| Selected field, hover, open panel, placement mode, speed, toasts | Zustand store | ✘ |
+| Day/night toggle, imagery provider choice, imagery token | `localStorage` (per browser) | ✘, per browser |
+| Animal positions, herd anchors, cars, field-route cache | `MapView` instance | ✘ (regenerated) |
+
+## Key modules at a glance
+
+| File | What to know |
+|---|---|
+| `sim/data.ts` | **All content and balance numbers**: crops, commodities, machines, species, buildings, economy. Start here to tune the game. |
+| `sim/state.ts` | Types for the whole save, `newGame()`, `nextId()`, `log()` (keeps the last 120 entries). |
+| `sim/commands.ts` | Every player action except field work: buy or lease land, fence, buildings, machines, animals, market, loans. |
+| `sim/jobs.ts` | Field work: `jobBlocker`, `quoteJob` (own machines or contractor), `startJob`, hourly progress, completion. |
+| `map/MapView.ts` | The MapLibre wrapper: layer setup, `syncFarm`, `frame`, interaction, placement ghost, animal behaviour. |
+| `geo/fieldLanes.ts` | Driving routes for field work, which stay inside the field. See [map-rendering.md](map-rendering.md). |
+| `app/store.ts` | Zustand store, speeds, `act()`, toasts, day/night toggle. Dev builds expose `window.__of` and `window.__ofsim`. |
+
+See also:
+- [simulation.md](simulation.md): game rules and balance.
+- [map-rendering.md](map-rendering.md): layers, sprites, routes, traffic, night.
+- [data.md](data.md): regions and data sources.
+- [development.md](development.md): workflow, testing, recipes and gotchas.

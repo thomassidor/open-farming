@@ -1,0 +1,112 @@
+import { tickHour } from '../sim/tick';
+import { darkness } from '../sim/calendar';
+import { saveGame, AUTOSAVE } from '../save/persistence';
+import { patternId } from '../assets/crops';
+import { SPEEDS, useStore } from './store';
+import type { GameState } from '../sim/state';
+
+/** Cheap fingerprint of everything that changes how the farm is drawn. */
+function visualKey(s: GameState): string {
+  let k = `${s.buildings.length}|`;
+  for (const f of Object.values(s.fields)) k += `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure};`;
+  for (const b of s.buildings) k += b.id;
+  for (const r of s.rivals) for (const f of Object.values(r.fields)) k += `|${r.colour}${f.id}:${patternId(f)}`;
+  return k;
+}
+
+const AUTOSAVE_MS = 20_000;
+const MAX_TICKS_PER_FRAME = 200;
+/** Animals wander at their natural pace on "Normal" and scale with game speed from there. */
+const ANIM_BASE_HOURS_PER_SEC = SPEEDS[2];
+/** Above this speed whole days flash by, so the map stays in daylight rather than strobing. */
+const MAX_DAYNIGHT_HOURS_PER_SEC = 24;
+/** Real seconds over which the light catches up after a jump (speed change, toggle, loading a save). */
+const LIGHT_EASE_SEC = 0.4;
+
+export function startLoop(): () => void {
+  let acc = 0;
+  let dark = 0;
+  let lightMode = '';
+  let easing = true;
+  let lastLightGame: GameState | null = null;
+  let last = performance.now();
+  let lastKey = '';
+  let lastSave = performance.now();
+  let lastEntry: GameState['log'][number] | undefined;
+  let lastGame: GameState | null = null;
+  let raf = 0;
+
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.25, (now - last) / 1000);
+    last = now;
+    const st = useStore.getState();
+    const g = st.game;
+    const map = st.map;
+    if (!g || !map) return;
+    if (g !== lastGame) {
+      // new or loaded game
+      lastGame = g;
+      lastKey = '';
+      lastEntry = g.log.at(-1);
+      acc = 0;
+    }
+
+    const hoursPerSec = g.homeFieldId ? SPEEDS[st.speed] : 0;
+    acc += dt * hoursPerSec;
+    let ticks = 0;
+    while (acc >= 1 && ticks < MAX_TICKS_PER_FRAME) {
+      tickHour(g);
+      acc -= 1;
+      ticks++;
+    }
+    if (ticks === MAX_TICKS_PER_FRAME) acc = 0;
+
+    if (ticks > 0) st.bump();
+    const key = visualKey(g);
+    if (key !== lastKey || st.rev === 0) {
+      map.syncFarm(g);
+      lastKey = key;
+    }
+    const [lon, lat] = st.region?.center ?? [11.9, 55.7];
+    const cycle = st.dayNight && hoursPerSec < MAX_DAYNIGHT_HOURS_PER_SEC;
+    const target = cycle ? darkness(g.hour + acc, lat, lon) : 0;
+    // Follow the clock exactly, but ease across jumps (toggle, very fast speed, new or loaded game).
+    if (`${cycle}` !== lightMode || g !== lastLightGame) {
+      lightMode = `${cycle}`;
+      lastLightGame = g;
+      easing = true;
+    }
+    if (easing) {
+      dark += (target - dark) * (1 - Math.exp(-dt / LIGHT_EASE_SEC));
+      if (Math.abs(target - dark) < 0.02) easing = false;
+    } else dark = target;
+    map.setDarkness(dark);
+    map.frame(g, acc, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
+
+    // surface new log entries as toasts
+    if (g.log.at(-1) !== lastEntry) {
+      const fresh = g.log.slice(g.log.indexOf(lastEntry!) + 1);
+      // Reminders stay until dismissed, so none may be lost in a busy frame at high speed.
+      for (const e of fresh) if (e.kind === 'reminder') st.notify(e.msg, e.fieldId);
+      for (const e of fresh.filter((e) => e.kind !== 'reminder').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
+      lastEntry = g.log.at(-1);
+    }
+
+    if (now - lastSave > AUTOSAVE_MS && g.homeFieldId) {
+      lastSave = now;
+      void saveGame(AUTOSAVE, g);
+    }
+  };
+  raf = requestAnimationFrame(frame);
+
+  const onHide = () => {
+    const g = useStore.getState().game;
+    if (document.visibilityState === 'hidden' && g?.homeFieldId) void saveGame(AUTOSAVE, g);
+  };
+  document.addEventListener('visibilitychange', onHide);
+  return () => {
+    cancelAnimationFrame(raf);
+    document.removeEventListener('visibilitychange', onHide);
+  };
+}

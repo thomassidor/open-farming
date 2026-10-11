@@ -1,0 +1,352 @@
+// Vehicles and implements seen from above, pointing north (front at the top).
+import { circle, mix, noShadow, roundRect, shadow, type Ctx } from './draw';
+
+/** Tractors and implements are drawn at this many CSS px per metre (a 5.5 m tractor is 32 px long). */
+export const VEHICLE_PX_PER_M = 32 / 5.5;
+
+export interface Shape {
+  /** Size in CSS px. */
+  w: number;
+  h: number;
+  draw(g: Ctx): void;
+}
+
+const TYRE = '#1c1c1c';
+
+/** A small (24×32 px) or large (28×38 px, twin rear wheels) tractor in the given body colour. */
+export function tractor(body: string, large = false): Shape {
+  if (!large) {
+    return {
+      w: 24,
+      h: 32,
+      draw(g) {
+        shadow(g);
+        g.fillStyle = TYRE;
+        roundRect(g, 2, 17, 5, 11, 1.5); // rear wheels
+        roundRect(g, 17, 17, 5, 11, 1.5);
+        roundRect(g, 4.5, 4, 3.5, 7, 1); // front wheels
+        roundRect(g, 16, 4, 3.5, 7, 1);
+        noShadow(g);
+        g.fillStyle = body;
+        roundRect(g, 8, 2, 8, 16, 2); // bonnet
+        roundRect(g, 6.5, 15, 11, 13, 2); // cab base
+        g.fillStyle = '#d9eef7';
+        roundRect(g, 8, 17, 8, 8, 1.5); // cab roof/glass
+        g.fillStyle = '#ffffffaa';
+        g.fillRect(8, 17, 8, 1.5);
+        g.fillStyle = '#333';
+        g.fillRect(11, 28, 2, 3); // hitch
+      },
+    };
+  }
+  return {
+    w: 28,
+    h: 38,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = TYRE;
+      for (const x of [0, 4.6, 18.9, 23.5]) roundRect(g, x, 20, 4.5, 14, 1.5); // twin rear wheels
+      roundRect(g, 5, 4, 4, 9, 1.2);
+      roundRect(g, 19, 4, 4, 9, 1.2);
+      noShadow(g);
+      g.fillStyle = mix(TYRE, '#ffffff', 0.12);
+      for (const x of [0, 4.6, 18.9, 23.5]) g.fillRect(x + 0.6, 26.5, 3.3, 1); // tread
+      g.fillStyle = body;
+      roundRect(g, 10, 1.5, 8, 20, 2);
+      roundRect(g, 8, 18, 12, 15, 2);
+      g.fillStyle = mix(body, '#000000', 0.3);
+      g.fillRect(11.5, 3, 5, 1.2); // grille
+      g.fillStyle = '#d9eef7';
+      roundRect(g, 9.5, 20, 9, 9.5, 1.5);
+      g.fillStyle = '#ffffffaa';
+      g.fillRect(9.5, 20, 9, 1.5);
+      g.fillStyle = '#333';
+      g.fillRect(13, 33, 2, 4);
+    },
+  };
+}
+
+/** A combine harvester (36×40 px) with its header across the front. */
+export function combine(body: string): Shape {
+  return {
+    w: 36,
+    h: 40,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = '#c9a53a';
+      roundRect(g, 1, 2, 34, 6, 1.5); // header
+      noShadow(g);
+      g.fillStyle = '#8a7420';
+      for (let x = 3; x < 34; x += 3) g.fillRect(x, 3, 1, 4);
+      shadow(g);
+      g.fillStyle = TYRE;
+      roundRect(g, 7, 10, 5, 10, 1.5);
+      roundRect(g, 24, 10, 5, 10, 1.5);
+      roundRect(g, 8.5, 29, 4, 7, 1);
+      roundRect(g, 23.5, 29, 4, 7, 1);
+      noShadow(g);
+      g.fillStyle = body;
+      roundRect(g, 10, 8, 16, 29, 2.5);
+      g.fillStyle = '#d9eef7';
+      roundRect(g, 12.5, 10, 11, 7, 1.5);
+      g.fillStyle = mix(body, '#000000', 0.25);
+      roundRect(g, 13, 20, 10, 12, 1.5); // grain tank
+      g.fillStyle = '#444';
+      g.fillRect(26, 22, 8, 2); // unloading auger
+    },
+  };
+}
+
+/** An ambient car (10×20 px). */
+export function car(body: string): Shape {
+  return {
+    w: 10,
+    h: 20,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = body;
+      roundRect(g, 1, 1, 8, 18, 3);
+      noShadow(g);
+      g.fillStyle = '#2b3a44';
+      roundRect(g, 2, 5, 6, 3.2, 1); // windscreen
+      roundRect(g, 2.2, 13.5, 5.6, 2.4, 1); // rear window
+      g.fillStyle = mix(body, '#ffffff', 0.25);
+      roundRect(g, 2.2, 8.6, 5.6, 4.5, 1); // roof
+      g.fillStyle = '#fff6c8';
+      g.fillRect(1.8, 1.3, 1.6, 1); // headlights
+      g.fillRect(6.6, 1.3, 1.6, 1);
+    },
+  };
+}
+
+/** Car glow sprite size in CSS px, at 0.5 m per px. */
+export const CAR_GLOW = { w: 28, h: 80, metresPerPx: 0.5 };
+
+/**
+ * Night: headlight beams ahead of a car and tail lights behind it, centred on the car.
+ * Drawn at 2 px per metre: 14 m wide, 40 m long, with the car in the middle.
+ */
+export function carGlow(g: Ctx) {
+  const mid = CAR_GLOW.h / 2; // car centre; the car runs from mid-4.5 to mid+4.5
+  const beam = g.createLinearGradient(0, mid - 5, 0, 2);
+  beam.addColorStop(0, 'rgba(255,246,210,0.38)');
+  beam.addColorStop(1, 'rgba(255,246,210,0)');
+  g.fillStyle = beam;
+  g.beginPath();
+  g.moveTo(14 - 2, mid - 4.5);
+  g.lineTo(14 + 2, mid - 4.5);
+  g.lineTo(14 + 12, 2);
+  g.lineTo(14 - 12, 2);
+  g.closePath();
+  g.fill();
+  const spot = (x: number, y: number, rgb: string, r: number) => {
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, `rgba(${rgb},0.95)`);
+    rg.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = rg;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  spot(12, mid - 4.5, '255,250,225', 2.2);
+  spot(16, mid - 4.5, '255,250,225', 2.2);
+  spot(12, mid + 4.5, '255,40,30', 2.2);
+  spot(16, mid + 4.5, '255,40,30', 2.2);
+}
+
+// ---------------- implements (drawbar at the top, trailing behind a tractor) ----------------
+
+/** A drawbar from the top centre down to the implement's frame at `y`. */
+function drawbar(g: Ctx, w: number, y: number) {
+  g.strokeStyle = '#3a3a3a';
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.moveTo(w / 2 - 4, y);
+  g.lineTo(w / 2, 0.8);
+  g.lineTo(w / 2 + 4, y);
+  g.stroke();
+}
+
+/** A reversible plough: mouldboards set along a diagonal beam. */
+const plough: Shape = {
+  w: 22,
+  h: 28,
+  draw(g) {
+    const frame = '#d06a1c';
+    drawbar(g, 22, 6);
+    shadow(g);
+    g.fillStyle = frame;
+    roundRect(g, 6, 4, 10, 4, 1); // headstock
+    g.save();
+    g.translate(11, 6);
+    g.rotate(-0.32);
+    roundRect(g, -1.4, 0, 2.8, 22, 1); // beam
+    noShadow(g);
+    for (let i = 0; i < 4; i++) {
+      const y = 4 + i * 4.8;
+      g.fillStyle = '#c4cace';
+      g.beginPath();
+      g.moveTo(-1.2, y);
+      g.lineTo(-7.5, y + 1.2);
+      g.lineTo(-7, y + 3.6);
+      g.lineTo(-1.2, y + 3);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#7e868c';
+      g.fillRect(-7.4, y + 1.4, 1.2, 2); // share tip
+    }
+    g.restore();
+    g.fillStyle = TYRE;
+    roundRect(g, 17, 18, 3, 6, 1); // depth wheel
+  },
+};
+
+/** A seed drill: a wide hopper over a row of coulters. */
+const seeder: Shape = {
+  w: 28,
+  h: 18,
+  draw(g) {
+    const body = '#c22d24';
+    drawbar(g, 28, 6);
+    shadow(g);
+    g.fillStyle = TYRE;
+    roundRect(g, 0.5, 7, 3, 7, 1);
+    roundRect(g, 24.5, 7, 3, 7, 1);
+    g.fillStyle = body;
+    roundRect(g, 3, 5, 22, 8, 1.5); // hopper
+    noShadow(g);
+    g.fillStyle = mix(body, '#ffffff', 0.25);
+    roundRect(g, 4, 5.8, 20, 3, 1); // lid
+    g.fillStyle = '#e8d9a0';
+    g.fillRect(5, 9.5, 18, 2.2); // seed showing through the open hatch
+    g.fillStyle = '#3a3a3a';
+    for (let x = 3.5; x < 25; x += 2) g.fillRect(x, 13.5, 0.9, 3.5); // coulters
+  },
+};
+
+/** A trailed disc mower: a long cutter bar under an orange guard. */
+const mower: Shape = {
+  w: 26,
+  h: 16,
+  draw(g) {
+    const guard = '#e0a21f';
+    drawbar(g, 26, 6);
+    shadow(g);
+    g.fillStyle = guard;
+    roundRect(g, 1, 6, 24, 7, 2);
+    noShadow(g);
+    g.fillStyle = mix(guard, '#000000', 0.25);
+    for (let x = 3.5; x < 24; x += 4) circle(g, x, 13.2, 1.7); // discs peeking out
+    g.fillStyle = mix(guard, '#ffffff', 0.3);
+    g.fillRect(2, 7, 22, 1.2);
+    g.fillStyle = '#3a3a3a';
+    g.fillRect(1, 12.6, 24, 0.8);
+  },
+};
+
+/** A trailed potato harvester: sieve belts, a picking table and a bunker full of potatoes. */
+const potatoHarvester: Shape = {
+  w: 24,
+  h: 40,
+  draw(g) {
+    const body = '#2e7d3a';
+    drawbar(g, 24, 8);
+    shadow(g);
+    g.fillStyle = TYRE;
+    roundRect(g, 0.5, 26, 4, 9, 1.5);
+    roundRect(g, 19.5, 26, 4, 9, 1.5);
+    g.fillStyle = body;
+    roundRect(g, 5, 7, 14, 31, 2); // chassis
+    noShadow(g);
+    g.fillStyle = '#4a3a2a';
+    g.fillRect(6.5, 8, 11, 9); // digging share and sieve belt
+    g.fillStyle = '#6b5640';
+    for (let y = 9; y < 17; y += 1.6) g.fillRect(6.5, y, 11, 0.6);
+    g.fillStyle = mix(body, '#000000', 0.3);
+    g.fillRect(4, 18, 16, 3); // picking table
+    g.fillStyle = '#5a4a35';
+    roundRect(g, 6, 22, 12, 14, 1.5); // bunker
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = i % 3 ? '#c9a86a' : '#b08f55';
+      circle(g, 7.5 + ((i * 5.3) % 9), 23.5 + ((i * 3.7) % 11), 1.1);
+    }
+  },
+};
+
+/** A twin-disc fertiliser spreader: a hopper with two spinning discs behind. */
+const spreader: Shape = {
+  w: 20,
+  h: 24,
+  draw(g) {
+    const body = '#3b6fb6';
+    drawbar(g, 20, 5);
+    shadow(g);
+    g.fillStyle = body;
+    roundRect(g, 2, 4, 16, 13, 1.5); // hopper rim
+    noShadow(g);
+    g.fillStyle = mix(body, '#000000', 0.35);
+    g.fillRect(4.5, 6.5, 11, 8); // hopper sloping in
+    g.fillStyle = '#eceae2';
+    g.fillRect(6, 8, 8, 5); // fertiliser granules
+    g.fillStyle = '#9aa3aa';
+    circle(g, 6.5, 20, 3.2);
+    circle(g, 13.5, 20, 3.2);
+    g.strokeStyle = '#5b636a';
+    g.lineWidth = 0.7;
+    for (const x of [6.5, 13.5]) {
+      g.beginPath();
+      g.moveTo(x - 2.6, 20);
+      g.lineTo(x + 2.6, 20);
+      g.moveTo(x, 17.4);
+      g.lineTo(x, 22.6);
+      g.stroke();
+    }
+  },
+};
+
+/** A round baler: a pickup reel at the front, the bale chamber behind. */
+const baler: Shape = {
+  w: 22,
+  h: 28,
+  draw(g) {
+    const body = '#4a8a3a';
+    drawbar(g, 22, 8);
+    shadow(g);
+    g.fillStyle = TYRE;
+    roundRect(g, 0.5, 13, 3.5, 8, 1.2);
+    roundRect(g, 18, 13, 3.5, 8, 1.2);
+    g.fillStyle = '#3a3a3a';
+    roundRect(g, 3, 7, 16, 3.5, 1); // pickup
+    g.fillStyle = body;
+    roundRect(g, 4, 9.5, 14, 17, 2.5); // chamber
+    noShadow(g);
+    g.fillStyle = mix(body, '#ffffff', 0.25);
+    g.fillRect(5, 11, 12, 1.5);
+    g.fillStyle = mix(body, '#000000', 0.25);
+    g.fillRect(4, 22, 14, 1); // tailgate seam
+    g.fillStyle = '#c9a85a';
+    for (let x = 4; x < 18; x += 1.6) g.fillRect(x, 7.4, 0.7, 2.6); // pickup tines with straw
+  },
+};
+
+/** Implements that a tractor pulls, keyed by machine type. */
+export const IMPLEMENTS = { plow: plough, seeder, mower, potatoHarvester, spreader, baler };
+export type ImplementType = keyof typeof IMPLEMENTS;
+
+/** A tractor with an implement hitched behind it, as one sprite. */
+export function rig(t: Shape, impl: Shape): Shape {
+  const overlap = 2; // the drawbar tucks under the tractor's hitch
+  const w = Math.max(t.w, impl.w);
+  return {
+    w,
+    h: t.h + impl.h - overlap,
+    draw(g) {
+      g.save();
+      g.translate((w - impl.w) / 2, t.h - overlap);
+      impl.draw(g);
+      g.restore();
+      g.save();
+      g.translate((w - t.w) / 2, 0);
+      t.draw(g);
+      g.restore();
+    },
+  };
+}
