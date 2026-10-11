@@ -10,6 +10,7 @@ import { RivalsPanel } from './RivalsPanel';
 import { LogPanel } from './LogPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { SavesPanel } from './SavesPanel';
+import { ProgressPanel } from './ProgressPanel';
 
 const TITLES = {
   fields: 'Your fields',
@@ -18,6 +19,7 @@ const TITLES = {
   animals: 'Animals',
   market: 'Market & storage',
   finance: 'Finance',
+  progress: 'Farm book',
   rivals: 'Neighbours',
   log: 'Farm diary',
   saves: 'Saves',
@@ -34,13 +36,14 @@ export function Panels() {
     animals: <AnimalsPanel />,
     market: <MarketPanel />,
     finance: <FinancePanel />,
+    progress: <ProgressPanel />,
     rivals: <RivalsPanel />,
     log: <LogPanel />,
     saves: <SavesPanel />,
     settings: <SettingsPanel />,
   };
   return (
-    <div className="panel card">
+    <div className={`panel card ${panel === 'progress' ? 'wide' : ''}`}>
       <header className="panel-head">
         <h2>{TITLES[panel]}</h2>
         <button className="close" onClick={() => useStore.setState({ panel: null })} aria-label="Close">
