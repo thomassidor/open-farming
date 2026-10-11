@@ -3,7 +3,8 @@ import { demolishBuilding } from '../../sim/commands';
 import { formatMoney } from '../../sim/economy';
 import { buildingAsset } from '../../assets';
 import { useGame, useStore } from '../store';
-import { AssetIcon, TileArt } from '../ui';
+import { AssetIcon, LockedNote, TileArt, openFarmBook } from '../ui';
+import { TREE, unlockedBy } from '../../sim/progress';
 
 export function BuildPanel() {
   const g = useGame();
@@ -25,6 +26,17 @@ export function BuildPanel() {
           .map((t) => {
             const b = BUILDINGS[t];
             const count = g.buildings.filter((x) => x.type === t).length;
+            const node = unlockedBy('building', t);
+            if (node && !g.progress.learned.includes(node)) {
+              return (
+                <button key={t} className="tile locked" onClick={openFarmBook} title="Open the farm book">
+                  <TileArt id={buildingAsset(t)} size={72} />
+                  <strong>{b.name}</strong>
+                  <span className="muted small">{b.description}</span>
+                  <LockedNote node={TREE[node].name} />
+                </button>
+              );
+            }
             return (
               <button key={t} className="tile" disabled={g.money < b.price || (t !== 'farmhouse' && !hasHouse)} onClick={() => place(t)}>
                 <TileArt id={buildingAsset(t)} size={72} />

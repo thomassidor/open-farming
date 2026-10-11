@@ -3,6 +3,7 @@ import { formatDate, season, toDate } from '../sim/calendar';
 import { formatMoney } from '../sim/economy';
 import { WEATHER_ICON } from '../sim/weather';
 import { standings } from '../sim/rivals';
+import { LEVELS, levelProgress } from '../sim/progress';
 import { SPEED_LABELS, SPEEDS, useStore, useGame } from './store';
 
 const SEASON_ICON = { winter: '❄️', spring: '🌱', summer: '🌻', autumn: '🍂' };
@@ -75,6 +76,7 @@ export function TopBar() {
       >
         {dayNight ? '🌗' : '☀️'}
       </button>
+      <LevelChip />
       {g.rivals.length > 0 && <RankChip />}
       {/* Housekeeping lives up here; the dock is for running the farm. */}
       <div className="bar-tools">
@@ -92,6 +94,26 @@ export function TopBar() {
 /** "dry", "moist", "wet" or "waterlogged" */
 function soilLabel(m: number): string {
   return m > WET_SOIL.work ? 'waterlogged' : m > 0.6 ? 'wet' : m > 0.25 ? 'moist' : 'dry';
+}
+
+/** The farm level, with a ring filling towards the next one. Opens the farm book. */
+function LevelChip() {
+  const g = useGame();
+  const panel = useStore((s) => s.panel);
+  const p = g.progress;
+  const deg = Math.round(levelProgress(g) * 360);
+  return (
+    <button
+      className={`tool-btn level-chip ${panel === 'progress' ? 'on' : ''}`}
+      title={`Level ${p.level}: ${LEVELS[p.level - 1].title}. ${p.points} know-how to spend. Open the farm book`}
+      onClick={() => useStore.getState().setPanel('progress')}
+    >
+      <span className="level-ring" style={{ background: `conic-gradient(var(--gold) ${deg}deg, rgba(0, 0, 0, 0.12) 0)` }}>
+        <span>{p.level}</span>
+      </span>
+      {p.points > 0 && <span className="level-points">{p.points}</span>}
+    </button>
+  );
 }
 
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th'];

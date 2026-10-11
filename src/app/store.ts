@@ -9,7 +9,15 @@ import type { MapPick, MapView } from '../map/MapView';
 export const SPEEDS = [0, 0.5, 2, 8, 48];
 export const SPEED_LABELS = ['Pause', 'Calm', 'Normal', 'Fast', 'Very fast'];
 
-export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'rivals' | 'log' | 'settings' | 'saves';
+export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'rivals' | 'log' | 'settings' | 'saves';
+
+/** A big moment on screen: new farm levels and nodes learned, gathered into one card. The game waits meanwhile. */
+export interface Celebration {
+  levels: number[];
+  nodes: string[];
+  /** The speed to carry on at. */
+  resume: number;
+}
 
 export interface Notice {
   id: number;
@@ -46,6 +54,7 @@ interface Store {
   notices: Notice[];
   /** Day/night cycle: the map darkens after sunset and the lights come on. Remembered per browser. */
   dayNight: boolean;
+  celebration: Celebration | null;
 
   bump(): void;
   /** Run a command against the game state; shows its error as a toast. */
@@ -55,6 +64,10 @@ interface Store {
   dismiss(id: number): void;
   setPanel(p: PanelId | null): void;
   toggleDayNight(): void;
+  /** Show (or add to) the celebration card, pausing the game. */
+  celebrate(c: { levels?: number[]; nodes?: string[] }): void;
+  /** Close the celebration card and carry on at the earlier speed. */
+  endCelebration(): void;
   /** Start-screen choice of where to farm. Loads that region's map. */
   chooseRegion(id: string): void;
   /** Play a loaded or imported game, switching the map to its region if need be. */
@@ -98,6 +111,7 @@ export const useStore = create<Store>((set, get) => ({
   toasts: [],
   notices: [],
   dayNight: storedDayNight(),
+  celebration: null,
 
   bump: () => set((s) => ({ rev: s.rev + 1 })),
   act(fn) {
@@ -118,6 +132,18 @@ export const useStore = create<Store>((set, get) => ({
     const id = toastId++;
     set((s) => ({ toasts: [...s.toasts.slice(-4), { id, msg, kind }] }));
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' ? 4000 : 5500);
+  },
+  celebrate({ levels = [], nodes = [] }) {
+    const cur = get().celebration;
+    set({
+      celebration: cur ? { ...cur, levels: [...cur.levels, ...levels], nodes: [...cur.nodes, ...nodes] } : { levels, nodes, resume: get().speed },
+      speed: 0,
+    });
+  },
+  endCelebration() {
+    const c = get().celebration;
+    if (!c) return;
+    set({ celebration: null, speed: get().speed === 0 ? c.resume : get().speed });
   },
   setPanel: (p) => set((s) => ({ panel: s.panel === p ? null : p })),
   toggleDayNight() {
@@ -140,7 +166,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   openGame(g) {
     const st = get();
-    const fresh = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null };
+    const fresh = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null, celebration: null };
     if (g.regionId === st.region?.id) {
       set({ ...fresh, game: g, rev: st.rev + 1 });
       st.map?.setSelected(null);
@@ -163,7 +189,7 @@ export function useGame(): GameState {
 // Handy for debugging and automated browser checks.
 if (import.meta.env.DEV) {
   (window as any).__of = useStore;
-  void Promise.all([import('../sim/commands'), import('../sim/jobs'), import('../sim/state'), import('../sim/rivals'), import('../geo/rivals')]).then(([commands, jobs, state, rivals, geoRivals]) => {
-    (window as any).__ofsim = { ...commands, ...jobs, ...state, ...rivals, ...geoRivals };
+  void Promise.all([import('../sim/commands'), import('../sim/jobs'), import('../sim/state'), import('../sim/rivals'), import('../geo/rivals'), import('../sim/progress')]).then(([commands, jobs, state, rivals, geoRivals, progress]) => {
+    (window as any).__ofsim = { ...commands, ...jobs, ...state, ...rivals, ...geoRivals, ...progress };
   });
 }

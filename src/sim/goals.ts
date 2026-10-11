@@ -1,8 +1,9 @@
 // Yearly goals: three gentle objectives each calendar year (the first set when the farm starts),
 // sized to the farm, each paid out as a small grant when met. Years match the Finance ledger.
-import { CROPS, type CropId } from './data';
+import { CROPS, SPECIES, type CropId, type Species } from './data';
 import { addMoney, formatMoney } from './economy';
 import { rand } from './rng';
+import { earnKnowHow, hasPerk, isUnlocked } from './progress';
 import { log, nextId, type GameState, type Goal } from './state';
 
 type Kind = Goal['kind'];
@@ -37,11 +38,13 @@ function makeGoal(s: GameState, kind: Kind): Omit<Goal, 'id' | 'progress' | 'don
       if (Object.values(s.fields).every((f) => f.nitrogen >= GOOD_FERTILITY)) return null;
       return { kind, target: 1, reward: 25_000, text: 'Bring every field to good fertility' };
     case 'contract':
+      if (!hasPerk(s, 'contracts')) return null;
       return { kind, target: 1, reward: 20_000, text: 'Fulfil a forward contract' };
     case 'profit':
       return { kind, target: 1, reward: 40_000, text: 'End the year with a profit' };
     case 'herd': {
       const now = animalCount(s);
+      if (!(Object.keys(SPECIES) as Species[]).some((sp) => isUnlocked(s, 'species', sp))) return null;
       if (now === 0) return { kind, target: 10, reward: 15_000, text: 'Keep a herd of at least 10 animals' };
       const target = round(now * 1.5, 10);
       return { kind, target, reward: 30_000, text: `Grow your herds to ${target} animals` };
@@ -72,7 +75,8 @@ function complete(s: GameState, g: Goal) {
   g.done = true;
   g.progress = g.target;
   addMoney(s, g.reward, 'Grants');
-  log(s, `Goal met: ${g.text.toLowerCase()}. A grant of ${formatMoney(g.reward)} is paid out.`, 'good');
+  log(s, `Goal met: ${g.text.toLowerCase()}. A grant of ${formatMoney(g.reward)} is paid out, and +1 know-how.`, 'good');
+  earnKnowHow(s, 1);
 }
 
 /** Report something that happened, for goals that count events. */
@@ -119,6 +123,7 @@ export function newGoalYear(s: GameState, endedYear: number) {
   if (profit && yearResult(s, endedYear) > 0) complete(s, profit);
   if (s.goals.length) {
     const met = s.goals.filter((g) => g.done).length;
+    if (met === s.goals.length) s.flags.allGoals = true;
     log(s, `Year ${endedYear} is over: you met ${met} of ${s.goals.length} goals.`, met === s.goals.length ? 'good' : 'info');
   }
   rollGoals(s);

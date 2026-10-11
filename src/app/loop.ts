@@ -89,7 +89,11 @@ export function startLoop(): () => void {
       const fresh = g.log.slice(g.log.indexOf(lastEntry!) + 1);
       // Reminders stay until dismissed, so none may be lost in a busy frame at high speed.
       for (const e of fresh) if (e.kind === 'reminder') st.notify(e.msg, e.fieldId);
-      for (const e of fresh.filter((e) => e.kind !== 'reminder').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
+      // Big moments gather into one card, however many arrive in a frame; milestones get a golden toast.
+      const big = fresh.filter((e) => e.celebrate && e.celebrate.kind !== 'milestone').map((e) => e.celebrate!);
+      if (big.length) st.celebrate({ levels: big.filter((c) => c.kind === 'level').map((c) => Number(c.id)), nodes: big.filter((c) => c.kind === 'node').map((c) => c.id) });
+      for (const e of fresh) if (e.celebrate?.kind === 'milestone') st.toast(e.msg, 'celebrate');
+      for (const e of fresh.filter((e) => e.kind !== 'reminder' && e.kind !== 'celebrate').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
       lastEntry = g.log.at(-1);
     }
 

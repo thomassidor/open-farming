@@ -25,6 +25,7 @@ import { addMoney, gradeLabel, organicStatus, store } from './economy';
 import { addNitrogen, clearHarvest, effectiveHa, expectedYield, harvestQuality, plowField, prepareSowing, sowField } from './crops';
 import { canWork } from './weather';
 import { goalEvent } from './goals';
+import { addHarvested, lockedReason } from './progress';
 import { rand } from './rng';
 import { log, nextId, tuning, type FieldState, type GameState, type Job, type Machine, type SpreadSource } from './state';
 
@@ -70,6 +71,7 @@ export function jobBlocker(s: GameState, f: FieldState, kind: JobKind, crop?: Cr
       if (hasHerd) return 'Move the animals off this field first.';
       return null;
     case 'sow':
+      if (crop && lockedReason(s, 'crop', crop)) return lockedReason(s, 'crop', crop);
       if (cover) return 'Plough the catch crop in first.';
       if (f.status === 'growing' || f.status === 'ripe') return 'There is a crop on this field.';
       if (f.status === 'grass') return 'Plough the grass under first.';
@@ -278,7 +280,10 @@ function completeJob(s: GameState, jobId: string) {
         'good',
       );
       addNitrogen(f, -crop.nUse);
-      if (job.kind === 'harvest') goalEvent(s, { kind: 'harvest', tonnes: t });
+      if (job.kind === 'harvest') {
+        goalEvent(s, { kind: 'harvest', tonnes: t });
+        addHarvested(s, t);
+      }
       if (job.kind === 'harvest' && leavesStraw(crop.id)) {
         if (job.bale) {
           const straw = STRAW_PER_HA * effectiveHa(s, f) * f.health;

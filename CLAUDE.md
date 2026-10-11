@@ -14,7 +14,7 @@ npm run fetch-region -- kirke-hyllinge   # re-bake region data (network)
 ```
 
 ## Layout
-- `src/sim/`: **pure, deterministic game logic**. Content and balance numbers are in `data.ts`, the save shape in `state.ts`, player actions in `commands.ts` and `jobs.ts`, the hourly tick in `tick.ts`, and the neighbouring NPC farms in `rivals.ts` (placed by `geo/rivals.ts`).
+- `src/sim/`: **pure, deterministic game logic**. Content and balance numbers are in `data.ts`, the save shape in `state.ts`, player actions in `commands.ts` and `jobs.ts`, the hourly tick in `tick.ts`, the farm book (unlocks, milestones, levels) in `progress.ts`, and the neighbouring NPC farms in `rivals.ts` (placed by `geo/rivals.ts`).
 - `src/geo/`: region loading, local metric projection, field-work routes (`fieldLanes.ts`), placement, building density.
 - `src/assets/`: the asset registry (`index.ts`): every sprite, roof, texture and marker, by id. The map and the UI both draw from it; `src/assets/files/<id>.png` overrides one. Browse them at `/?assets`.
 - `src/map/`: the MapLibre view (`MapView.ts`), traffic, night lights, imagery providers.
