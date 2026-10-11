@@ -3,7 +3,8 @@ import { buyMachine, machinePrice, machineSlots, repairCost, repairMachine, resa
 import { formatMoney } from '../../sim/economy';
 import { JOB_LABEL } from '../../sim/jobs';
 import { useGame, useStore } from '../store';
-import { Bar, AssetIcon, TileArt } from '../ui';
+import { Bar, AssetIcon, LockedNote, TileArt, openFarmBook } from '../ui';
+import { TREE, unlockedBy } from '../../sim/progress';
 import { machineAsset } from '../../assets';
 
 function describe(t: MachineType) {
@@ -25,6 +26,17 @@ export function MachineryPanel() {
         {(Object.keys(MACHINES) as MachineType[]).map((t) => {
           const m = MACHINES[t];
           const price = machinePrice(g, t);
+          const node = unlockedBy('machine', t);
+          if (node && !g.progress.learned.includes(node)) {
+            return (
+              <button key={t} className="tile locked" onClick={openFarmBook} title="Open the farm book">
+                <TileArt id={machineAsset(t)} ground="p-stubble" size={56} />
+                <strong>{m.name}</strong>
+                <span className="muted small">{describe(t)}</span>
+                <LockedNote node={TREE[node].name} />
+              </button>
+            );
+          }
           return (
             <button key={t} className="tile" disabled={g.money < price || g.machines.length >= slots} onClick={() => act((s) => buyMachine(s, t))}>
               <TileArt id={machineAsset(t)} ground="p-stubble" size={56} />

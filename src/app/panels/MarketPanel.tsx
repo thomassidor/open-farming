@@ -7,7 +7,8 @@ import { offerText } from '../../sim/events';
 import { formatShortDate } from '../../sim/calendar';
 import type { Contract, GameState } from '../../sim/state';
 import { useGame, useStore } from '../store';
-import { Bar, Section, t1 } from '../ui';
+import { Bar, Section, openFarmBook, t1 } from '../ui';
+import { lockedReason } from '../../sim/progress';
 
 export function MarketPanel() {
   const g = useGame();
@@ -140,9 +141,15 @@ function ContractRow({ g, c }: { g: GameState; c: Contract }) {
         <span className="muted small">
           Deliver by {formatShortDate(c.deliverBy)} · offer open until {formatShortDate(c.offeredUntil)}
         </span>
-        <button className="btn small primary" onClick={() => act((s) => acceptContract(s, c.id))}>
-          Sign
-        </button>
+        {lockedReason(g, 'perk', 'contracts') ? (
+          <button className="btn small ghost" onClick={openFarmBook} title={lockedReason(g, 'perk', 'contracts')!}>
+            🔒 Learn forward contracts
+          </button>
+        ) : (
+          <button className="btn small primary" onClick={() => act((s) => acceptContract(s, c.id))}>
+            Sign
+          </button>
+        )}
       </li>
     );
   }
@@ -174,9 +181,15 @@ function Organic({ g }: { g: GameState }) {
             Farm without mineral fertiliser: feed the soil with clover, catch crops, manure and a good rotation. After {ORGANIC.conversionYears} years of
             conversion you sell at organic prices: {premium}.
           </p>
-          <button className="btn small" onClick={() => act((s) => startOrganic(s))}>
-            Start organic conversion
-          </button>
+          {lockedReason(g, 'perk', 'organic') ? (
+            <button className="btn small ghost" onClick={openFarmBook}>
+              🔒 Learn organic farming in the farm book
+            </button>
+          ) : (
+            <button className="btn small" onClick={() => act((s) => startOrganic(s))}>
+              Start organic conversion
+            </button>
+          )}
         </>
       )}
       {status === 'converting' && (

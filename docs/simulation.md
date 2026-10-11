@@ -129,7 +129,16 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
 - `events.ts`: there's a 2.5% chance of an event each day. Offers (`s.offers`, read through `offers.ts`) give land 10% cheaper for 14 days, machines 15% off for 7 days, or a buyer paying 20% over market for 7 days. The moments are an open farm day and a vet visit. Challenging adds hail, illness and broken fences.
 
 ## Onboarding
-`GameState.flags` records one-off milestones (`job_plow`, `fenced`, `animals`, `harvested`, `sold`, …). They drive the "Getting started" checklist in `app/Hints.tsx`.
+`GameState.flags` records one-off milestones (`job_plow`, `fenced`, `animals`, `harvested`, `sold`, …). They drive the "Getting started" checklist in `app/Hints.tsx` and several of the progression milestones below.
+
+## Progression (`progress.ts`)
+A new farm starts with the basics (`BASICS`): spring barley, winter wheat, oats and grass; a small tractor, plough and seed drill; a farmhouse and a barn. Contractors still do every kind of job, so a harvest never needs a combine of your own. Everything else is learned in the **farm book** with **know-how**. All of this lives in `GameState.progress` (added in save version 13).
+- **Earning know-how:** a new farm has 2. Each milestone in `MILESTONES` pays 1–2 once (first ploughing, sowing, harvest, sale and animals; a fulfilled contract; a profitable year; 100/500/2,000 t harvested in all, kept in `progress.harvestedT`; 20/50/100 ha; 50 animals; every goal met in a year; a net worth of 3 or 5 M kr). Every yearly goal met pays 1 more on top of its grant. `checkMilestones` runs every hour, so the cheer comes right after the moment.
+- **Spending it:** `learnNode(s, id)` spends the node's `cost` once every node in `requires` is learned. `TREE` has four branches (fields, machinery, livestock, business) and holds about 27 know-how in all. Each node unlocks crops, machines, buildings, species or perks (`organic`, `contracts`), and has a fixed `x`/`y` place in the farm book's drawing.
+- **Locks:** `lockedReason(s, kind, id)` gives the player-facing reason. `buyMachine`, `placeBuilding`, `buyAnimals`, `acceptContract`, `startOrganic` and sowing (in `jobBlocker`) check it before money. `rollGoals` skips contract and herd goals the farm can't work towards yet. Neighbours aren't gated.
+- **Farm level:** `progress.earned` counts all know-how ever earned, and `farmLevel` turns it into one of the ten `LEVELS` (Smallholding to Landmark farm).
+- **Celebrations:** a new level, a learned node and a milestone are logged as `kind: 'celebrate'` with a `celebrate` payload. `app/loop.ts` gathers levels and nodes into one card (`app/Celebration.tsx`) that pauses the game until the player carries on, and shows milestones as golden toasts.
+- **Older saves** learn the whole farm book in the v13 migration, and the milestones they have already reached are counted quietly.
 
 ## Neighbours (`rivals.ts`)
 Up to four neighbouring farms, chosen on the start screen (0–4), race the player to a net worth (5, 10 or 20 M kr). They live in `GameState.rivals`, and the race in `GameState.race`. Both were added in save version 10.

@@ -7,6 +7,7 @@ import { rollWeather } from './weather';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
 import { landDiscount, machineDiscount } from './offers';
+import { lockedReason } from './progress';
 import { log, nextId, rivalOwner, type FieldInfo, type FieldState, type GameState, type Herd, type Machine } from './state';
 import { toDate } from './calendar';
 
@@ -128,6 +129,8 @@ export function machineSlots(s: GameState) {
 export function buyMachine(s: GameState, type: MachineType): string | null {
   const def = MACHINES[type];
   const price = machinePrice(s, type);
+  const locked = lockedReason(s, 'machine', type);
+  if (locked) return locked;
   if (s.machines.length >= machineSlots(s)) return 'No room — build a machine shed.';
   if (s.money < price) return 'Not enough money.';
   addMoney(s, -price, 'Machinery');
@@ -182,6 +185,8 @@ export function placeBuilding(
   if (!f || f.tenure !== 'owned') return 'You can only build on land you own.';
   if (f.jobId) return 'Wait for the field work to finish.';
   const def = BUILDINGS[type];
+  const locked = lockedReason(s, 'building', type);
+  if (locked) return locked;
   if (type === 'farmhouse' && s.buildings.some((b) => b.type === 'farmhouse')) return 'You already have a farmhouse.';
   if (type !== 'farmhouse' && !s.buildings.some((b) => b.type === 'farmhouse')) return 'Place your farmhouse first.';
   if (s.money < def.price) return 'Not enough money.';
@@ -251,6 +256,8 @@ export function locationError(s: GameState, sp: Species, loc: Herd['location']):
 export function buyAnimals(s: GameState, sp: Species, count: number, loc: Herd['location']): string | null {
   count = Math.floor(count);
   if (!(count > 0)) return null;
+  const locked = lockedReason(s, 'species', sp);
+  if (locked) return locked;
   const err = locationError(s, sp, loc);
   if (err) return err;
   if (spaceFor(s, sp, loc) < count) return 'Not enough room for that many.';
@@ -313,6 +320,8 @@ export function acceptContract(s: GameState, id: string): string | null {
   const c = s.contracts.find((x) => x.id === id);
   if (!c) return 'That offer is no longer open.';
   if (c.accepted) return 'You have already signed this contract.';
+  const locked = lockedReason(s, 'perk', 'contracts');
+  if (locked) return locked;
   c.accepted = true;
   log(s, `Signed a contract for ${c.tonnes} t of ${COMMODITIES[c.commodity].name.toLowerCase()} at ${formatMoney(c.pricePerT)}/t.`, 'money');
   s.flags.contract = true;
@@ -341,6 +350,8 @@ export function deliverContract(s: GameState, id: string): string | null {
 /** Begin converting the farm to organic: no mineral fertiliser from now on, premiums after conversion. */
 export function startOrganic(s: GameState): string | null {
   if (s.organic) return 'The farm is already organic.';
+  const locked = lockedReason(s, 'perk', 'organic');
+  if (locked) return locked;
   s.organic = { since: s.hour };
   log(s, `Organic conversion has begun. After ${ORGANIC.conversionYears} years your crops and milk sell at organic prices.`, 'good');
   return null;

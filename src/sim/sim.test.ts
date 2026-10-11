@@ -13,13 +13,16 @@ import { inWindow, monthIndex, toDate } from './calendar';
 import { AREA_PAYMENT_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WEANER_PRICE, WET_SOIL } from './data';
 import { manureCapacity } from './animals';
 import { deserialize, serialize } from '../save/persistence';
+import { checkMilestones, learnNode, unlockAll, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
 import { addRivals, chooseCrop, playerNetWorth, rivalMaxLoan, rivalNetWorth, standings, type RivalSeed } from './rivals';
 
 const HOME: FieldInfo = { id: 'f1', ha: 10, soil: 0.8, perimeterM: 1300, realCrop: 'Vårbyg' };
 const PASTURE: FieldInfo = { id: 'f2', ha: 5, soil: 0.6, perimeterM: 900, realCrop: 'Permanent græs, normalt udbytte' };
 
+/** A farm that has learned the whole farm book, as most tests are about farming, not progression. */
 function farm(seed = 42): GameState {
   const s = newGame('test', seed);
+  unlockAll(s);
   expect(startFarm(s, HOME)).toBeNull();
   debtFree(s);
   expect(placeBuilding(s, 'farmhouse', 'f1', 11.88, 55.7, 0)).toBeNull();
@@ -1001,5 +1004,106 @@ describe('start loan', () => {
     startFarm(s, HOME);
     expect(maxLoan(s)).toBeGreaterThan(s.loan);
     expect(takeLoan(s, 100_000)).toBeNull();
+  });
+});
+
+describe('progression', () => {
+  /** A new farm that has learned nothing yet. */
+  function fresh(seed = 42): GameState {
+    const s = newGame('test', seed);
+    expect(startFarm(s, HOME)).toBeNull();
+    debtFree(s);
+    expect(placeBuilding(s, 'farmhouse', 'f1', 11.88, 55.7, 0)).toBeNull();
+    return s;
+  }
+
+  it('starts with the basics and keeps the rest locked', () => {
+    const s = fresh();
+    expect(s.progress).toMatchObject({ points: 2, level: 1, learned: [] });
+    expect(buyMachine(s, 'plow')).toBeNull();
+    expect(buyMachine(s, 'combine')).toMatch(/Own harvest/);
+    expect(placeBuilding(s, 'silo', 'f1', 11.88, 55.7, 0)).toMatch(/Grain storage/);
+    expect(buildFence(s, 'f1')).toBeNull();
+    expect(buyAnimals(s, 'sheep', 5, { kind: 'field', id: 'f1' })).toMatch(/Grazing/);
+    expect(startJob(s, 'f1', 'sow', true, 'potatoes')).toMatch(/Root crops/);
+    expect(startOrganic(s)).toMatch(/Organic farming/);
+    const offer = s.contracts[0];
+    if (offer) expect(acceptContract(s, offer.id)).toMatch(/Forward contracts/);
+    // Contractors still do every job, so a harvest never needs a combine of your own.
+    expect(quoteJob(s, s.fields.f1, 'plow', true).available).toBe(true);
+    // No goals the farm can't yet work towards.
+    expect(s.goals.some((g) => g.kind === 'contract' || g.kind === 'herd')).toBe(false);
+  });
+
+  it('learning a node costs know-how, needs what comes before, and unlocks its content', () => {
+    const s = fresh();
+    expect(learnNode(s, 'beefHerd')).toMatch(/Grazing first/);
+    expect(learnNode(s, 'grazing')).toBeNull();
+    expect(s.progress.points).toBe(1);
+    expect(isUnlocked(s, 'species', 'sheep')).toBe(true);
+    expect(buildFence(s, 'f1')).toBeNull();
+    expect(buyAnimals(s, 'sheep', 5, { kind: 'field', id: 'f1' })).toBeNull();
+    expect(learnNode(s, 'grazing')).toMatch(/already/);
+    expect(learnNode(s, 'beefHerd')).toMatch(/need 2 know-how/);
+    expect(s.log.some((e) => e.celebrate?.kind === 'node' && e.celebrate.id === 'grazing')).toBe(true);
+  });
+
+  it('pays each milestone once, and celebrates a new level', () => {
+    const s = fresh();
+    s.flags.harvested = true;
+    s.progress.harvestedT = 120;
+    checkMilestones(s);
+    expect(s.progress.milestones).toMatchObject({ harvest: true, harvest100: true });
+    expect(s.progress.earned).toBe(4);
+    expect(s.progress.level).toBe(2);
+    expect(s.log.some((e) => e.celebrate?.kind === 'level' && e.celebrate.id === '2')).toBe(true);
+    checkMilestones(s);
+    expect(s.progress.earned).toBe(4);
+    expect(farmLevel(LEVELS.at(-1)!.at + 100)).toBe(LEVELS.length);
+  });
+
+  it('a met goal adds a point of know-how', () => {
+    const s = fresh();
+    s.goals = [{ id: 'gx', kind: 'harvest', text: 'Bring in 20 t', target: 20, progress: 0, reward: 10_000, done: false }];
+    const before = s.progress.points;
+    goalEvent(s, { kind: 'harvest', tonnes: 25 });
+    expect(s.progress.points).toBe(before + 1);
+  });
+
+  it('every milestone has a unique id', () => {
+    expect(new Set(MILESTONES.map((m) => m.id)).size).toBe(MILESTONES.length);
+  });
+
+  it('gives saves from before the farm book everything, without a burst of celebrations', () => {
+    const a = fresh(5);
+    a.flags.harvested = true;
+    const old = JSON.parse(serialize(a));
+    old.version = 12;
+    delete old.progress;
+    const b = deserialize(JSON.stringify(old));
+    expect(b.version).toBe(SAVE_VERSION);
+    expect(isUnlocked(b, 'machine', 'combine')).toBe(true);
+    expect(b.progress.milestones.harvest).toBe(true);
+    expect(b.log.some((e) => e.kind === 'celebrate')).toBe(false);
+  });
+
+  // Balance guard: a farm on the basics alone, with contractors, should be choosing its first nodes within two years.
+  it('a basics-only farm earns enough know-how for a few nodes in two years', () => {
+    const s = fresh(21);
+    const rotation: CropId[] = ['springBarley', 'winterWheat'];
+    let next = 0;
+    for (let day = 0; day < 365 * 2; day++) {
+      const f = s.fields.f1;
+      if (!f.jobId) {
+        const crop = rotation[next % rotation.length];
+        if (f.status === 'ripe') startJob(s, 'f1', 'harvest', true);
+        else if (f.status === 'stubble') startJob(s, 'f1', 'plow', true);
+        else if (f.status === 'plowed' && inWindow(toDate(s.hour).dayOfYear, CROPS[crop].sowWindow) && startJob(s, 'f1', 'sow', true, crop) === null) next++;
+      }
+      for (const c of ['barley', 'wheat'] as const) if (s.storage[c] > 0) sell(s, c, s.storage[c]);
+      tickHours(s, 24);
+    }
+    expect(s.progress.points).toBeGreaterThanOrEqual(5);
+    expect(s.progress.level).toBeGreaterThanOrEqual(2);
   });
 });

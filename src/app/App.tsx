@@ -16,6 +16,7 @@ import { HoverTip } from './HoverTip';
 import { MapPopup } from './MapPopup';
 import { Hints } from './Hints';
 import { PlacementBar } from './PlacementBar';
+import { Celebration } from './Celebration';
 
 export function App() {
   const mapEl = useRef<HTMLDivElement>(null);
@@ -80,6 +81,11 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       const st = useStore.getState();
+      if (st.celebration && (e.key === 'Escape' || e.key === ' ')) {
+        e.preventDefault();
+        st.endCelebration();
+        return;
+      }
       if (e.key === 'Escape') {
         if (st.picked) useStore.setState({ picked: null });
         else if (st.placing) {
@@ -126,6 +132,7 @@ export function App() {
           <Hints />
           <PlacementBar />
           <MapPopup />
+          <Celebration />
         </>
       )}
       {region && <HoverTip />}
