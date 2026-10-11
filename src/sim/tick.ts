@@ -7,6 +7,7 @@ import { CONTRACT_DUE, dailyContracts, offerContracts } from './contracts';
 import { checkGoals, newGoalYear } from './goals';
 import { dailyEvents } from './events';
 import { hourlyJobs } from './jobs';
+import { checkMilestones } from './progress';
 import { sampleFinance } from './finance';
 import { log, type GameState } from './state';
 import { rollWeather } from './weather';
@@ -43,6 +44,7 @@ export function tickHour(s: GameState) {
   }
   if (d.hour === 6) sowReminders(s, d.dayOfYear);
   hourlyJobs(s);
+  checkMilestones(s);
 }
 
 /** In the morning, let the player know when a crop they are waiting for can be sown. */

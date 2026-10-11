@@ -12,7 +12,8 @@ import { TEMPER_LABEL } from '../sim/rivals';
 import { RIVAL_COLOURS, cropAsset, patternId } from '../assets';
 import { useGame, useStore } from './store';
 import { jobWhat, waitingReason } from './jobText';
-import { Bar, Section, SoilBar, TextureSwatch, t1 } from './ui';
+import { Bar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
+import { TREE, isUnlocked, unlockedBy } from '../sim/progress';
 
 // Top to bottom the pane follows the order a player thinks in: what is this land,
 // where is it in the season, what can I do next, who grazes it, and finally letting it go.
@@ -508,7 +509,9 @@ function Choice({ label, detail, price, primary, disabled, onClick }: { label: s
 
 function SowTask({ g, f }: { g: GameState; f: FieldState }) {
   const doy = toDate(g.hour).dayOfYear;
-  const sorted = Object.values(CROPS).sort((a, b) => Number(inWindow(doy, b.sowWindow)) - Number(inWindow(doy, a.sowWindow)));
+  // Crops the farm can sow come first, in season before out of season; locked ones last.
+  const rank = (c: (typeof CROPS)[CropId]) => (isUnlocked(g, 'crop', c.id) ? 2 : 0) + (inWindow(doy, c.sowWindow) ? 1 : 0);
+  const sorted = Object.values(CROPS).sort((a, b) => rank(b) - rank(a));
   // With animals on the field, grass is the useful choice: they can graze it.
   const grazed = g.herds.some((h) => h.location.kind === 'field' && h.location.id === f.id);
   const reminder = g.reminders.find((r) => r.fieldId === f.id);
@@ -521,21 +524,27 @@ function SowTask({ g, f }: { g: GameState; f: FieldState }) {
   return (
     <Task g={g} f={f} kind="sow" crop={crop} title={`Sow ${c.name.toLowerCase()}`}>
       <div className="crop-chips">
-        {sorted.map((x) => (
-          <button
-            key={x.id}
-            className={`chip ${crop === x.id ? 'on' : ''} ${inWindow(doy, x.sowWindow) ? '' : 'off-season'}`}
-            onClick={() => setCrop(x.id)}
-            title={`Sow ${formatWindow(x.sowWindow)}`}
-          >
-            <TextureSwatch id={cropAsset(x.id)} size={12} />
-            {x.name}
-            {(() => {
-              const n = rotationNote(g, f, x.id);
-              return n ? <span className={n.good ? 'good' : 'warn'}>{n.good ? ' ▲' : ' ▼'}</span> : null;
-            })()}
-          </button>
-        ))}
+        {sorted.map((x) =>
+          isUnlocked(g, 'crop', x.id) ? (
+            <button
+              key={x.id}
+              className={`chip ${crop === x.id ? 'on' : ''} ${inWindow(doy, x.sowWindow) ? '' : 'off-season'}`}
+              onClick={() => setCrop(x.id)}
+              title={`Sow ${formatWindow(x.sowWindow)}`}
+            >
+              <TextureSwatch id={cropAsset(x.id)} size={12} />
+              {x.name}
+              {(() => {
+                const n = rotationNote(g, f, x.id);
+                return n ? <span className={n.good ? 'good' : 'warn'}>{n.good ? ' ▲' : ' ▼'}</span> : null;
+              })()}
+            </button>
+          ) : (
+            <button key={x.id} className="chip locked" onClick={openFarmBook} title={`Learn ${TREE[unlockedBy('crop', x.id)!].name} in the farm book`}>
+              🔒 {x.name}
+            </button>
+          ),
+        )}
       </div>
       <p className={`small ${ok ? 'muted' : 'warn'}`}>
         Sow {formatWindow(c.sowWindow)}

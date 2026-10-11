@@ -1,5 +1,6 @@
 import { get, set, del, keys } from 'idb-keyval';
 import { SAVE_VERSION, type GameState } from '../sim/state';
+import { checkMilestones, unlockAll } from '../sim/progress';
 
 const PREFIX = 'of.save.';
 export const AUTOSAVE = 'auto';
@@ -101,6 +102,14 @@ function migrate(s: GameState): GameState {
     s.startLoanLeft = 0;
     for (const r of s.rivals) r.startLoanLeft = 0;
     s.version = 12;
+  }
+  if (s.version < 13) {
+    // v13: the farm book. Older farms keep everything they could already do, and the milestones
+    // they have already reached are counted quietly, without a burst of celebrations on loading.
+    s.progress = { points: 0, earned: 0, level: 1, learned: [], milestones: {}, harvestedT: 0 };
+    unlockAll(s);
+    checkMilestones(s, true);
+    s.version = 13;
   }
   return s;
 }

@@ -4,6 +4,8 @@ import { goalProgressText } from '../sim/goals';
 import { offerText } from '../sim/events';
 import { formatMoney } from '../sim/economy';
 import type { GameState } from '../sim/state';
+import { learnable } from '../sim/progress';
+import { openFarmBook } from './ui';
 
 export function Hints() {
   const g = useGame();
@@ -32,7 +34,18 @@ export function Hints() {
           ))}
         </ul>
       )}
+      <KnowHowChip g={g} />
     </div>
+  );
+}
+
+/** A nudge when there's know-how to spend on something new. */
+function KnowHowChip({ g }: { g: GameState }) {
+  if (!learnable(g).length) return null;
+  return (
+    <button className="knowhow-chip" onClick={openFarmBook}>
+      📖 {g.progress.points} know-how to spend
+    </button>
   );
 }
 
@@ -40,7 +53,7 @@ export function Hints() {
 function ThisYear({ g }: { g: GameState }) {
   const [open, setOpen] = useState(true);
   const offers = (g.offers ?? []).filter((o) => o.until > g.hour);
-  if (!g.goals?.length && !offers.length) return null;
+  if (!g.goals?.length && !offers.length && !learnable(g).length) return null;
   const met = g.goals.filter((x) => x.done).length;
   return (
     <div className={`hints card ${open ? '' : 'closed'}`}>
@@ -62,6 +75,7 @@ function ThisYear({ g }: { g: GameState }) {
           ))}
         </ul>
       )}
+      <KnowHowChip g={g} />
     </div>
   );
 }

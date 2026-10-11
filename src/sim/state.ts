@@ -1,7 +1,7 @@
 import type { BuildingType, Commodity, CropId, Difficulty, JobKind, MachineType, Species, Tuning } from './data';
 import { COMMODITIES, DIFFICULTY } from './data';
 
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -128,9 +128,26 @@ export type Weather = 'sun' | 'cloud' | 'rain' | 'storm' | 'snow' | 'frost';
 export interface LogEntry {
   t: number;
   msg: string;
-  kind: 'info' | 'good' | 'warn' | 'money' | 'reminder';
+  kind: 'info' | 'good' | 'warn' | 'money' | 'reminder' | 'celebrate';
   /** The field the entry is about, so the UI can offer to open it. */
   fieldId?: string;
+  /** For 'celebrate' entries: a new farm level, a node learned in the farm book, or a milestone. */
+  celebrate?: { kind: 'level' | 'node' | 'milestone'; id: string };
+}
+
+/** The farm's progression (see `progress.ts`). */
+export interface Progress {
+  /** Know-how to spend in the farm book. */
+  points: number;
+  /** Know-how earned over the whole game; sets the farm level. */
+  earned: number;
+  level: number;
+  /** Farm book nodes learned, by id. */
+  learned: string[];
+  /** Milestones reached, by id. */
+  milestones: Record<string, true>;
+  /** Tonnes harvested over the whole game. */
+  harvestedT: number;
 }
 
 /** A buyer's fixed price for a quantity delivered by a date. */
@@ -266,6 +283,7 @@ export interface GameState {
   rivals: Rival[];
   /** The race to a net-worth target, or null without neighbours. */
   race: Race | null;
+  progress: Progress;
 }
 
 export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficulty: Difficulty = 'cozy'): GameState {
@@ -314,6 +332,7 @@ export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficult
     reminders: [],
     rivals: [],
     race: null,
+    progress: { points: 2, earned: 2, level: 1, learned: [], milestones: {}, harvestedT: 0 },
   };
 }
 
@@ -326,8 +345,11 @@ export function nextId(s: GameState, prefix: string): string {
   return `${prefix}${s.nextId++}`;
 }
 
-export function log(s: GameState, msg: string, kind: LogEntry['kind'] = 'info', fieldId?: string) {
-  s.log.push(fieldId ? { t: s.hour, msg, kind, fieldId } : { t: s.hour, msg, kind });
+export function log(s: GameState, msg: string, kind: LogEntry['kind'] = 'info', fieldId?: string, celebrate?: LogEntry['celebrate']) {
+  const e: LogEntry = { t: s.hour, msg, kind };
+  if (fieldId) e.fieldId = fieldId;
+  if (celebrate) e.celebrate = celebrate;
+  s.log.push(e);
   if (s.log.length > 120) s.log.splice(0, s.log.length - 120);
 }
 

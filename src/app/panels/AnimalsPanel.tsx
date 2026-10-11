@@ -7,7 +7,8 @@ import { toDate } from '../../sim/calendar';
 import { tuning } from '../../sim/state';
 import type { GameState, Herd } from '../../sim/state';
 import { useGame, useStore } from '../store';
-import { AssetIcon, Bar, TileArt } from '../ui';
+import { AssetIcon, Bar, LockedNote, TileArt, openFarmBook } from '../ui';
+import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
 import { animalAsset } from '../../assets';
 
 const BLURB: Record<Species, string> = {
@@ -42,7 +43,10 @@ export function AnimalsPanel() {
   const g = useGame();
   const region = useStore((s) => s.region);
   const act = useStore((s) => s.act);
-  const [sp, setSp] = useState<Species>('sheep');
+  const [pickedSp, setSp] = useState<Species>('sheep');
+  // Until sheep are learned, show the first species the farm can keep (if any).
+  const sp = isUnlocked(g, 'species', pickedSp) ? pickedSp : ((Object.keys(SPECIES) as Species[]).find((x) => isUnlocked(g, 'species', x)) ?? pickedSp);
+  const spLocked = !isUnlocked(g, 'species', sp);
   const [count, setCount] = useState(10);
   const locs = locations(g, region, sp);
   const selectedField = useStore((s) => s.selectedFieldId);
@@ -64,16 +68,24 @@ export function AnimalsPanel() {
   return (
     <>
       <div className="species">
-        {(Object.keys(SPECIES) as Species[]).map((s) => (
-          <button key={s} className={`tile ${sp === s ? 'on' : ''}`} onClick={() => setSp(s)}>
-            <TileArt id={animalAsset(s)} size={44} />
-            <strong>{SPECIES[s].plural}</strong>
-            <span className="muted small">{BLURB[s]}</span>
-            <span className="price">{formatMoney(animalPrice(g, s, 'buy'))} each</span>
-          </button>
-        ))}
+        {(Object.keys(SPECIES) as Species[]).map((s) => {
+          const node = unlockedBy('species', s);
+          const locked = !!node && !isUnlocked(g, 'species', s);
+          return (
+            <button key={s} className={`tile ${sp === s && !locked ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => (locked ? openFarmBook() : setSp(s))}>
+              <TileArt id={animalAsset(s)} size={44} />
+              <strong>{SPECIES[s].plural}</strong>
+              <span className="muted small">{BLURB[s]}</span>
+              {locked ? <LockedNote node={TREE[node].name} /> : <span className="price">{formatMoney(animalPrice(g, s, 'buy'))} each</span>}
+            </button>
+          );
+        })}
       </div>
-      {locs.length === 0 ? (
+      {spLocked ? (
+        <p className="muted small">
+          No animals yet. Learn <b>{TREE.grazing.name}</b> in the farm book to keep sheep, then beef, dairy and pigs.
+        </p>
+      ) : locs.length === 0 ? (
         <p className="warn small">
           {SPECIES[sp].plural} need a fenced field (ideally grass) or a {BUILDINGS[SPECIES[sp].housedIn].name.toLowerCase()}. Fence a field first.
         </p>
