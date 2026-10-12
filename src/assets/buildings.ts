@@ -1,6 +1,6 @@
 // Farm buildings: top-down roofs drawn to scale from the footprint in `BUILDINGS`.
 import { BUILDINGS, type BuildingType } from '../sim/data';
-import { circle, mix, poly, texture, withClip, type Ctx, type Pt, type Shape } from './draw';
+import { circle, ellipse, hash, mix, poly, roundRect, texture, withClip, type Ctx, type Pt, type Shape } from './draw';
 
 /** Building sprites are drawn at this many CSS pixels per metre of footprint. */
 export const BUILDING_PX_PER_M = 4;
@@ -134,6 +134,44 @@ const ROOFS: Record<BuildingType, (g: Ctx, w: number, h: number) => void> = {
     circle(g, cx, cy, 4.5);
     g.fillStyle = '#d9a53a';
     g.fillRect(cx, cy - 1.2, r, 2.4);
+  },
+  trough(g, w, h) {
+    // A galvanised tank with a rolled rim, the water inside catching the sky.
+    g.fillStyle = '#6f777c';
+    roundRect(g, 0.5, 0.5, w - 1, h - 1, 2.5);
+    g.fillStyle = BUILDINGS.trough.roof;
+    roundRect(g, 1.5, 1.5, w - 3, h - 3, 2);
+    const water = g.createLinearGradient(0, 0, w, h);
+    water.addColorStop(0, '#9cc7da');
+    water.addColorStop(1, '#4f86a3');
+    g.fillStyle = water;
+    roundRect(g, 3, 3, w - 6, h - 6, 1.2);
+    // the float valve at one end
+    g.fillStyle = '#c9cdd0';
+    circle(g, w - 5, h / 2, 1.4);
+  },
+  pond(g, w, h) {
+    // A dug pond: muddy margin, reeds round the edge, open water in the middle.
+    const cx = w / 2, cy = h / 2;
+    g.fillStyle = '#7d7254';
+    ellipse(g, cx, cy, w / 2 - 0.5, h / 2 - 0.5);
+    g.fillStyle = '#6f8a4a';
+    ellipse(g, cx, cy, w / 2 - 3, h / 2 - 3);
+    const water = g.createRadialGradient(cx - w * 0.12, cy - h * 0.12, 2, cx, cy, w / 2);
+    water.addColorStop(0, '#6fa3b8');
+    water.addColorStop(1, BUILDINGS.pond.roof);
+    g.fillStyle = water;
+    ellipse(g, cx, cy, w / 2 - 8, h / 2 - 7);
+    // reed clumps round the margin
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + hash(i) * 0.3;
+      const x = cx + Math.cos(a) * (w / 2 - 5), y = cy + Math.sin(a) * (h / 2 - 5);
+      g.fillStyle = hash(i + 7) < 0.5 ? '#4f6b33' : '#8a9a4c';
+      circle(g, x, y, 1.6 + hash(i + 3) * 1.6);
+    }
+    // a few lily pads
+    g.fillStyle = '#5f8d45';
+    for (const [x, y] of [[0.38, 0.42], [0.62, 0.58], [0.55, 0.36]]) circle(g, w * x, h * y, 2.2);
   },
 };
 

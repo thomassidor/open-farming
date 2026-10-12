@@ -38,6 +38,7 @@ function setup(difficulty: Difficulty): GameState {
   ok({ type: 'buyField', fieldId: BOUGHT.id });
   ok({ type: 'leaseField', fieldId: LEASED.id });
   ok({ type: 'buildFence', fieldId: 'f2' });
+  place('trough', 'f2', 11.885, 55.702);
   place('machineShed', 'f1', 11.881, 55.7);
   for (const machine of ['tractorSmall', 'plow', 'seeder', 'spreader', 'sprayer'] as const) ok({ type: 'buyMachine', machine });
   place('cowshed', 'f2', 11.882, 55.701);

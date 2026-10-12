@@ -44,7 +44,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `work` | `work` | The strip a machine has worked so far. |
 | `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
 | `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
-| `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow. |
+| `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow (not under a pond). |
 | `buildings` | `farm-building-roofs` | Symbol layer: rotated roof sprite `bld-<type>` at the building centre. |
 | `night-shade`, `night-houses`, `night-farm`, `night-lamps`, `night-lamps-core` | `night-*` | Night overlay and lights (see below). Inserted before `ghost`. |
 | `ghost` | `ghost` | Building placement preview, green or red. |
@@ -66,6 +66,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
 - **Crop rows follow the field.** Fill patterns can't rotate, so every texture with rows is also registered in 7 more directions as `<id>@<dir>`. `MapView` picks the nearest direction to the field's working lanes (`fieldAngle` → `patternDir` → `directedPattern`). The directions are small integer vectors (`DIRS` in `tiles.ts`), and the row spacing is chosen so the rows line up again one tile over, so turned tiles still have no seams. Pasture (`p-grass-*`) has no rows and comes in one direction only.
 - **Machines at work** are one sprite per job: a combine, or a `rig-<own|hire>-<small|large>-<implement>` with the implement hitched behind the tractor. Contractors bring large tractors. Your own job uses a large tractor if one is assigned to it.
 - Vehicle and animal sprites point **north**, and `icon-rotate` is the bearing in degrees clockwise from north. `assetMetresPerPx(id)` gives their real size, for scaling. Tractors and implements are drawn at `VEHICLE_PX_PER_M` (about 5.8 px per metre).
+- Troughs and ponds are drawn the same way, at their footprint size. Herds on a field wander over to its water now and then (`Herds.step` takes the field's water points; visual only).
 - Building roofs are drawn at `BUILDING_PX_PER_M` = 4 px per metre, sized from `BUILDINGS[type].size` and coloured from `BUILDINGS[type].roof`:
   - Pitched roofs have the ridge along the long side, a lit north plane and a shaded south plane.
   - The farmhouse roof is hipped.

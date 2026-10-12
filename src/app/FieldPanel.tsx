@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { COMMODITIES, CROPS, ECONOMY, GRASS, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
+import { BUILDINGS, COMMODITIES, CROPS, ECONOMY, GRASS, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
 import { fieldPrice } from '../sim/rules';
 import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
 import { diseaseName, exposed, needsCare, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
@@ -8,7 +8,7 @@ import { jobBlocker, manureNeeded, quoteJob, type JobOpts } from '../sim/work';
 import { JOB_LABEL } from '../sim/labels';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { fieldLabel } from '../sim/query';
-import { grazersOn, herdsAt, stocking } from '../sim/animals';
+import { animalUnits, grazersOn, herdsAt, stocking, waterCapacity } from '../sim/animals';
 import { progressOf, rotationNote, sprayChoice, spreadChoice, spreadUsable } from '../sim/advice';
 import { fertilityLabel, herdLabel, limeLabel } from '../sim/labels';
 import { ownerOf, type Farm, type FieldInfo, type FieldState } from '../sim/state';
@@ -541,6 +541,43 @@ function SowTask({ g, f }: { g: GameView; f: FieldState }) {
   );
 }
 
+/** Water for the animals on a fenced field: natural water, or troughs and ponds put up here. */
+function Water({ g, f }: { g: GameView; f: FieldState }) {
+  const { farm } = g;
+  const cap = waterCapacity(farm, f.id);
+  const need = animalUnits(grazersOn(farm, f.id));
+  const points = farm.buildings.filter((b) => b.fieldId === f.id && BUILDINGS[b.type].kind === 'water');
+  const troughs = points.filter((b) => b.type === 'trough').length;
+  const ponds = points.length - troughs;
+  const place = (type: 'trough' | 'pond') => {
+    const st = useStore.getState();
+    st.setPlacing({ type, rotation: st.map?.fieldRotation(f.id) ?? 0 });
+  };
+  const what = [troughs && `${troughs} trough${troughs > 1 ? 's' : ''}`, ponds && `${ponds} pond${ponds > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+  return (
+    <>
+      <div className="kv">
+        <span>Water</span>
+        <span className={cap < need - 1e-9 || !cap ? 'warn' : ''}>
+          {f.naturalWater ? 'Natural pond' : cap ? `${what} · for ${Math.round(cap)} cows` : 'None yet'}
+        </span>
+      </div>
+      {!f.naturalWater && (
+        <>
+          {!cap && <p className="muted small">Animals need water on the field before they can go out here.</p>}
+          {cap > 0 && cap < need - 1e-9 && <p className="warn small">Not enough water for the animals here.</p>}
+          <div className="choices">
+            <Choice label="Put up a trough" detail={`Water for ${BUILDINGS.trough.water} cows`} price={formatMoney(BUILDINGS.trough.price)} cost={BUILDINGS.trough.price} onClick={() => place('trough')} />
+            {f.tenure === 'owned' && (
+              <Choice label="Dig a pond" detail={`Water for ${BUILDINGS.pond.water} cows, for good`} price={formatMoney(BUILDINGS.pond.price)} cost={BUILDINGS.pond.price} onClick={() => place('pond')} />
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 /** Fence and animals belong together: the fence is what lets animals graze. */
 function Grazing({ g, f }: { g: GameView; f: FieldState }) {
   const { farm } = g;
@@ -565,6 +602,7 @@ function Grazing({ g, f }: { g: GameView; f: FieldState }) {
           </div>
         </>
       )}
+      {f.fenced && <Water g={g} f={f} />}
       {f.fenced && herds.length === 0 && <p className="muted small">No animals here yet.</p>}
       {herds.map((h) => (
         <div key={h.id} className="kv">

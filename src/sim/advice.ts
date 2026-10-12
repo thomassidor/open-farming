@@ -4,7 +4,7 @@
 import { CROPS, GRASS, LIME, SPRAYS, SPREADS, type CropId, type SprayProduct, type SpreadSource } from './data';
 import { BREAK_CROP_BONUS, rotationFactor } from './crops';
 import { jobActive, jobStint, jobWorking, manureNeeded } from './work';
-import { grazersOn } from './animals';
+import { grazersOn, waterShare } from './animals';
 import { organicStatus } from './economy';
 import { sprayBlocker } from './protection';
 import { weatherBlock } from './weather';
@@ -29,7 +29,8 @@ const GRASS_STEPS = ['Sow', 'Grow', 'Mow'];
 export function grazersText(farm: Farm, f: FieldState): string | null {
   const herds = grazersOn(farm, f.id);
   if (!herds.length) return null;
-  return herds.map((h) => herdLabel(h.species, h.count)).join(' and ');
+  const who = herds.map((h) => herdLabel(h.species, h.count)).join(' and ');
+  return waterShare(farm, f.id) < 1 ? `${who}, short of water` : who;
 }
 
 /** Where the field is in its year, as steps, plus one line saying what is happening and, if the work is held up, why. */

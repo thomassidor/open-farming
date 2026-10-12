@@ -1,14 +1,15 @@
 // Animals: fences and pastures, feeding, housing and manure, winter shelter, calves and bees.
 import { describe, expect, it } from 'vitest';
 import { type GameState } from './state';
-import { buildFence, buyAnimals, buyField, placeBuilding, sellAnimals } from './commands';
+import { buildFence, buyAnimals, buyField, demolishBuilding, leaseField, moveBuilding, moveHerd, placeBuilding, sellAnimals } from './commands';
 import { startJob } from './jobs';
 import { jobBlocker } from './work';
 import { tickHours } from './tick';
 import { effectiveHa, pollinationFactor } from './crops';
-import { HONEY, DIFFICULTY, MANURE_PER_HA, N_MAX, SPECIES } from './data';
-import { manureCapacity, spaceFor } from './animals';
-import { PASTURE, farm, runUntil } from './testkit';
+import { BUILDINGS, HONEY, DIFFICULTY, MANURE_PER_HA, N_MAX, SPECIES, WATER } from './data';
+import { manureCapacity, spaceFor, waterShare } from './animals';
+import { relocateCost } from './rules';
+import { PASTURE, farm, runUntil, waterField } from './testkit';
 
 describe('animals', () => {
   it('needs a fence and grows the herd on pasture', () => {
@@ -17,6 +18,7 @@ describe('animals', () => {
     expect(s.farms.p1.fields.f2.status).toBe('grass');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 10, { kind: 'field', id: 'f2' })).toMatch(/fence/i);
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    waterField(s, 'f2');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 10, { kind: 'field', id: 'f2' })).toBeNull();
     tickHours(s, 24 * 60); // past 1 April
     expect(s.farms.p1.herds[0].count).toBeGreaterThan(10);
@@ -28,6 +30,7 @@ describe('animals', () => {
     expect(buyField(s, s.farms.p1, { ...PASTURE, realCrop: 'Vårbyg' })).toBeNull();
     expect(s.farms.p1.fields.f2.status).toBe('stubble');
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    waterField(s, 'f2');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 10, { kind: 'field', id: 'f2' })).toBeNull();
     expect(startJob(s.world, s.farms.p1, 'f2', 'sow', true, 'springBarley')).toMatch(/animals/i);
     expect(startJob(s.world, s.farms.p1, 'f2', 'sow', true, 'grass')).toBeNull();
@@ -40,6 +43,7 @@ describe('animals', () => {
     const s = farm();
     expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    waterField(s, 'f2');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 2.5, { kind: 'field', id: 'f2' })).toBeNull();
     expect(s.farms.p1.herds[0].count).toBe(2);
     expect(sellAnimals(s.world, s.farms.p1, s.farms.p1.herds[0].id, 0.5)).toBeNull();
@@ -95,6 +99,7 @@ describe('livestock', () => {
       s.farms.p1.money = 1e8;
       expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
       expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+      waterField(s, 'f2');
       if (sheltered) expect(placeBuilding(s.world, s.farms.p1, 'barn', 'f2', 11.88, 55.7, 0)).toBeNull();
       expect(buyAnimals(s.world, s.farms.p1, 'cow', 5, { kind: 'field', id: 'f2' })).toBeNull();
       s.world.hour += 24 * 275; // 1 December
@@ -111,6 +116,7 @@ describe('livestock', () => {
     const s = farm();
     expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    waterField(s, 'f2');
     expect(buyAnimals(s.world, s.farms.p1, 'beef', 8, { kind: 'field', id: 'f2' })).toBeNull();
     tickHours(s, 24 * 45); // mid-April
     const h = s.farms.p1.herds[0];
@@ -133,5 +139,87 @@ describe('bees', () => {
     s.farms.p1.fields.f1.growth = 0.5;
     expect(pollinationFactor(s.farms.p1, s.farms.p1.fields.f1)).toBeGreaterThan(1);
     expect(spaceFor(s.farms.p1, 'bees', { kind: 'field', id: 'f1' })).toBe(Math.floor(effectiveHa(s.farms.p1, s.farms.p1.fields.f1) * HONEY.hivesPerHa) - 5);
+  });
+});
+
+describe('water', () => {
+  const trough = (s: GameState, fieldId = 'f2') => placeBuilding(s.world, s.farms.p1, 'trough', fieldId, 11.882, 55.702, 0);
+
+  it('needs water on the field before animals go out, and enough for them all', () => {
+    const s = farm();
+    s.farms.p1.money = 1e7;
+    expect(buyField(s, s.farms.p1, { ...PASTURE, ha: 30 })).toBeNull();
+    expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    expect(buyAnimals(s.world, s.farms.p1, 'cow', 5, { kind: 'field', id: 'f2' })).toMatch(/water/i);
+    expect(trough(s)).toBeNull();
+    expect(spaceFor(s.farms.p1, 'cow', { kind: 'field', id: 'f2' })).toBe(BUILDINGS.trough.water! / SPECIES.cow.au);
+    expect(buyAnimals(s.world, s.farms.p1, 'cow', 5, { kind: 'field', id: 'f2' })).toBeNull();
+    // Beehives need none.
+    expect(buyAnimals(s.world, s.farms.p1, 'bees', 3, { kind: 'field', id: 'f1' })).toBeNull();
+  });
+
+  it('caps the herd at what the troughs serve', () => {
+    const s = farm();
+    s.farms.p1.money = 1e7;
+    expect(buyField(s, s.farms.p1, { ...PASTURE, ha: 30 })).toBeNull();
+    expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    expect(trough(s)).toBeNull();
+    s.farms.p1.money = 1e7;
+    expect(buyAnimals(s.world, s.farms.p1, 'cow', 25, { kind: 'field', id: 'f2' })).toMatch(/water/i);
+    expect(buyAnimals(s.world, s.farms.p1, 'cow', 20, { kind: 'field', id: 'f2' })).toBeNull();
+    // A trough the herd needs can't be taken away from under it.
+    const t = s.farms.p1.buildings.find((b) => b.type === 'trough')!;
+    expect(demolishBuilding(s.world, s.farms.p1, t.id)).toMatch(/need it/i);
+    expect(trough(s)).toBeNull();
+    expect(demolishBuilding(s.world, s.farms.p1, t.id)).toBeNull();
+  });
+
+  it('counts natural water on the field, with no limit', () => {
+    const s = farm();
+    s.farms.p1.money = 1e7;
+    expect(buyField(s, s.farms.p1, { ...PASTURE, ha: 30, water: true })).toBeNull();
+    expect(s.farms.p1.fields.f2.naturalWater).toBe(true);
+    expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    s.farms.p1.money = 1e7;
+    expect(buyAnimals(s.world, s.farms.p1, 'cow', 60, { kind: 'field', id: 'f2' })).toBeNull();
+    expect(waterShare(s.farms.p1, 'f2')).toBe(1);
+  });
+
+  it('thirsty animals lose condition, and the diary says so once a week', () => {
+    const s = farm();
+    expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
+    expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    expect(trough(s)).toBeNull();
+    expect(buyAnimals(s.world, s.farms.p1, 'sheep', 20, { kind: 'field', id: 'f2' })).toBeNull();
+    // As an old save would have it: animals out, and no water.
+    s.farms.p1.buildings = s.farms.p1.buildings.filter((b) => b.type !== 'trough');
+    const h = s.farms.p1.herds[0];
+    tickHours(s, 24 * 7);
+    expect(h.health).toBeLessThan(1 - 3 * WATER.healthLoss);
+    expect(s.farms.p1.log.filter((e) => /short of water/.test(e.msg))).toHaveLength(1);
+  });
+
+  it('puts troughs on leased land and moves them cheaply; a pond stays put', () => {
+    const s = farm();
+    expect(leaseField(s, s.farms.p1, PASTURE)).toBeNull();
+    expect(placeBuilding(s.world, s.farms.p1, 'barn', 'f2', 11.882, 55.702, 0)).toMatch(/own/i);
+    expect(trough(s)).toBeNull();
+    expect(relocateCost('trough')).toBeLessThan(relocateCost('barn') / 10);
+    const t = s.farms.p1.buildings.find((b) => b.type === 'trough')!;
+    expect(moveBuilding(s.world, s.farms.p1, t.id, 'f2', 11.8821, 55.702, 0)).toBeNull();
+    expect(placeBuilding(s.world, s.farms.p1, 'pond', 'f1', 11.881, 55.7, 0)).toBeNull();
+    const pond = s.farms.p1.buildings.find((b) => b.type === 'pond')!;
+    expect(moveBuilding(s.world, s.farms.p1, pond.id, 'f1', 11.8811, 55.7, 0)).toMatch(/can.t be moved/);
+  });
+
+  it('moves a herd only to a field with water for it', () => {
+    const s = farm();
+    expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
+    expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    expect(buildFence(s.world, s.farms.p1, 'f1')).toBeNull();
+    s.farms.p1.fields.f1.status = 'grass';
+    expect(trough(s)).toBeNull();
+    expect(buyAnimals(s.world, s.farms.p1, 'sheep', 20, { kind: 'field', id: 'f2' })).toBeNull();
+    expect(moveHerd(s.world, s.farms.p1, s.farms.p1.herds[0].id, { kind: 'field', id: 'f1' })).toMatch(/water/i);
   });
 });

@@ -2,7 +2,7 @@
 // building placement preview ("ghost"). Reads the farm; changes nothing but map styling.
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl';
 import type { FeatureCollection, Point } from 'geojson';
-import type { BuildingType } from '../sim/data';
+import { BUILDINGS, type BuildingType } from '../sim/data';
 import type { Building } from '../sim/state';
 import { footprint, validatePlacement } from '../geo/placement';
 import type { Region } from '../geo/region';
@@ -61,6 +61,7 @@ export class Interaction {
   private lastMouse: [number, number] | null = null;
   /** Only owned land can be built on, so the ghost mustn't go green on leased fields. */
   private ownedIds: string[] = [];
+  private leasedIds: string[] = [];
   private buildings: Building[] = [];
   private off: (() => void)[] = [];
 
@@ -117,9 +118,10 @@ export class Interaction {
     this.off = [];
   }
 
-  /** What placement checks against: the owned fields and the buildings already standing. */
-  setFarm(ownedIds: string[], buildings: Building[]) {
+  /** What placement checks against: the owned and leased fields and the buildings already standing. */
+  setFarm(ownedIds: string[], leasedIds: string[], buildings: Building[]) {
     this.ownedIds = ownedIds;
+    this.leasedIds = leasedIds;
     this.buildings = buildings;
     if (this.placing) this.updateGhost();
   }
@@ -166,7 +168,9 @@ export class Interaction {
   private validate(lon: number, lat: number) {
     const p = this.placing!;
     const others = p.moving ? this.buildings.filter((b) => b.id !== p.moving) : this.buildings;
-    return validatePlacement(this.region, this.ownedIds, others, p.type, lon, lat, p.rotation);
+    // Troughs and ponds may go on leased land too; buildings only on land the farm owns.
+    const fields = BUILDINGS[p.type].kind === 'water' ? [...this.ownedIds, ...this.leasedIds] : this.ownedIds;
+    return validatePlacement(this.region, fields, others, p.type, lon, lat, p.rotation);
   }
 
   private updateGhost() {

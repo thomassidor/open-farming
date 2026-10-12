@@ -122,7 +122,8 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
 
 ## Animals (`animals.ts`)
 Each species is described in `SPECIES` (`data/animals.ts`): what it eats and where, whether it `grazes`, its `outdoorFeedShare`, whether it wants `winterShelter`, and what it gives: daily `produce` (milk or eggs), `wool`, `births` (in a month, or a trickle all year) or suckler `weaners`. `dailyAnimals` is one loop over these; only beehives keep a yearly round of their own.
-- Animals live in herds. A herd has a species, a count, a health value and a location: a fenced field or a matching building (cowshed, barn for sheep, pigsty).
+- Animals live in herds. A herd has a species, a count, a health value and a location: a fenced field with water, or a matching building (cowshed, barn for sheep, pigsty).
+- **Water:** animals out on a field, beehives excepted, need water there, as a fence is needed (`locationError`). It comes from water points, `BUILDINGS` of `kind: 'water'`, each watering `water` animal units: a trough (cheap, and it can go on leased land and be moved for little) or a dug pond (more water, takes a little land and can't be moved, only filled in). Natural water also counts and has no limit: `FieldState.naturalWater`, set from `FieldInfo.water` when the field is taken on (an OSM water polygon touching the field; see `geo/region.fieldHasWater`). `waterCapacity`, `waterRoom` and `waterShare` are in `animals.ts`. Buying or moving animals is refused beyond the water (`spaceFor` caps by it, so births do too), and a trough the animals need can't be taken away. Animals short of water (an old save, say) lose `WATER.healthLoss × (1 − share)` health a day, and the diary says so every Monday without a random draw.
 - **Pasture:** capacity is `PASTURE_AU_PER_HA` animal units per hectare; each species' units are `au` in `SPECIES` (a cow is 1). A little overstocking is allowed before purchases are blocked, and heavy stocking slowly lowers health.
 - **Feeding** happens daily:
   - Grazers on grass that's still growing (growth above `GRASS.grazeAbove`) graze it down instead of eating stored feed.
@@ -147,8 +148,9 @@ Each species is described in `SPECIES` (`data/animals.ts`): what it eats and whe
 
 ## Buildings
 - Defined in `BUILDINGS`, which sets the footprint size in metres, storage, animal housing and machine slots.
+- `BuildingDef.kind` says what a building is: a `building` proper, or a `water` point for animals (see Animals). Water points have no lights at night, may stand on leased land and cost only `ECONOMY.relocateShare` of their price to move.
 - Placement is checked in `geo/placement.validatePlacement`, which `apply` calls through the `ApplyContext` for every `placeBuilding` and `moveBuilding` command (the map also runs it to colour the ghost):
-  - The footprint must lie fully inside a field you own.
+  - The footprint must lie fully inside a field you own (or lease, for a water point).
   - It can't overlap other buildings or roads.
 - The farmhouse is free, there can only be one, and it must come first. It gives a few machine slots and a little storage (`BUILDINGS.farmhouse`).
 - Demolishing refunds `ECONOMY.demolishRefund` of the build price.
@@ -215,4 +217,5 @@ When changing balance, update or extend the guard tests in `sim/balance.test.ts`
 - `migrate()` holds one step per version after 17; each only fills in what its version added, from plain values. Anything that needs the current rules on a complete state runs afterwards in `backfill`: new commodities from `COMMODITIES` (`fillCommodities`). The steps for versions 1–16 went with the square maps (see git history).
 - `saveGame` rejects when the browser won't store the game; callers handle it.
 - `save/fixtures/` holds frozen saves written as old versions wrote them (an unversioned first save, and versions 13, 14 and 15); the tests check they are refused.
+- Version 18 added `FieldState.naturalWater` (false in older saves until the host opens them: `HostCore.open` runs `refreshFieldFacts`, which asks the region) and tells farms with animals out that they now need water.
 - Version 16 split the state into `{ version, world, farms }` (`splitFarms` in `migrate`): the shared fields move into `world`, the player's into farm `p1` (named "Farm 1", its stream from `farmRng`), each neighbour into a farm with its old id, name, colour, stream and fields and an `npc` controller (its tally of tonnes into `progress.harvestedT`; its books start empty), `world.owners` is filled from the farms, and a race won by `'player'` is now won by `'p1'`. Ids the player's farm made before keep their old form (`j7`). The steps before it work on the old flat shape, so they stay as they were. `persistence.test.ts` loads every fixture into the full current shape, checks the owners, and plays it on; a version 15 save made from a live game plays on exactly as the game it came from.

@@ -33,6 +33,7 @@ function busyDay(s: GameState) {
   send({ type: 'takeLoan', amount: 300_000 });
   send({ type: 'buyField', fieldId: PASTURE.id });
   send({ type: 'buildFence', fieldId: PASTURE.id });
+  send({ type: 'placeBuilding', building: 'trough', fieldId: PASTURE.id, lon: 11.882, lat: 55.702, rotation: 0 });
   send({ type: 'buyAnimals', species: 'sheep', count: 10, location: { kind: 'field', id: PASTURE.id } });
   send({ type: 'placeBuilding', building: 'machineShed', fieldId: HOME.id, lon: 11.881, lat: 55.7, rotation: 0 });
   send({ type: 'buyMachine', machine: 'tractorSmall' });

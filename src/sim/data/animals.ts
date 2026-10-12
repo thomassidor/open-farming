@@ -151,3 +151,10 @@ export const HONEY = { base: 8, perForage: 25, price: 60, winterFeed: 150, hives
 
 /** Pasture carrying capacity in animal units per hectare. */
 export const PASTURE_AU_PER_HA = 2;
+
+/**
+ * Water for animals out on a field (beehives excepted): a trough, a dug pond (`BUILDINGS[].water`)
+ * or natural water on the field. Without enough, health falls by up to `healthLoss` a day, down to
+ * `healthFloor`; the diary says so once a week.
+ */
+export const WATER = { healthLoss: 0.05, healthFloor: 0.2 };

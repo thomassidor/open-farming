@@ -108,7 +108,7 @@ export function AnimalsPanel() {
         </p>
       ) : locs.length === 0 ? (
         <p className="warn small">
-          {SPECIES[sp].plural} need a fenced field (ideally grass){housing ? ` or a ${BUILDINGS[housing].name.toLowerCase()}` : ''}. Fence a field first.
+          {SPECIES[sp].plural} need a fenced field with water (ideally grass){housing ? ` or a ${BUILDINGS[housing].name.toLowerCase()}` : ''}. Fence a field and put up a trough first.
         </p>
       ) : (
         <div className="buy-row">

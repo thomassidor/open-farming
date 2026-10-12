@@ -46,6 +46,19 @@ describe('regionContext', () => {
     expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'barn', fieldId: home.id, lon, lat, rotation: 0 }, ctx)).toBe('Too close to another building.');
   });
 
+  it('finds natural water on a field, and lets troughs onto leased land', () => {
+    expect(ctx.fieldInfo('f38')!.water).toBe(true);
+    expect(ctx.fieldInfo(home.id)!.water).toBe(false);
+    const s = started();
+    s.farms.p1.money = 1e7;
+    const leased = [...region.info.values()].find((f) => f.id !== home.id && !s.world.owners[f.id] && f.ha > 2 && !ctx.fieldInfo(f.id)!.water)!;
+    expect(apply(s, PLAYER, { type: 'leaseField', fieldId: leased.id }, ctx)).toBeNull();
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'farmhouse', fieldId: home.id, lon, lat, rotation: 0 }, ctx)).toBeNull();
+    const [x, y] = midpoint(leased.id);
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'barn', fieldId: leased.id, lon: x, lat: y, rotation: 0 }, ctx)).toBe('Build on a field you own.');
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'trough', fieldId: leased.id, lon: x, lat: y, rotation: 0 }, ctx)).toBeNull();
+  });
+
   it('sends contractors from a yard by road', () => {
     const s = started();
     expect(apply(s, PLAYER, { type: 'startJob', fieldId: home.id, kind: 'plow', contractor: true }, ctx)).toBeNull();

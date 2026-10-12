@@ -4,7 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import { BUILDINGS, ECONOMY, MACHINES } from '../sim/data';
 import { machineSlots, relocateCost } from '../sim/rules';
 import { formatMoney, storageCapacity, storageUsed } from '../sim/economy';
-import { herdsAt } from '../sim/animals';
+import { animalUnits, grazersOn, herdsAt, waterCapacity } from '../sim/animals';
 import { jobStint } from '../sim/work';
 import type { MapPick } from '../map/MapView';
 import { dispatchFor } from '../geo/dispatch';
@@ -162,6 +162,9 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
     useStore.getState().setPlacing({ type: b.type, rotation: b.rotation, moving: b.id });
   };
   const refund = def.price * ECONOMY.demolishRefund;
+  const verb = b.type === 'pond' ? 'Fill in' : def.kind === 'water' ? 'Remove' : 'Demolish';
+  const cap = def.water ? waterCapacity(farm, b.fieldId) : 0;
+  const need = def.water ? animalUnits(grazersOn(farm, b.fieldId)) : 0;
   return (
     <>
       <Head icon={buildingAsset(b.type)} size={40}>{def.name}</Head>
@@ -176,6 +179,11 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
           Machine room: {farm.machines.length} of {machineSlots(farm)} places used
         </p>
       )}
+      {def.water && (
+        <p className="muted">
+          {cap === Infinity ? 'The field has natural water too.' : `Water on this field for ${Math.round(cap)} cows; the animals here need ${Math.round(need)}.`}
+        </p>
+      )}
       {herds.map((h) => (
         <p key={h.id} className="muted">
           Inside: {herdLabel(h.species, h.count)}
@@ -186,7 +194,7 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
           <button className="btn small danger" onClick={() => {
               void send({ type: 'demolishBuilding', buildingId: b.id }).then((ok) => ok && useStore.setState({ picked: null }));
             }}>
-            Demolish · +{formatMoney(refund)}
+            {verb} · +{formatMoney(refund)}
           </button>
           <button className="btn small ghost" onClick={() => setConfirm(false)}>
             Keep it
@@ -194,12 +202,14 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
         </div>
       ) : (
         <div className="btn-row">
-          <PriceButton price={relocateCost(b.type)} onClick={move}>
-            Move… · {formatMoney(relocateCost(b.type))}
-          </PriceButton>
+          {def.movable !== false && (
+            <PriceButton price={relocateCost(b.type)} onClick={move}>
+              Move… · {formatMoney(relocateCost(b.type))}
+            </PriceButton>
+          )}
           {b.type !== 'farmhouse' && (
             <button className="btn small ghost danger" onClick={() => setConfirm(true)}>
-              Demolish…
+              {verb}…
             </button>
           )}
         </div>

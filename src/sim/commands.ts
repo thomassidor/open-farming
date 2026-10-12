@@ -3,7 +3,7 @@
 import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
 import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
-import { herdsAt, mergeIntoHerd, spaceFor } from './animals';
+import { animalUnits, grazersOn, herdsAt, mergeIntoHerd, spaceFor, waterCapacity, waterRoom } from './animals';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
 import { fieldPrice, locationError, machinePrice, machineSlots, relocateCost } from './rules';
@@ -95,7 +95,7 @@ export function releaseField(s: GameState, farm: Farm, fieldId: string): string 
   if (!f) return 'Not your field.';
   if (fieldId === farm.homeFieldId) return 'You cannot sell your home field.';
   if (f.jobId) return 'Wait for the current work to finish.';
-  if (farm.buildings.some((b) => b.fieldId === fieldId)) return 'Remove the buildings first.';
+  if (farm.buildings.some((b) => b.fieldId === fieldId)) return 'Remove the troughs and buildings first.';
   if (herdsAt(farm, 'field', fieldId).length) return 'Move the animals first.';
   if (f.tenure === 'owned') {
     addMoney(w, farm, f.value * ECONOMY.sellFieldFactor, 'Land');
@@ -167,9 +167,9 @@ export function placeBuilding(
   rotation: number,
 ): string | null {
   const f = farm.fields[fieldId];
-  if (!f || f.tenure !== 'owned') return 'You can only build on land you own.';
-  if (f.jobId) return 'Wait for the field work to finish.';
   const def = BUILDINGS[type];
+  if (!f || (f.tenure !== 'owned' && def.kind !== 'water')) return 'You can only build on land you own.';
+  if (f.jobId) return 'Wait for the field work to finish.';
   const locked = lockedReason(farm, 'building', type);
   if (locked) return locked;
   if (type === 'farmhouse' && farm.buildings.some((b) => b.type === 'farmhouse')) return 'You already have a farmhouse.';
@@ -177,7 +177,7 @@ export function placeBuilding(
   if (farm.money < def.price) return 'Not enough money.';
   addMoney(w, farm, -def.price, 'Buildings');
   farm.buildings.push({ id: nextId(farm, 'b'), type, fieldId, lon, lat, rotation });
-  log(w, farm, `Built a ${def.name.toLowerCase()}.`, 'good');
+  log(w, farm, def.kind === 'water' ? `${def.type === 'pond' ? 'Dug a pond' : 'Put up a water trough'} for the animals.` : `Built a ${def.name.toLowerCase()}.`, 'good', def.kind === 'water' ? fieldId : undefined);
   return null;
 }
 
@@ -187,11 +187,12 @@ export function demolishBuilding(w: World, farm: Farm, id: string): string | nul
   if (b.type === 'farmhouse') return 'You cannot demolish your farmhouse.';
   if (herdsAt(farm, 'building', id).length) return 'Move the animals out first.';
   const def = BUILDINGS[b.type];
+  if (def.water && waterCapacity(farm, b.fieldId) - def.water < animalUnits(grazersOn(farm, b.fieldId)) - 1e-9) return 'The animals on this field need it: move some of them first.';
   if (farm.machines.length > machineSlots(farm) - def.machineSlots) return 'Sell some machines first — they would have nowhere to go.';
   if (storageUsed(farm) > storageCapacity(farm) - def.storage + 1e-6) return 'Sell some produce first — it would have nowhere to go.';
   farm.buildings = farm.buildings.filter((x) => x.id !== id);
   addMoney(w, farm, BUILDINGS[b.type].price * ECONOMY.demolishRefund, 'Buildings');
-  log(w, farm, `Demolished a ${BUILDINGS[b.type].name.toLowerCase()}.`);
+  log(w, farm, def.kind === 'water' ? `${b.type === 'pond' ? 'Filled in the pond' : 'Took away a water trough'}.` : `Demolished a ${def.name.toLowerCase()}.`);
   return null;
 }
 
@@ -207,8 +208,10 @@ export function setSowReminder(farm: Farm, fieldId: string, crop: CropId, on: bo
 export function moveBuilding(w: World, farm: Farm, id: string, fieldId: string, lon: number, lat: number, rotation: number): string | null {
   const b = farm.buildings.find((x) => x.id === id);
   if (!b) return 'No such building.';
+  const def = BUILDINGS[b.type];
+  if (def.movable === false) return `A ${def.name.toLowerCase()} can't be moved.`;
   const f = farm.fields[fieldId];
-  if (!f || f.tenure !== 'owned') return 'You can only build on land you own.';
+  if (!f || (f.tenure !== 'owned' && def.kind !== 'water')) return 'You can only build on land you own.';
   if (f.jobId) return 'Wait for the field work to finish.';
   const cost = relocateCost(b.type);
   if (farm.money < cost) return 'Not enough money.';
@@ -225,6 +228,7 @@ export function buyAnimals(w: World, farm: Farm, sp: Species, count: number, loc
   if (locked) return locked;
   const err = locationError(farm, sp, loc);
   if (err) return err;
+  if (loc.kind === 'field' && waterRoom(farm, sp, loc.id) < count) return 'Not enough water for that many — add another trough.';
   if (spaceFor(farm, sp, loc) < count) return 'Not enough room for that many.';
   const cost = animalPrice(w, sp, 'buy') * count;
   if (farm.money < cost) return 'Not enough money.';
@@ -258,6 +262,7 @@ export function moveHerd(w: World, farm: Farm, herdId: string, loc: Herd['locati
   if (!h) return 'No such herd.';
   const err = locationError(farm, h.species, loc);
   if (err) return err;
+  if (loc.kind === 'field' && waterRoom(farm, h.species, loc.id) < h.count) return 'Not enough water there for them all — add another trough.';
   if (spaceFor(farm, h.species, loc) < h.count) return 'Not enough room there.';
   const target = farm.herds.find((x) => x !== h && x.species === h.species && x.location.kind === loc.kind && x.location.id === loc.id);
   if (target) {

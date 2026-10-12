@@ -82,6 +82,18 @@ type Legacy = Record<string, any>;
  * square maps (see git history).
  */
 function migrate(s: Legacy): GameState {
+  if (s.version < 18) {
+    // Version 18: animals out on a field need water. Natural water is filled in from the region
+    // when the game opens (`refreshFieldFacts`); farms with animals out are told about the change.
+    for (const farm of Object.values(s.farms) as Legacy[]) {
+      for (const f of Object.values(farm.fields) as Legacy[]) f.naturalWater ??= false;
+      const out = (farm.herds as Legacy[]).some((h) => h.location.kind === 'field' && h.species !== 'bees');
+      if (out && farm.controller?.kind === 'human') {
+        farm.log.push({ t: s.world.hour, msg: 'Animals out on a field now need water there: a trough, a dug pond or a natural pond. Without it they lose condition.', kind: 'warn' });
+      }
+    }
+    s.version = 18;
+  }
   // Commodities added in any version start empty.
   fillCommodities(s as GameState);
   return s as GameState;
@@ -128,7 +140,7 @@ export function exportSave(s: GameState) {
   const blob = new Blob([serialize(s)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `open-farming-${s.world.regionId}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `markland-farms-${s.world.regionId}-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

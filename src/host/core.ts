@@ -5,6 +5,7 @@
 // Clients never see its objects: every message carries fresh copies.
 import type { ApplyContext, Command } from '../sim/apply';
 import { applyLogged, replayRecord, type CommandEntry, type ReplayRecord } from '../sim/replay';
+import { refreshFieldFacts } from '../sim/fields';
 import { tickHour } from '../sim/tick';
 import * as stateKit from '../sim/state';
 import * as progressKit from '../sim/progress';
@@ -108,6 +109,8 @@ export class HostCore {
   /** Open a game (a copy of the given state, or a new one); clients get it in full. */
   open(game: OpenGame) {
     const s = 'state' in game ? structuredClone(game.state) : newGame(game.newGame.regionId, game.newGame.seed, game.newGame.difficulty);
+    // A save may predate a fact about its fields (natural water); the region knows it.
+    if ('state' in game) refreshFieldFacts(s, (id) => this.ctx.fieldInfo(id));
     this.s = s;
     this.acc = 0;
     this.session = { start: structuredClone(s), entries: [] };
