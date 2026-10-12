@@ -3,7 +3,16 @@
 The game rules live in `src/sim/`. The target feel is **cozy-light**: calm, readable and forgiving, loosely grounded in Danish farming. Prices are in DKK. Every content definition and balance number lives in `sim/data/` (one file per topic, all re-exported from `sim/data/index.ts`, so `import … from './data'` finds everything), and tests in `sim/balance.test.ts` guard the important ratios. This page explains the rules and names the tables and constants that hold the numbers; read the numbers there, so this page doesn't drift when they are tuned.
 
 ## Determinism
-- `newGame(regionId, seed, difficulty?)` seeds a mulberry32 RNG whose state is stored in `GameState.rng`. The seed is required: the start screen passes `Date.now()`, so the sim never reads the clock. Use `rand(s)` or `randn(s)` from `rng.ts` in the sim, **never `Math.random()`**.
+- `newGame(regionId, seed, difficulty?)` seeds mulberry32 random streams whose states are saved in the game. The seed is required: the start screen passes `Date.now()`, so the sim never reads the clock. Use the functions in `rng.ts`, **never `Math.random()`**.
+- **Separate streams** (save version 15), so one farm's choices never change the weather, the prices or another farm's luck ([multiplayer.md](multiplayer.md#3-random-streams)):
+
+  | Stream | State | Draws |
+  |---|---|---|
+  | World | `GameState.rng`, `rand(s)`/`randn(s)` | Weather (`weather.rollWeather`) and the market's price drift (`economy`). Nothing else. |
+  | Player farm | `GameState.farmRng`, `farmRand(s)`, seeded with `streamSeed(seed, 'p1')` | Machine breakdowns (`jobs`), births, weaners and swarms and the hungry-animals note (`animals`), pest and disease outbreaks on its fields (`protection`), its events and offers, hail, illness, fences and the fox included (`events`), its yearly goals (`goals`) and contract offers (`contracts`). |
+  | Each neighbour | `Rival.rng` | Its crop choice, sowing and harvest timing, and land deals (`rivals`). |
+
+  There are no region-wide random events yet; one that hits every farm (a storm, a price shock) would draw from the world stream. Lint keeps the farm modules off `rand` and the world modules off `farmRand`. The first day's weather is a fixed mild March day, rolled from the world stream from the first midnight on (starting a farm no longer rolls it). A test (`sim/streams.test.ts`) checks that a busy farm with animals and breakdowns sees exactly the weather and prices of an idle one.
 - The player and the neighbours share the same rules where they do the same thing: `crops.harvestField` (what a harvest yields and leaves behind), `economy.contractorPerHa`, `economy.monthlyCharges` and `economy.reduceLoan`. When refactoring, keep the order and number of `rand()` calls in every path, or saved games replay differently.
 - The same seed and the same commands give the same state. The save round-trip test and the determinism golden test (`sim/determinism.test.ts`, see [development.md](development.md#determinism-golden-test)) rely on this.
 - Visual randomness in `src/map` (animals, cars) may use `Math.random()` because it isn't part of the game state.
@@ -204,4 +213,5 @@ When changing balance, update or extend the guard tests in `sim/balance.test.ts`
 - A save is `JSON.stringify(GameState)`. `restore()` is the one way in, used by `deserialize` (import) and `loadGame`: it refuses anything that isn't a game or comes from a newer `SAVE_VERSION`, then runs `migrate()`.
 - `migrate()` starts with `s.version ??= 1` (the first saves had no version, nor a region: they get Village A). Each step only fills in what its version added, from plain values. Anything that needs the current rules on a complete state runs afterwards in `backfill`: new commodities from `COMMODITIES` (`fillCommodities`) and, for saves from before version 13, the farm book.
 - `saveGame` rejects when the browser won't store the game; callers handle it.
-- `save/fixtures/` holds frozen saves written as old versions wrote them (an unversioned first save and a version 13 save). `persistence.test.ts` loads each into the full current shape and plays it on.
+- `save/fixtures/` holds frozen saves written as old versions wrote them (an unversioned first save, a version 13 and a version 14 save).
+- Version 15 added the farm's random stream, `farmRng`; older saves start it from the seed (`streamSeed(seed, 'p1')`), as a new game would, and keep their world stream. `persistence.test.ts` loads each into the full current shape and plays it on.

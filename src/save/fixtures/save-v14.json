@@ -1,0 +1,374 @@
+{
+  "version": 14,
+  "regionId": "toroe-huse",
+  "difficulty": "hard",
+  "seed": 31337,
+  "rng": 698224295,
+  "hour": 726,
+  "money": 686420,
+  "loan": 1000000,
+  "startLoanLeft": 1000000,
+  "homeFieldId": "f1",
+  "fields": {
+    "f1": {
+      "id": "f1",
+      "tenure": "owned",
+      "ha": 9,
+      "soil": 0.7,
+      "perimeterM": 1250,
+      "value": 1159000,
+      "fenced": false,
+      "status": "plowed",
+      "crop": null,
+      "growth": 0,
+      "health": 1,
+      "sowFactor": 1,
+      "rotation": 1,
+      "nitrogen": 0.8124657534246574,
+      "history": [
+        "springBarley"
+      ],
+      "ripeDays": 0,
+      "lime": 0.8267123287671223,
+      "weeds": 0,
+      "pests": 0,
+      "disease": 0,
+      "damage": 0,
+      "jobId": null
+    },
+    "f2": {
+      "id": "f2",
+      "tenure": "leased",
+      "ha": 4,
+      "soil": 0.6,
+      "perimeterM": 850,
+      "value": 488000,
+      "fenced": true,
+      "status": "grass",
+      "crop": "grass",
+      "growth": 0.4190000000000006,
+      "health": 1,
+      "sowFactor": 1,
+      "rotation": 1,
+      "nitrogen": 0.784265753424656,
+      "history": [],
+      "ripeDays": 0,
+      "lime": 0.7867123287671223,
+      "weeds": 0,
+      "pests": 0,
+      "disease": 0,
+      "damage": 0,
+      "jobId": null
+    }
+  },
+  "jobs": {},
+  "machines": [],
+  "herds": [
+    {
+      "id": "h8",
+      "species": "sheep",
+      "count": 6,
+      "health": 1,
+      "location": {
+        "kind": "field",
+        "id": "f2"
+      },
+      "birthAcc": 0
+    }
+  ],
+  "buildings": [
+    {
+      "id": "b7",
+      "type": "farmhouse",
+      "fieldId": "f1",
+      "lon": 12,
+      "lat": 55.255,
+      "rotation": 0
+    }
+  ],
+  "storage": {
+    "wheat": 0,
+    "barley": 0,
+    "oats": 0,
+    "rye": 0,
+    "rapeseed": 0,
+    "beans": 0,
+    "potatoes": 0,
+    "sugarBeet": 0,
+    "silage": 0,
+    "hay": 0,
+    "straw": 0
+  },
+  "manure": 0,
+  "quality": {
+    "wheat": 1,
+    "barley": 1,
+    "oats": 1,
+    "rye": 1,
+    "rapeseed": 1,
+    "beans": 1,
+    "potatoes": 1,
+    "sugarBeet": 1,
+    "silage": 1,
+    "hay": 1,
+    "straw": 1
+  },
+  "priceHistory": {
+    "wheat": [
+      1645
+    ],
+    "barley": [
+      1444
+    ],
+    "oats": [
+      1268
+    ],
+    "rye": [
+      1415
+    ],
+    "rapeseed": [
+      3383
+    ],
+    "beans": [
+      1845
+    ],
+    "potatoes": [
+      901
+    ],
+    "sugarBeet": [
+      304
+    ],
+    "silage": [
+      563
+    ],
+    "hay": [
+      783
+    ],
+    "straw": [
+      446
+    ]
+  },
+  "contracts": [
+    {
+      "id": "c1",
+      "commodity": "potatoes",
+      "tonnes": 120,
+      "delivered": 0,
+      "pricePerT": 950,
+      "offeredUntil": 726,
+      "deliverBy": 6606,
+      "accepted": false
+    },
+    {
+      "id": "c2",
+      "commodity": "hay",
+      "tonnes": 10,
+      "delivered": 0,
+      "pricePerT": 769,
+      "offeredUntil": 726,
+      "deliverBy": 6606,
+      "accepted": false
+    },
+    {
+      "id": "c3",
+      "commodity": "rapeseed",
+      "tonnes": 10,
+      "delivered": 0,
+      "pricePerT": 3762,
+      "offeredUntil": 726,
+      "deliverBy": 6606,
+      "accepted": false
+    }
+  ],
+  "organic": null,
+  "goals": [
+    {
+      "kind": "land",
+      "target": 16,
+      "reward": 30000,
+      "text": "Farm 16 ha of land",
+      "id": "g4",
+      "progress": 13,
+      "done": false
+    },
+    {
+      "kind": "profit",
+      "target": 1,
+      "reward": 40000,
+      "text": "End the year with a profit",
+      "id": "g5",
+      "progress": 0,
+      "done": false
+    },
+    {
+      "kind": "catchCrop",
+      "target": 1,
+      "reward": 15000,
+      "text": "Sow a catch crop after harvest",
+      "id": "g6",
+      "progress": 0,
+      "done": false
+    }
+  ],
+  "offers": [],
+  "priceDrift": {
+    "wheat": 1.0652214440437375,
+    "barley": 1.0336097159078605,
+    "oats": 0.9484398951665682,
+    "rye": 1.1276787981117133,
+    "rapeseed": 1.0132961001790997,
+    "beans": 0.9788353449363759,
+    "potatoes": 1.0217638996356688,
+    "sugarBeet": 0.9163122299216986,
+    "silage": 1.0031205549848152,
+    "hay": 1.0502770689154175,
+    "straw": 0.9723358936413443
+  },
+  "livestockDrift": 1.048094103795373,
+  "weather": {
+    "kind": "sun",
+    "temp": 5.9,
+    "dryDays": 2,
+    "soilMoisture": 0.2547658385597632
+  },
+  "ledger": {
+    "1": {
+      "Starting capital": 900000,
+      "Loan": 1000000,
+      "Home field": -1159000,
+      "Buildings": 0,
+      "Fencing": -38250,
+      "Livestock": -9600,
+      "Contractors": -6730
+    }
+  },
+  "finance": {
+    "weekly": [
+      {
+        "hour": 672,
+        "cash": 686420,
+        "worth": 853220
+      }
+    ],
+    "months": {
+      "2": {
+        "Starting capital": 900000,
+        "Loan": 1000000,
+        "Home field": -1159000,
+        "Buildings": 0,
+        "Fencing": -38250,
+        "Livestock": -9600,
+        "Contractors": -6730
+      }
+    }
+  },
+  "log": [
+    {
+      "t": 7,
+      "msg": "Milestone: First animals! +1 know-how.",
+      "kind": "celebrate",
+      "celebrate": {
+        "kind": "milestone",
+        "id": "animals"
+      }
+    },
+    {
+      "t": 7,
+      "msg": "Your farm has grown into a homestead: level 2!",
+      "kind": "celebrate",
+      "celebrate": {
+        "kind": "level",
+        "id": "2"
+      }
+    },
+    {
+      "t": 15,
+      "msg": "Field ploughed (9.0 ha).",
+      "kind": "info"
+    }
+  ],
+  "nextId": 10,
+  "flags": {
+    "fenced": true,
+    "animals": true,
+    "job_plow": true
+  },
+  "reminders": [],
+  "rivals": [
+    {
+      "id": "r1",
+      "name": "Østergaard",
+      "colour": 0,
+      "temper": "steady",
+      "rng": -1072667239,
+      "homeFieldId": "f100",
+      "money": 475000,
+      "loan": 1000000,
+      "startLoanLeft": 1000000,
+      "fields": {
+        "f100": {
+          "id": "f100",
+          "tenure": "owned",
+          "ha": 12,
+          "soil": 0.5,
+          "perimeterM": 800,
+          "value": 1380000,
+          "fenced": false,
+          "status": "growing",
+          "crop": "fieldBeans",
+          "growth": 0.12142857142857146,
+          "health": 1,
+          "sowFactor": 1,
+          "rotation": 1,
+          "nitrogen": 1.2510657534246614,
+          "history": [
+            "grass"
+          ],
+          "ripeDays": 0,
+          "lime": 0.7167123287671222,
+          "weeds": 0,
+          "pests": 0,
+          "disease": 0,
+          "damage": 0,
+          "jobId": null
+        }
+      },
+      "prospects": [
+        {
+          "id": "f101",
+          "ha": 6,
+          "soil": 0.6,
+          "perimeterM": 800,
+          "realCrop": "Vinterhvede"
+        },
+        {
+          "id": "f102",
+          "ha": 7,
+          "soil": 0.7,
+          "perimeterM": 800,
+          "realCrop": "Vinterhvede"
+        }
+      ],
+      "work": {},
+      "harvestedT": 0
+    }
+  ],
+  "race": {
+    "target": 5000000,
+    "winner": null,
+    "wonAt": null
+  },
+  "progress": {
+    "points": 11,
+    "earned": 4,
+    "level": 2,
+    "learned": [
+      "grazing"
+    ],
+    "milestones": {
+      "plough": true,
+      "animals": true
+    },
+    "harvestedT": 0
+  }
+}

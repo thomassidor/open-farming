@@ -1,9 +1,10 @@
 import type { BuildingType, Commodity, CropId, Difficulty, GameFlag, JobKind, MachineType, NodeId, Species, SpreadSource, SprayProduct, Tuning } from './data';
+import { streamSeed } from './rng';
 import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -263,7 +264,10 @@ export interface GameState {
   regionId: string;
   difficulty: Difficulty;
   seed: number;
+  /** The world's random stream: weather and market only (see `rng.ts`). */
   rng: number;
+  /** The player farm's random stream: everything that happens to the farm (added in save version 15). */
+  farmRng: number;
   /** Hours since the start date. */
   hour: number;
   money: number;
@@ -323,6 +327,7 @@ export function newGame(regionId: string, seed: number, difficulty: Difficulty =
     difficulty,
     seed,
     rng: seed,
+    farmRng: streamSeed(seed, PLAYER),
     hour: 6,
     money: 0,
     loan: 0,
@@ -343,6 +348,8 @@ export function newGame(regionId: string, seed: number, difficulty: Difficulty =
     offers: [],
     priceDrift: {} as Record<Commodity, number>,
     livestockDrift: 1,
+    // A mild March day; the weather is rolled every midnight from the world's stream. (Starting a
+    // farm used to roll it, which let a farm's action draw on the world's stream.)
     weather: { kind: 'cloud', temp: 6, dryDays: 0, soilMoisture: 0.5 },
     ledger: {},
     finance: { weekly: [], months: {} },

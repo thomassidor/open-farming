@@ -18,7 +18,7 @@ import { SEASON_MONTHS, inMonths, monthName, type GameDate } from './calendar';
 import { addMoney, formatMoney, organicStatus, price } from './economy';
 import { addNitrogen, effectiveHa, flowerHa } from './crops';
 import { hiveCount } from './query';
-import { rand } from './rng';
+import { farmRand } from './rng';
 import { log, tuning, type GameState, type Herd } from './state';
 
 export function herdsAt(s: GameState, kind: 'field' | 'building', id: string): Herd[] {
@@ -131,7 +131,7 @@ export function forageToday(s: GameState): number {
 function bees(s: GameState, h: Herd, d: GameDate) {
   if (inMonths(d.month, SEASON_MONTHS.earlySummer)) h.forage = Math.min(1, (h.forage ?? 0) + forageToday(s) / 92);
   if (d.month === 5 && d.day === 1 && h.health > 0.8) {
-    const swarms = Math.min(Math.floor(h.count * HONEY.swarm + rand(s)), spaceFor(s, 'bees', h.location));
+    const swarms = Math.min(Math.floor(h.count * HONEY.swarm + farmRand(s)), spaceFor(s, 'bees', h.location));
     if (swarms > 0) {
       h.count += swarms;
       log(s, `Your bees swarmed: ${swarms} new colon${swarms === 1 ? 'y' : 'ies'} settled in spare hives.`, 'good');
@@ -175,7 +175,7 @@ export function dailyAnimals(s: GameState, d: GameDate) {
     if (fed > 0.999) h.health = Math.min(1, h.health + 0.01);
     else {
       h.health = Math.max(0.2, h.health - 0.04 * (1 - fed));
-      if (h.health < 0.5 && rand(s) < 0.1) log(s, `Your ${sp.plural.toLowerCase()} are hungry — you can't afford feed.`, 'warn');
+      if (h.health < 0.5 && farmRand(s) < 0.1) log(s, `Your ${sp.plural.toLowerCase()} are hungry — you can't afford feed.`, 'warn');
     }
     if (h.location.kind === 'field' && stocking(s, h.location.id) > 1.6) h.health = Math.max(0.3, h.health - 0.006);
 
@@ -240,7 +240,7 @@ function shear(s: GameState, h: Herd, sp: SpeciesDef) {
 function weaners(s: GameState, h: Herd, sp: SpeciesDef, d: GameDate) {
   const w = sp.weaners!;
   if (d.month === w.month && d.day === 1) {
-    h.calves = Math.floor(h.count * w.rate * h.health + rand(s));
+    h.calves = Math.floor(h.count * w.rate * h.health + farmRand(s));
     if (h.calves > 0) log(s, `${h.calves} beef calves born. They stay with their mothers until ${monthName(w.weanMonth)}.`, 'good');
   }
   if (d.month === w.weanMonth && d.day === 1 && (h.calves ?? 0) > 0) {
@@ -259,7 +259,7 @@ function births(s: GameState, h: Herd, sp: SpeciesDef, d: GameDate) {
     h.birthAcc += h.count * b.rate * h.health;
     born = Math.floor(h.birthAcc);
     h.birthAcc -= born;
-  } else if (d.month === b.month && d.day === 1) born = Math.floor(h.count * b.rate * h.health + rand(s));
+  } else if (d.month === b.month && d.day === 1) born = Math.floor(h.count * b.rate * h.health + farmRand(s));
   if (born <= 0) return;
   if (b.keptShare !== undefined) {
     // Most are sold young; a share stays on in the herd.

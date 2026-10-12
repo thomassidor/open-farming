@@ -25,7 +25,7 @@ Open Farming is a static single-page app with no backend. Everything runs in the
 
 | Folder | Responsibility | Rules |
 |---|---|---|
-| `src/sim/` | The game: state, time, crops, jobs, animals, weather, market, commands | **Pure TypeScript.** No DOM, React, MapLibre or `Math.random`. Deterministic given the seed. All randomness through `rng.ts`, whose state lives in `GameState.rng`. |
+| `src/sim/` | The game: state, time, crops, jobs, animals, weather, market, commands | **Pure TypeScript.** No DOM, React, MapLibre or `Math.random`. Deterministic given the seed. All randomness through `rng.ts`: the world's stream (`GameState.rng`: weather, market) and the player farm's (`GameState.farmRng`). |
 | `src/geo/` | Geometry: region loading, local metric projection, field driving routes, building placement, building density | No UI. May use turf. |
 | `src/assets/` | The asset registry: every sprite, roof, texture and marker, drawn in code or replaced by an image file | Used by both `map/` and `app/`, so the map and the UI show the same pictures. |
 | `src/map/` | Everything drawn on the map: imagery providers, MapLibre layers, ambient traffic, night lights, animal and machine animation | Reads `GameState`; never mutates it. Purely visual state (animal positions, cars) lives here and is **not saved**. |

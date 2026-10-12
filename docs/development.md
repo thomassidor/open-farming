@@ -18,7 +18,7 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 ## Testing
 
 ### Unit tests (`*.test.ts`, colocated)
-- `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), `apply` (commands' shape checks and the context), `replay` (a game played through commands equals the replay of its log), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`, `testContext()`) are in `sim/testkit.ts`.
+- `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), `apply` (commands' shape checks and the context), `replay` (a game played through commands equals the replay of its log), `streams` (the farm's choices leave the weather and market alone), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`, `testContext()`) are in `sim/testkit.ts`.
 - `sim/determinism.test.ts`: the [determinism golden test](#determinism-golden-test).
 - `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), every migration, and the frozen old saves in `save/fixtures/`.
 - `sim/calendar.test.ts`: the sun's height and sunset times against real Roskilde values.
@@ -67,6 +67,7 @@ Headless checks have been done with `playwright-core` driving the locally instal
 ### Lint, cycles and CI
 - `npm run lint` runs ESLint with a small rule set in `eslint.config.js` about the project's rules, not style:
   - `src/sim`: no `Math.random`, `Date.now`, `new Date()`, `performance`, `window`, `document`, `localStorage` or other browser globals, and no imports from React, MapLibre, idb-keyval, zustand, `app/`, `map/`, `assets/` or `save/` (tests may import `save/` for round-trips).
+  - Random streams: the farm modules (`animals`, `contracts`, `events`, `goals`, `jobs`, `protection`) may not import `rand`/`randn` (they use `farmRand`), and `weather` and `economy` may not import `farmRand`.
   - `src/geo`: no imports from React, MapLibre, `app/` or `map/`.
   - `src/app`: no imports of `sim/commands` or `sim/jobs`, nor of the functions in `sim/progress` and `sim/rivals` that change the state (`learnNode`, `addRivals`, …). The UI sends commands; read-only rules live in `sim/rules.ts` and `sim/work.ts`.
   - `src/map`: no imports of `sim/commands`, `sim/jobs`, `sim/tick`, `sim/apply` or `sim/replay` (the read-only `sim/work` helpers are fine).

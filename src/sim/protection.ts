@@ -6,7 +6,7 @@ import { SEASON_MONTHS, inMonths, type GameDate } from './calendar';
 import { growthFactor } from './crops';
 import { organicStatus } from './economy';
 import { fieldLabel } from './query';
-import { rand } from './rng';
+import { farmRand } from './rng';
 import { log, tuning, type FieldState, type GameState } from './state';
 
 /** How prone a crop is to one kind of pressure (1 = average). */
@@ -102,14 +102,14 @@ export function dailyPressure(s: GameState, d: GameDate) {
     const pests = PRESSURE.pests;
     const warm = w.temp >= pests.warmFrom && inMonths(d.month, SEASON_MONTHS.earlySummer);
     if (f.pests === 0) {
-      if (warm && rand(s) < pests.chance * sensitivity(crop, 'pests') * (1 - reduction)) f.pests = pests.outbreak;
+      if (warm && farmRand(s) < pests.chance * sensitivity(crop, 'pests') * (1 - reduction)) f.pests = pests.outbreak;
     } else f.pests = Math.min(1, Math.max(0, f.pests + (warm ? pests.change : -pests.change)));
 
     // Disease: spores spread on damp, mild days and stall in a dry spell.
     const disease = PRESSURE.disease;
     const damp = w.soilMoisture > disease.dampAbove && w.temp >= disease.mildFrom && inMonths(d.month, SEASON_MONTHS.summer);
     if (f.disease === 0) {
-      if (damp && rand(s) < disease.chance * sensitivity(crop, 'disease')) f.disease = disease.outbreak;
+      if (damp && farmRand(s) < disease.chance * sensitivity(crop, 'disease')) f.disease = disease.outbreak;
     } else if (damp) f.disease = Math.min(1, f.disease + disease.spread * sensitivity(crop, 'disease'));
     else if (w.dryDays > disease.dryDays) f.disease = Math.max(0, f.disease - disease.fade);
 

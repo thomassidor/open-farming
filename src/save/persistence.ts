@@ -1,5 +1,6 @@
 import { get, set, del, keys } from 'idb-keyval';
-import { SAVE_VERSION, fillCommodities, type GameState } from '../sim/state';
+import { PLAYER, SAVE_VERSION, fillCommodities, type GameState } from '../sim/state';
+import { streamSeed } from '../sim/rng';
 import { checkMilestones, unlockAll } from '../sim/progress';
 
 const PREFIX = 'of.save.';
@@ -132,6 +133,12 @@ function migrate(s: GameState): GameState {
     const fields = [...Object.values(s.fields), ...s.rivals.flatMap((r) => Object.values(r.fields))];
     for (const f of fields) Object.assign(f, { lime: 0.55 + 0.4 * f.soil, weeds: 0, pests: 0, disease: 0, damage: 0 });
     s.version = 14;
+  }
+  if (s.version < 15) {
+    // v15: the farm has a random stream of its own, apart from the world's weather and market.
+    // It starts where a new game's would, from the seed, so a loaded save plays on deterministically.
+    s.farmRng = streamSeed(s.seed ?? s.rng, PLAYER);
+    s.version = 15;
   }
   backfill(s, before);
   return s;

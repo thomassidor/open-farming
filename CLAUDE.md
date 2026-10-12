@@ -26,7 +26,7 @@ Details and a file-by-file guide are in [docs/architecture.md](docs/architecture
 - `public/data/regions/*.json`: baked real-world data, from `scripts/fetch-region.ts`.
 
 ## Rules that keep the project healthy
-- `src/sim` has **no DOM, React, MapLibre or `Math.random`**. Use `rand(s)` or `randn(s)`, whose state is in `GameState.rng`. Same seed and same commands must give the same state.
+- `src/sim` has **no DOM, React, MapLibre or `Math.random`**. Weather and market draw from the world stream (`rand(s)`/`randn(s)`, state in `GameState.rng`); anything that happens to the player's farm draws from its own stream (`farmRand(s)`, `GameState.farmRng`); neighbours use their own `r.rng`. Same seed and same commands must give the same state.
 - `GameState` must stay plain JSON, because saves are `JSON.stringify(state)`. If you change its shape, bump `SAVE_VERSION` and add a step to `migrate()` in `save/persistence.ts`.
 - Change money only with `addMoney(s, amount, category)`; it also keeps the Finance ledger.
 - The UI changes the game only by sending a `Command` (plain JSON: ids and choices, never prices or routes): `useStore.getState().send({ type: 'buyField', fieldId })`. `apply(s, farmId, cmd, ctx)` in `sim/apply.ts` is the only way in besides the clock; it validates everything and returns `null` or a player-facing refusal. A new player action is a new `Command` variant handled in `apply`.
