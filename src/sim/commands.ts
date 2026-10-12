@@ -368,7 +368,8 @@ export function deliverContract(w: World, farm: Farm, id: string): string | null
   if (t <= 0.05) return 'Nothing in store to deliver.';
   farm.storage[c.commodity] -= t;
   c.delivered += t;
-  addMoney(w, farm, t * c.pricePerT, 'Contracts');
+  // The price is for a standard sample: premium grain earns more, feed grade less, as at the market.
+  addMoney(w, farm, t * c.pricePerT * (farm.quality[c.commodity] ?? 1), 'Contracts');
   const name = COMMODITIES[c.commodity].name.toLowerCase();
   if (owed(c) <= 0.05) {
     farm.contracts = farm.contracts.filter((x) => x !== c);

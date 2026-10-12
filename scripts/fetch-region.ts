@@ -126,7 +126,7 @@ out geom;`;
   const data = await fetchJson(OVERPASS, {
     method: 'POST',
     body: 'data=' + encodeURIComponent(q),
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'markland-farms/0.1' },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'marklands/0.1' },
   });
   const roads: Feature<LineString>[] = [];
   const buildings: Feature<Polygon>[] = [];

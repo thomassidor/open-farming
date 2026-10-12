@@ -305,7 +305,8 @@ function births(w: World, farm: Farm, h: Herd, sp: SpeciesDef, d: GameDate) {
     const income = sold * b.youngPrice! * (b.marketPrice ? w.livestockDrift : 1);
     h.count += kept;
     addMoney(w, farm, income, 'Livestock');
-    log(w, farm, `${born} ${b.young} born: ${kept} ${b.stay}, ${sold} sold for ${formatMoney(income)}.`, 'good');
+    // A trickle of births (piglets) would fill the diary daily; their sales show in Finance.
+    if (b.month !== undefined || kept > 0) log(w, farm, `${born} ${b.young} born: ${kept} ${b.stay}, ${sold} sold for ${formatMoney(income)}.`, 'good');
     return;
   }
   born = Math.min(born, spaceFor(farm, h.species, h.location));

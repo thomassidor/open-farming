@@ -10,8 +10,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-10-12',
     changes: [
+      'Prices and yields retuned: pigs, sheep and free-range hens earn a fair living rather than a fortune, hay sells for about what barley does, oats and rye suit poorer soil, and machines are cheaper to own and wear more slowly.',
+      'The land changes with the seasons: snow lies and thaws in winter, frost whitens the mornings, the woods turn gold in autumn and go bare, and spring is fresh and green. Turn it off in the menu.',
       'Learn Farm office in the farm book for a crop plan: drag crops onto your fields on a three-year timeline, see when each is sown and harvested, and be told when to plough and sow.',
-      'Open Farming is now Markland Farms, with this About page.',
+      'Open Farming is now Marklands, with this About page.',
       'Round maps around each village, and a new start screen for setting up a farm.',
       'Neighbouring farms buy, lease and farm the land around you under the same rules as you.',
       'The game runs in the background, so the map stays smooth at Very fast.',

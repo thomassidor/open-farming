@@ -28,7 +28,7 @@ const TITLES = {
   log: 'Farm diary',
   saves: 'Saves',
   settings: 'Settings',
-  about: 'About Markland Farms',
+  about: 'About Marklands',
   encyclopedia: 'Encyclopedia',
 };
 

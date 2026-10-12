@@ -29,6 +29,7 @@ The game rules live in `src/sim/`. The target feel is **cozy-light**: calm, read
 - Rolled daily from Zealand-like monthly mean temperatures and rain chances. Possible weather: sun, cloud, rain, storm, snow and frost.
 - `dryDays` counts consecutive dry days. More than `DROUGHT_DRY_DAYS` in May–August is a drought (`isDroughtDay`), which slows growth and lowers crop health.
 - `canWork(weather, harvesting)`: storms and snow stop all field work, and rain also stops harvesting and mowing.
+- `weather.snow` is the lying snow, 0 to 1 (`nextSnow`): a snow day adds 0.45, frost and days at or below 0 °C keep it, and milder days thaw it by 0.12 per degree, plus 0.35 in rain. It draws nothing from the world's stream. For now only the map uses it (the seasons, below); field work still looks only at the day's weather.
 
 ## Land
 - `landPrice(ha, soil) = ha × ECONOMY.landPricePerHa × (0.7 + 0.6 × soil)`, so the best soil costs a little over twice the poorest. Soil quality (0.45–1) comes from smooth seeded noise baked into the region file.
@@ -117,7 +118,7 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
 - `addMoney(w, farm, amount, category)` updates the farm's money, its yearly ledger and the monthly buckets in its `finance.months`, all shown in Finance. Always use it rather than changing `farm.money` directly. The category is a `LedgerCategory`: a key of `CATEGORY_GROUPS` in `data/ledger.ts`, so add new categories there (with their statement group) or they won't compile. `sim/finance.ts` groups categories into the statement and values a farm (`worthParts`, `farmNetWorth`, also used for the race); `yearResult` is everything outside the `financing` group.
 
 - **Quality:** each harvest gets `harvestQuality(f)` (between `QUALITY.min` and `QUALITY.max`) from health, fertility and a break crop, mixed into `s.quality[c]` as a weighted average. `salePrice = price × quality × organic premium × buyer premium`. `QUALITY.premium` and above is premium (malting barley, bread wheat); below `QUALITY.feedGrade` is feed grade.
-- **Contracts** (`contracts.ts`): for the commodities flagged `contracts: true` in `COMMODITIES`, on 1 March (and at farm start) and 1 September, two or three offers a little over spot, sized to the farm. Spring offers are due in December and autumn offers in May (`CONTRACT_DUE`); an offer stays open `OFFER_DAYS`. A missed deadline costs the difficulty's `contractPenalty` share of the undelivered value.
+- **Contracts** (`contracts.ts`): for the commodities flagged `contracts: true` in `COMMODITIES`, on 1 March (and at farm start) and 1 September, two or three offers a little over spot, sized to the farm. Spring offers are due in December and autumn offers in May (`CONTRACT_DUE`); an offer stays open `OFFER_DAYS`. A missed deadline costs the difficulty's `contractPenalty` share of the undelivered value. Deliveries are paid the contract price × the stored quality, as at the market.
 - **EU area payment:** on 1 December, `AREA_PAYMENT_PER_HA` per ha farmed plus `ECO_BONUS_PER_HA` per ha under grass or a catch crop, or `WILDFLOWER_BONUS_PER_HA` under a wildflower meadow, plus `HEDGE.paymentPerMetre` a metre of shelterbelt ('Subsidies'). All in `data/market.ts`.
 - **Organic:** `startOrganic` begins a conversion of `ORGANIC.conversionYears`. No mineral fertiliser or chemical sprays from day one (pellets, manure, lime, ladybirds and the hoe are fine); once certified, crops, milk and eggs sell at a premium (`ORGANIC`).
 - `priceHistory` keeps a weekly price sample for a year, for the market sparklines.
@@ -136,8 +137,8 @@ Each species is described in `SPECIES` (`data/animals.ts`): what it eats and whe
 - **Production:**
   - **Cows:** milk every day (`SPECIES.cow.produce`: litres, price and dairy costs per litre), scaled by health. That works out to roughly 4,500 kr net per cow per year, and a test in `balance.test.ts` keeps it in a band.
   - **Calves** are born on 1 April (`SPECIES.cow.births`), scaled by health. Some join the herd as heifers and the rest are sold.
-  - **Sheep:** wool sold on 1 June (`SPECIES.sheep.wool`). Lambs are born on 1 April.
-  - **Pigs:** piglets all year round.
+  - **Sheep:** wool sold on 1 June (`SPECIES.sheep.wool`). Lambs are born on 1 April; most are sold, and a share stay in the flock.
+  - **Pigs:** piglets all year round. Most are sold as weaners (`youngPrice`, following the livestock market) without a diary line, and a few stay as room allows.
   - Births never exceed the space available.
 
 - **Manure:** housed animals fill `s.manure` (capacity from `BUILDINGS[].manureStore`). Animals on pasture put their nitrogen straight onto the field.
@@ -220,14 +221,20 @@ These are what the numbers in `sim/data/` add up to in play, not settings. Re-ch
 
 | Activity | Net per year |
 |---|---|
-| Spring barley after a break crop, contractor, fertiliser, owned land (including area payment) | about 7,000 kr per ha |
+| Spring barley after a break crop, contractor, fertiliser, owned land (including area payment) | about 7,500 kr per ha (about 6,400 before the area payment) |
+| Winter wheat | about 1.3× the barley margin on good soil; rye wins below soil about 0.5, and oats beat barley on poor soil |
+| Rapeseed / potatoes | about 1.6× / 2.3× the barley margin |
+| Hay sold off grass, contractor mowing and baling (about 5 cuts) | about 5,000 kr per ha before the area payment, a little under barley |
 | The same on leased land (`ECONOMY.leaseRate`), with one herbicide pass | about 1,800–2,700 kr per ha, depending on prices |
 | Sugar beet, contractor | about twice the barley margin, delivered straight to the factory |
 | Wildflower meadow | about 4,000 kr per ha in payments, with no work after sowing |
 | Barley after barley without fertiliser, once the soil is worn | about 3,000 kr per ha or less |
 | Beef cattle on grass | about 3,000 kr per cow, below dairy but with almost no work |
 | Dairy on grass, fully stocked | about 10,000 kr per ha, plus calf sales; cows and fencing take about 3–4 years to pay back |
-| Laying hens | about 100 kr per hen housed, 200 kr free-range |
+| Laying hens | about 65 kr per hen housed, 130 kr free-range (up to about 20,000 kr per ha of pasture) |
+| Pigs | about 1,000 kr per pig housed, 2,000 kr out on a field, selling the weaners |
+| Sheep | about 900 kr per ewe, lambs and wool |
+| Own machines | a small tractor, plough and seed drill pay back in about 9 years on 30 ha; a combine in about 10 years on 80 ha. Contractors are cheaper on small farms |
 | Dairy goats | about 900 kr per goat, plus kid sales |
 | Beehives | about 300–1,500 kr per hive, more with flowers about; they also pollinate rapeseed and beans |
 | Shelterbelt round a 10 ha cereal field | about 6,000 kr a year once grown (yield, payment), less the strip it takes; pays back its planting in about 10 years, more with storms, bees and pests counted |
@@ -241,6 +248,7 @@ When changing balance, update or extend the guard tests in `sim/balance.test.ts`
 - `migrate()` holds one step per version after 17; each only fills in what its version added, from plain values. Anything that needs the current rules on a complete state runs afterwards in `backfill`: new commodities from `COMMODITIES` (`fillCommodities`). The steps for versions 1–16 went with the square maps (see git history).
 - `saveGame` rejects when the browser won't store the game; callers handle it.
 - `save/fixtures/` holds frozen saves written as old versions wrote them (an unversioned first save, and versions 13, 14 and 15); the tests check they are refused.
+- Version 21 added the lying snow, `World.weather.snow` (0 in older saves).
 - Version 20 added the crop plan, `Farm.plan` (optional, so older saves need nothing filled in).
 - Version 19 added the queue of field work for the farm's own machines (`Farm.queue`) and a spot for beehives (`Herd.spot`), both optional.
 - Version 18 added `FieldState.hedge` (null in older saves) and `FieldState.naturalWater` (false in older saves until the host opens them: `HostCore.open` runs `refreshFieldFacts`, which asks the region) and tells farms with animals out that they now need water.

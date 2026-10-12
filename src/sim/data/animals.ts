@@ -108,15 +108,17 @@ export const SPECIES: Record<Species, SpeciesDef> = {
     births: { month: 4, rate: 0.85, young: 'calves', keptShare: 0.3, youngPrice: 1_500, stay: 'heifers join the herd' },
   },
   sheep: {
-    id: 'sheep', name: 'Sheep', plural: 'Sheep', buyPrice: 1_600, sellPrice: 1_250, au: 0.18, feedPerDay: 0.0025, feed: 'hay', grazes: true,
+    id: 'sheep', name: 'Sheep', plural: 'Sheep', buyPrice: 1_600, sellPrice: 1_000, au: 0.18, feedPerDay: 0.0025, feed: 'hay', grazes: true,
     housedIn: 'barn', manurePerDay: 0.005, beddingPerDay: 0.0006,
     wool: { month: 6, kgPerHead: 4, price: 18 },
-    births: { month: 4, rate: 1.5, young: 'lambs' },
+    // Lambs in April; most go for slaughter, some stay as ewe lambs.
+    births: { month: 4, rate: 1.5, young: 'lambs', keptShare: 0.2, youngPrice: 650, marketPrice: true, stay: 'stay in the flock' },
   },
   pig: {
     id: 'pig', name: 'Free-range pig', plural: 'Free-range pigs', buyPrice: 1_900, sellPrice: 1_600, au: 0.25, feedPerDay: 0.0028, feed: 'grain', outdoorFeedShare: 0.5,
     housedIn: 'pigsty', manurePerDay: 0.01, beddingPerDay: 0.0005,
-    births: { rate: 0.012, young: 'piglets' },
+    // Piglets all year; most are sold as weaners, a few kept on.
+    births: { rate: 0.012, young: 'piglets', keptShare: 0.1, youngPrice: 700, marketPrice: true, stay: 'stay in the herd' },
   },
   beef: {
     id: 'beef', name: 'Beef cow', plural: 'Beef cattle', buyPrice: 9_000, sellPrice: 7_500, au: 1, feedPerDay: 0.012, feed: 'hay', grazes: true,
@@ -124,10 +126,10 @@ export const SPECIES: Record<Species, SpeciesDef> = {
     weaners: { month: 4, rate: 0.9, weanMonth: 10, price: 5_500 },
   },
   hen: {
-    id: 'hen', name: 'Laying hen', plural: 'Laying hens', buyPrice: 60, sellPrice: 25, au: 0.012, feedPerDay: 0.00012, feed: 'grain', outdoorFeedShare: 0.7,
+    id: 'hen', name: 'Laying hen', plural: 'Laying hens', buyPrice: 60, sellPrice: 25, au: 0.02, feedPerDay: 0.00012, feed: 'grain', outdoorFeedShare: 0.9,
     housedIn: 'henhouse', manurePerDay: 0.0002, beddingPerDay: 0.00002,
     // Eggs a day, price per egg, and packing, vet and replacement costs per egg; free-range eggs fetch more.
-    produce: { perDay: 0.8, price: 1.2, costPerUnit: 0.65, income: 'Eggs', costs: 'Egg costs', outdoorPremium: 1.25 },
+    produce: { perDay: 0.8, price: 1.15, costPerUnit: 0.65, income: 'Eggs', costs: 'Egg costs', outdoorPremium: 1.15 },
   },
   goat: {
     id: 'goat', name: 'Dairy goat', plural: 'Dairy goats', buyPrice: 2_200, sellPrice: 1_500, au: 0.17, feedPerDay: 0.0024, feed: 'hay', grazes: true,

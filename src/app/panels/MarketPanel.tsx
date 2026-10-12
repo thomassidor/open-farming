@@ -127,7 +127,7 @@ function ContractRow({ g, c }: { g: GameView; c: Contract }) {
       <li>
         <span>
           <b>{c.tonnes} t {name.toLowerCase()}</b> at {formatMoney(c.pricePerT)}/t
-          <span className="muted small"> · {vsMarket >= 0 ? '+' : '−'}{Math.round(Math.abs(vsMarket) * 100)}% on today</span>
+          <span className="muted small"> · {vsMarket >= 0 ? '+' : '−'}{Math.round(Math.abs(vsMarket) * 100)}% on today, for a standard sample</span>
         </span>
         <span className="muted small">
           Deliver by {formatShortDate(c.deliverBy)} · offer open until {formatShortDate(c.offeredUntil)}

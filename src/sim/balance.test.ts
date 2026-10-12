@@ -1,18 +1,26 @@
 // Balance guards: the ratios that keep the game calm and fair. If a tuning change breaks one,
 // re-check the feel of the game before widening a band.
 import { describe, expect, it } from 'vitest';
-import { buildFence, buyAnimals, buyField, deliverContract, sell } from './commands';
+import { buildFence, buyAnimals, buyField, deliverContract, placeBuilding, sell, sellAnimals } from './commands';
 import { startJob } from './jobs';
 import { tickHours } from './tick';
 import { annualLease, contractorPerHa, maxLoan } from './economy';
 import { effectiveHa, soilFactor } from './crops';
 import { farmNetWorth, yearResult } from './finance';
-import { npcFarms, ownershipErrors } from './state';
+import { npcFarms, ownershipErrors, type Farm } from './state';
 import { inWindow, toDate } from './calendar';
-import { COMMODITIES, HONEY, SPRAYS, CROPS, type CropId } from './data';
+import { COMMODITIES, DIFFICULTY, HONEY, MACHINES, OWN_COST_PER_HA, REPAIR_SHARE, SPECIES, SPRAYS, CROPS, type CropId, type JobKind, type MachineType, type Species, PASTURE_AU_PER_HA } from './data';
 import { PASTURE, farm, fresh, grow, race, runUntil, waterField } from './testkit';
 
 describe('balance guards', () => {
+  /** Everything a farm has earned from farming so far: its results, less support payments and goal grants. */
+  function operating(p: Farm): number {
+    return Object.keys(p.ledger).reduce((a, y) => {
+      const l = p.ledger[Number(y)];
+      return a + yearResult(p, Number(y)) - (l['Grants'] ?? 0) - (l['Subsidies'] ?? 0) - (l['Farm visits'] ?? 0);
+    }, 0);
+  }
+
   /** Margin per hectare from the data alone: an ideal crop at base price, less seed and the contractor's harvest. */
   function margin(crop: CropId, soil: number): number {
     const c = CROPS[crop];
@@ -135,6 +143,77 @@ describe('balance guards', () => {
     expect(margin('sugarBeet', 0.7) / barley).toBeLessThan(2.5);
     expect(margin('maize', 0.7) / barley).toBeGreaterThan(0.6);
     expect(margin('maize', 0.7) / barley).toBeLessThan(1.2);
+    expect(margin('winterRapeseed', 0.7) / barley).toBeGreaterThan(1.3);
+    expect(margin('winterRapeseed', 0.7) / barley).toBeLessThan(1.9);
+    expect(margin('potatoes', 0.7) / barley).toBeGreaterThan(2);
+    expect(margin('potatoes', 0.7) / barley).toBeLessThan(2.8);
+  });
+
+  it('gives every cereal a place: wheat on good soil, rye and oats on poor', () => {
+    const barley = margin('springBarley', 0.7);
+    expect(margin('winterWheat', 0.7) / barley).toBeGreaterThan(1.2);
+    expect(margin('winterWheat', 0.7) / barley).toBeLessThan(1.4);
+    expect(margin('winterRye', 0.45)).toBeGreaterThan(margin('winterWheat', 0.45));
+    expect(margin('winterWheat', 0.7)).toBeGreaterThan(margin('winterRye', 0.7));
+    expect(margin('oats', 0.45)).toBeGreaterThan(margin('springBarley', 0.45));
+    expect(margin('springBarley', 0.7)).toBeGreaterThan(margin('oats', 0.7));
+  });
+
+  it('hay sold off the field pays about what barley does, not twice as much', () => {
+    const hay = (seed: number) => {
+      const s = farm(seed);
+      const p = s.farms.p1;
+      const f = p.fields.f1;
+      p.money = 5e6;
+      Object.assign(f, { status: 'grass', crop: 'grass', growth: 0.1 });
+      for (let day = 0; day < 365; day++) {
+        if (!f.jobId && f.growth >= 0.95) startJob(s.world, p, 'f1', 'mow', true);
+        if (p.storage.hay > 0) sell(s.world, p, 'hay', p.storage.hay);
+        tickHours(s, 24);
+      }
+      if (p.storage.hay > 0) sell(s.world, p, 'hay', p.storage.hay);
+      return operating(p) / effectiveHa(p, f);
+    };
+    const barleyCycle = (seed: number) => {
+      const s = farm(seed);
+      const p = s.farms.p1;
+      p.money = 5e6;
+      p.fields.f1.history = ['winterRapeseed'];
+      grow(s, 'springBarley', { spray: true });
+      expect(startJob(s.world, p, 'f1', 'harvest', true)).toBeNull();
+      runUntil(s, () => p.fields.f1.status === 'stubble', 40);
+      sell(s.world, p, 'barley', p.storage.barley);
+      return operating(p) / effectiveHa(p, p.fields.f1);
+    };
+    const perHa = [11, 12, 13].map(hay).reduce((a, b) => a + b, 0) / 3;
+    const barley = [11, 12, 13].map(barleyCycle).reduce((a, b) => a + b, 0) / 3;
+    expect(perHa / barley).toBeGreaterThan(0.6);
+    expect(perHa / barley).toBeLessThan(1.3);
+  });
+
+  it('owning machines pays back in six to ten years on a mid-sized farm', () => {
+    /** Years for a set of machines to pay for itself against the contractor, wear repaired at the difficulty's rate. */
+    const payback = (set: MachineType[], jobs: [JobKind, MachineType][], ha: number, wearRate: number) => {
+      const tractor = MACHINES.tractorSmall;
+      let saved = 0;
+      for (const [kind, type] of jobs) {
+        const m = MACHINES[type];
+        const hoursPerHa = 1 / (m.capacity * (m.needsTractor ? tractor.capacity : 1));
+        const wear = (m.price + (m.needsTractor ? tractor.price : 0)) * REPAIR_SHARE * wearRate * hoursPerHa;
+        saved += contractorPerHa(kind) - OWN_COST_PER_HA - wear;
+      }
+      return set.reduce((a, t) => a + MACHINES[t].price, 0) / (saved * ha);
+    };
+    const basics = (rate: number) => payback(['tractorSmall', 'plow', 'seeder'], [['plow', 'plow'], ['sow', 'seeder']], 30, rate);
+    const combine = (rate: number) => payback(['combine'], [['harvest', 'combine']], 80, rate);
+    for (const rate of [DIFFICULTY.cozy.wearRate, DIFFICULTY.hard.wearRate]) {
+      expect(basics(rate)).toBeGreaterThan(6);
+      expect(basics(rate)).toBeLessThan(11);
+      expect(combine(rate)).toBeGreaterThan(6);
+      expect(combine(rate)).toBeLessThan(12);
+    }
+    // Contractors stay the better deal on a small farm.
+    expect(payback(['tractorSmall', 'plow', 'seeder'], [['plow', 'plow'], ['sow', 'seeder']], 10, DIFFICULTY.cozy.wearRate)).toBeGreaterThan(20);
   });
 
   it('untreated weeds, pests and disease cost a little on Relaxed and about twice that on Challenging', () => {
@@ -183,5 +262,54 @@ describe('balance guards', () => {
     const perHive = (sum('Honey') - hives * HONEY.winterFeed) / hives;
     expect(perHive).toBeGreaterThan(300);
     expect(perHive).toBeLessThan(2_500);
+  });
+
+  /** Net per head in a herd's second year, selling the young back down to the starting count each month. */
+  function perHead(sp: Species, count: number, where: 'field' | 'building'): number {
+    const s = farm(7);
+    const p = s.farms.p1;
+    p.money = 1e8;
+    expect(buyField(s, p, PASTURE)).toBeNull();
+    expect(buildFence(s.world, p, 'f2')).toBeNull();
+    waterField(s, 'f2', 400);
+    let loc: { kind: 'field' | 'building'; id: string } = { kind: 'field', id: 'f2' };
+    if (where === 'building') {
+      const type = SPECIES[sp].housedIn!;
+      expect(placeBuilding(s.world, p, type, 'f1', 9.92, 55.255, 0)).toBeNull();
+      loc = { kind: 'building', id: p.buildings.find((b) => b.type === type)!.id };
+    }
+    expect(buyAnimals(s.world, p, sp, count, loc)).toBeNull();
+    const h = p.herds.find((x) => x.species === sp)!;
+    for (let day = 0; day < 730; day++) {
+      if (toDate(s.world.hour).day === 1 && h.count > count) sellAnimals(s.world, p, h.id, h.count - count);
+      tickHours(s, 24);
+    }
+    if (h.count > count) sellAnimals(s.world, p, h.id, h.count - count);
+    const year = toDate(s.world.hour).year - 1;
+    const l = p.ledger[year];
+    return (yearResult(p, year) - (l['Grants'] ?? 0) - (l['Subsidies'] ?? 0) - (l['Farm visits'] ?? 0)) / count;
+  }
+
+  it('pigs and sheep pay modestly, young sold as weaners and lambs', () => {
+    const pig = perHead('pig', 200, 'building');
+    expect(pig).toBeGreaterThan(700);
+    expect(pig).toBeLessThan(2_000);
+    const pigOut = perHead('pig', 30, 'field');
+    expect(pigOut).toBeLessThan(3_000);
+    const ewe = perHead('sheep', 40, 'field');
+    expect(ewe).toBeGreaterThan(400);
+    expect(ewe).toBeLessThan(1_200);
+  });
+
+  it('free-range hens earn more than housed ones, but not a fortune per hectare', () => {
+    const housed = perHead('hen', 1000, 'building');
+    expect(housed).toBeGreaterThan(40);
+    expect(housed).toBeLessThan(110);
+    const free = perHead('hen', 300, 'field');
+    expect(free).toBeGreaterThan(housed);
+    expect(free).toBeLessThan(170);
+    // A pasture full of hens (with the overstock allowed) earns no more than about 20,000 kr/ha.
+    const perHa = (free * PASTURE_AU_PER_HA * 1.5) / SPECIES.hen.au;
+    expect(perHa).toBeLessThan(22_000);
   });
 });

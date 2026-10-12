@@ -18,6 +18,7 @@ import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
 import { OUTSIDE_DIM, outsideMask } from './outside';
 import { farmLights, houseLights, setDarkness, streetLamps } from './night';
+import { SUMMER_DAY, resetSeason, seasonLook, setSeason, type SeasonLook } from './season';
 import { Herds, MAX_SPRITES } from './animals';
 import { Machines } from './machines';
 import { Interaction, type MapCallbacks } from './interaction';
@@ -62,6 +63,7 @@ export class MapView {
   private machines: Machines;
   private interaction: Interaction;
   private darkness = 0;
+  private season = seasonLook(SUMMER_DAY);
   private setupDone = false;
 
   constructor(container: HTMLElement, region: Region, provider: ImageryProvider, cb: MapCallbacks) {
@@ -131,6 +133,8 @@ export class MapView {
 
     m.addSource('fields', { type: 'geojson', data: this.region.fields });
     m.addSource('roads', { type: 'geojson', data: this.region.roads });
+    m.addSource('woods', { type: 'geojson', data: this.region.woods });
+    m.addSource('water', { type: 'geojson', data: this.region.water });
     m.addSource('outside', { type: 'geojson', data: outsideMask(this.region) });
     m.addSource('farm', { type: 'geojson', data: EMPTY });
     m.addSource('work', { type: 'geojson', data: EMPTY });
@@ -154,6 +158,7 @@ export class MapView {
     addLayers(m, this.region.center[1]);
     this.setupDone = true;
     this.setDarkness(this.darkness);
+    this.setSeason(this.season);
     this.interaction.attach();
   }
 
@@ -172,6 +177,15 @@ export class MapView {
     });
     const first = m.getStyle().layers.find((l) => l.id !== 'bg')?.id;
     m.addLayer({ id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 150 } }, first);
+    // The new layer starts ungraded: send the season's look again.
+    resetSeason(m);
+    if (this.setupDone) setSeason(m, this.season);
+  }
+
+  /** How the land looks at this time of year (see `seasonLook`). */
+  setSeason(look: SeasonLook) {
+    this.season = look;
+    if (this.setupDone) setSeason(this.map, look);
   }
 
   /** How dark it is, 0 (day) to 1 (night). */

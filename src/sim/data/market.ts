@@ -17,7 +17,7 @@ export const COMMODITIES: Record<Commodity, CommodityDef> = {
   wheat: { id: 'wheat', name: 'Wheat', basePrice: 1500, contracts: true },
   barley: { id: 'barley', name: 'Barley', basePrice: 1350, contracts: true },
   oats: { id: 'oats', name: 'Oats', basePrice: 1300, contracts: true },
-  rye: { id: 'rye', name: 'Rye', basePrice: 1250, contracts: true },
+  rye: { id: 'rye', name: 'Rye', basePrice: 1300, contracts: true },
   rapeseed: { id: 'rapeseed', name: 'Rapeseed', basePrice: 3200, contracts: true },
   beans: { id: 'beans', name: 'Field beans', basePrice: 1900, contracts: true },
   potatoes: { id: 'potatoes', name: 'Potatoes', basePrice: 850, contracts: true },
@@ -34,7 +34,7 @@ export const ECO_BONUS_PER_HA = 400;
 /** Biodiversity payment for a wildflower meadow, instead of the eco bonus. */
 export const WILDFLOWER_BONUS_PER_HA = 2_500;
 /** Organic farming: years of conversion, then price premiums. No mineral fertiliser from the start. */
-export const ORGANIC = { conversionYears: 2, cropPremium: 1.35, milkPremium: 1.2 };
+export const ORGANIC = { conversionYears: 2, cropPremium: 1.35, milkPremium: 1.1 };
 /** Quality above this is sold as premium (malting barley, bread wheat); below `feedGrade` as feed. */
 export const QUALITY = { premium: 1.05, feedGrade: 0.92, min: 0.8, max: 1.15 };
 

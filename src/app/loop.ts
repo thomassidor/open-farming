@@ -1,4 +1,5 @@
-import { darkness } from '../sim/calendar';
+import { darkness, toDate } from '../sim/calendar';
+import { SUMMER_DAY, rimeAt, seasonLook } from '../map/season';
 import { saveGame, AUTOSAVE } from '../save/persistence';
 import { patternId } from '../assets/crops';
 import { SPEEDS, pullGame, setHidden, useStore } from './store';
@@ -36,6 +37,8 @@ const ANIM_BASE_HOURS_PER_SEC = SPEEDS[2];
 const MAX_DAYNIGHT_HOURS_PER_SEC = 24;
 /** Real seconds over which the light catches up after a jump (speed change, toggle, loading a save). */
 const LIGHT_EASE_SEC = 0.4;
+/** Snow, rime and ice fade in and out over this long, so a day's change at Very fast blends rather than pops. */
+const SNOW_EASE_SEC = 1.2;
 
 /**
  * The page's animation loop. The host runs the clock (`host/core.ts`); this only draws: it hands
@@ -58,6 +61,10 @@ export function startLoop(): () => void {
     }
   };
   let dark = 0;
+  /** Snow, rime and ice as shown, easing towards the game's. */
+  let snow = 0;
+  let rime = 0;
+  let ice = 0;
   let lightMode = '';
   let easing = true;
   let lastLightEpoch = -1;
@@ -119,6 +126,17 @@ export function startLoop(): () => void {
       if (Math.abs(target - dark) < 0.02) easing = false;
     } else dark = target;
     map.setDarkness(dark);
+    // The seasons: the calendar grades the photo; lying snow, a frosty morning's rime and ice on the water come from the weather.
+    const seasons = st.seasons && !!g.farms[me]?.homeFieldId;
+    const wx = g.world.weather;
+    const at = toDate(g.world.hour);
+    const hourOfDay = at.hour + frac;
+    const ease = (shown: number, target: number) => shown + (target - shown) * (1 - Math.exp(-dt / SNOW_EASE_SEC));
+    snow = ease(snow, seasons ? (wx.snow ?? 0) : 0);
+    // Rime burns off through the morning, which only reads while the day/night cycle runs.
+    rime = ease(rime, seasons && cycle ? rimeAt(wx.kind === 'frost', hourOfDay) : 0);
+    ice = ease(ice, seasons && (wx.temp < -1 || ((wx.snow ?? 0) > 0.3 && wx.temp <= 1)) ? 1 : 0);
+    map.setSeason(seasonLook(seasons ? at.dayOfYear + hourOfDay / 24 : SUMMER_DAY, snow, rime, ice));
     map.frame(g, me, frac, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
 
     // surface new entries in this farm's diary as toasts
