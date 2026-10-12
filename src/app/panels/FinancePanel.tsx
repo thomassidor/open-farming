@@ -1,4 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
+import { CW, ChartTip, linear, pointerX, polyPoints, roundedBar, short, ticks } from '../charts';
 import { repayLoan, takeLoan } from '../../sim/commands';
 import { bills, formatMoney, maxLoan } from '../../sim/economy';
 import { formatMonth, formatShortDate, monthIndex, toDate, yearStartHour } from '../../sim/calendar';
@@ -53,6 +54,8 @@ function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
   const start = g.finance.weekly.find((w) => w.hour >= yearStartHour(year));
   const st = statement(g, year);
   const max = maxLoan(g);
+  // Share of the borrowing limit in use; with no limit at all, any loan counts as full.
+  const used = max > 0 ? g.loan / max : g.loan > 0 ? 1 : 0;
   return (
     <div className="tiles">
       <Tile label="Cash" value={formatMoney(g.money)} tone={g.money < 0 ? 'warn' : undefined} />
@@ -72,7 +75,7 @@ function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
         value={formatMoney(g.loan)}
         sub={
           <>
-            <Bar value={max ? g.loan / max : 0} color={g.loan / max > 0.8 ? 'var(--warn)' : 'var(--soil)'} />
+            <Bar value={used} color={used > 0.8 ? 'var(--warn)' : 'var(--soil)'} />
             <span>of {formatMoney(max)} limit</span>
           </>
         }
@@ -82,43 +85,6 @@ function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
 }
 
 // ---------- charts ----------
-
-const CW = 520;
-
-/** "1.2m", "850k" and so on, for axis labels. */
-function short(v: number): string {
-  const a = Math.abs(v);
-  const sign = v < 0 ? '−' : '';
-  if (a >= 1e6) return `${sign}${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)}m`;
-  if (a >= 1e3) return `${sign}${Math.round(a / 1e3)}k`;
-  return `${sign}${Math.round(a)}`;
-}
-
-/** About three round gridline values, rounded outwards so the first and last enclose lo..hi. */
-function ticks(lo: number, hi: number): number[] {
-  const raw = (hi - lo) / 3 || 1;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
-  const out: number[] = [];
-  for (let v = Math.floor(lo / step) * step; v < hi + step - 1e-9; v += step) out.push(v);
-  return out;
-}
-
-/** Index of the column under the pointer, for charts drawn across the full width. */
-function pointerX(e: MouseEvent<SVGElement>): number {
-  const r = e.currentTarget.getBoundingClientRect();
-  return ((e.clientX - r.left) / r.width) * CW;
-}
-
-function ChartTip({ x, children }: { x: number; children: ReactNode }) {
-  // Flip to the left of the pointer past the middle so the tip stays inside the panel.
-  const left = x / CW < 0.5;
-  return (
-    <div className="chart-tip" style={left ? { left: `${(x / CW) * 100}%` } : { right: `${100 - (x / CW) * 100}%` }}>
-      {children}
-    </div>
-  );
-}
 
 /** Weekly net worth with cash beneath it, two years at most. */
 function WorthChart({ samples, now }: { samples: FinanceSample[]; now: FinanceSample }) {
@@ -135,9 +101,9 @@ function WorthChart({ samples, now }: { samples: FinanceSample[]; now: FinanceSa
   const hi = grid[grid.length - 1];
   const h0 = pts[0].hour;
   const h1 = pts[pts.length - 1].hour;
-  const x = (h: number) => left + ((h - h0) / (h1 - h0 || 1)) * (CW - left - 4);
-  const y = (v: number) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
-  const line = (k: 'worth' | 'cash') => pts.map((p) => `${x(p.hour).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ');
+  const x = linear(h0, h1, left, CW - 4);
+  const y = linear(lo, hi, bottom, top);
+  const line = (k: 'worth' | 'cash') => polyPoints(pts.map((p) => [x(p.hour), y(p[k])]));
   const years: number[] = [];
   for (let yr = toDate(h0).year + 1; yearStartHour(yr) <= h1; yr++) years.push(yr);
   const onMove = (e: MouseEvent<SVGElement>) => {
@@ -212,7 +178,7 @@ function MonthBars({ g }: { g: GameState }) {
   const grid = ticks(Math.min(0, ...data.map((d) => d.costs)), Math.max(1, ...data.map((d) => d.income)));
   const lo = grid[0];
   const hi = grid[grid.length - 1];
-  const y = (v: number) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
+  const y = linear(lo, hi, bottom, top);
   const col = (CW - left) / 12;
   const bw = Math.min(22, col * 0.5);
   const cx = (i: number) => left + col * (i + 0.5);
@@ -263,24 +229,16 @@ function MonthBars({ g }: { g: GameState }) {
   );
 }
 
-/** A bar with its far end rounded and the end on the zero line square. */
-function roundedBar(x: number, y: number, w: number, h: number, dir: 'up' | 'down'): string {
-  if (h <= 0) return '';
-  const r = Math.min(4, w / 2, h);
-  return dir === 'up'
-    ? `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`
-    : `M${x},${y} V${y + h - r} Q${x},${y + h} ${x + r},${y + h} H${x + w - r} Q${x + w},${y + h} ${x + w},${y + h - r} V${y} Z`;
-}
-
 // ---------- worth ----------
 
+/** Each kind of wealth, coloured by its `--worth-*` variable in the stylesheet. */
 const WORTH: { key: Exclude<keyof WorthParts, 'loan'>; label: string; color: string }[] = [
-  { key: 'land', label: 'Land', color: '#4f8a34' },
-  { key: 'buildings', label: 'Buildings', color: '#2f6fa8' },
-  { key: 'machines', label: 'Machinery', color: '#c96a3d' },
-  { key: 'animals', label: 'Animals', color: '#8a5fa8' },
-  { key: 'stores', label: 'Crops in store', color: '#b8860b' },
-  { key: 'cash', label: 'Cash', color: '#2a9d8f' },
+  { key: 'land', label: 'Land', color: 'var(--worth-land)' },
+  { key: 'buildings', label: 'Buildings', color: 'var(--worth-buildings)' },
+  { key: 'machines', label: 'Machinery', color: 'var(--worth-machines)' },
+  { key: 'animals', label: 'Animals', color: 'var(--worth-animals)' },
+  { key: 'stores', label: 'Crops in store', color: 'var(--worth-stores)' },
+  { key: 'cash', label: 'Cash', color: 'var(--worth-cash)' },
 ];
 
 function WorthBreakdown({ parts }: { parts: WorthParts }) {
