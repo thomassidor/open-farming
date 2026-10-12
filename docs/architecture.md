@@ -48,14 +48,16 @@ Open Farming is a static single-page app with no backend. Everything runs in the
 
 ### Each animation frame (`app/loop.ts`)
 1. Accumulate `dt × SPEEDS[speed]` game hours; run `tickHour(g)` for each whole hour (capped at 200 per frame).
-2. If any tick ran, `store.bump()` makes React re-render (components read the game through `useGame()`).
+2. If any tick ran, `store.bump()` makes React re-render (components read the game through `useGame()` or `useGameSelector()`). While the clock runs this is throttled to about nine re-renders a second (`UI_BUMP_MS`); it flushes at once when the game pauses or the diary has news.
 3. If `visualKey(g)` changed (fields owned, crop textures, fences, buildings), call `map.syncFarm(g)` to rebuild the farm GeoJSON.
 4. Work out the darkness from the sun (`sim/calendar.darkness`) and call `map.setDarkness()`.
 5. `map.frame(g, fracHour, animDt, dt)` moves machines along their routes, updates worked strips, steps animals and traffic.
 6. New log entries become toasts. Autosave every 20 s and when the tab is hidden.
 
 ### Player actions
-UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mutate the state and return `null`, or return an error string, which is shown as a toast. `act` then bumps the revision so the UI re-renders.
+UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mutate the state and return `null`, or return an error string, which is shown as a toast. On success `act` bumps the revision so the UI re-renders at once; a failed command changes nothing, so it doesn't.
+
+UI state that the map also shows goes through store actions, which keep the two in step: `selectField(id, fly?)`, `setPlacing(p)`, and `openGame(g)` / `closeGame()`, which share one reset of the per-game UI state (selection, panel, placement, popup, hover, celebration).
 
 ## Time model
 - 1 tick = 1 game hour. `GameState.hour` counts hours since **1 March, year 1, 00:00**. Every game year has 365 days laid out like 2027 (no 29 February), so sow windows fall on the same dates each year.
@@ -85,12 +87,15 @@ UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mut
 | `sim/crops.ts`, `sim/fields.ts` | Growth, yield, rotation and `harvestField` (shared with the neighbours); `makeField` for a newly acquired field. |
 | `sim/economy.ts`, `sim/finance.ts` | Money (`addMoney`), market, storage, land, loans, contractor prices, machine values; the statement, net worth and `yearResult`. |
 | `sim/progress.ts` | The farm book's rules; its content is in `data/progression.ts`. |
-| `sim/query.ts`, `sim/labels.ts` | Small read-only helpers (`farmHa`, `animalCount`, `hiveCount`, `fieldLabel`) and display-only words and icons (`stageLabel`, `offerText`, `WEATHER_ICON`, `JOB_LABEL`, `inBloom`). |
+| `sim/query.ts`, `sim/labels.ts` | Small read-only helpers (`farmHa`, `animalCount`, `hiveCount`, `fieldLabel`) and display-only words and icons (`stageLabel`, `offerText`, `WEATHER_ICON`, `JOB_LABEL`, `inBloom`, `jobWhat`, `fieldName`, `herdLabel`, `limeLabel`, `fertilityLabel`). |
+| `sim/advice.ts` | What the UI tells the player about a field, as pure functions: `progressOf` (the season strip and status line), `waitingReason`, `fieldReadiness`, `grazersText`, the spray and spread choices and `rotationNote`. Rules the UI shows belong here, not in components. |
 | `save/persistence.ts` | IndexedDB slots, export and import; `restore()` validates and `migrate()` upgrades old saves. |
 | `map/MapView.ts` | The MapLibre wrapper: sources, `syncFarm`, `frame`, `destroy`. Layers are in `map/layers.ts`, hover, picking and the placement ghost in `map/interaction.ts`, animals in `map/animals.ts`, machines in `map/machines.ts`. See [map-rendering.md](map-rendering.md#modules-srcmap). |
 | `geo/local.ts`, `geo/polygon.ts` | Metres per degree and a local metric frame; point-in-polygon, segment-inside and ring area helpers. |
 | `geo/fieldLanes.ts` | Driving routes for field work, which stay inside the field. See [map-rendering.md](map-rendering.md). |
-| `app/store.ts` | Zustand store, speeds, `act()`, toasts, day/night toggle. Dev builds expose `window.__of` and `window.__ofsim`. |
+| `app/store.ts` | Zustand store, speeds, `act()`, `selectField`, `setPlacing`, `openGame`/`closeGame`, toasts, day/night toggle; `useGame()` and `useGameSelector(fn, isEqual?)`. Dev builds expose `window.__of` and `window.__ofsim`. |
+| `app/ui.tsx`, `app/charts.tsx` | Shared UI parts: `PriceButton` and `Choice` (greyed out while the farm can't pay), `ConfirmButton` (asks once more before anything that can't be undone), `ShopTile`, `LevelBar`, `Section` and the asset pictures; the charts' scale, ticks, tips, bars and `Sparkline`. |
+| `app/saving.ts` | `trySave()`: saving from the UI with a calm toast when the browser refuses. |
 
 See also:
 - [simulation.md](simulation.md): game rules and balance.

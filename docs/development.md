@@ -15,12 +15,13 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 ## Testing
 
 ### Unit tests (`*.test.ts`, colocated)
-- `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`) are in `sim/testkit.ts`.
+- `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`) are in `sim/testkit.ts`.
 - `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), every migration, and the frozen old saves in `save/fixtures/`.
 - `sim/calendar.test.ts`: the sun's height and sunset times against real Roskilde values.
 - `geo/fieldLanes.test.ts`: route coverage and direction, and that routes on concave fields and fields with holes stay inside.
 - `geo/dispatch.test.ts`, `geo/placement.test.ts`, `geo/hash.test.ts`: contractor yards and routes, building placement, and that the shared hashes match the ones they replaced.
 - `map/animals.test.ts`, `map/scale.test.ts`: animals stay on their pasture at full speed, and zoom-size expressions.
+- `app/charts.test.ts`: the chart scale, gridlines and axis labels.
 
 Write sim tests against `newGame` and `tickHours`, the way `farm()` in `sim/testkit.ts` does. They run a simulated year in milliseconds.
 
@@ -39,7 +40,7 @@ sim.buyAnimals(g, 'cow', 20, { kind: 'field', id: 'f31' });
 __of.setState({ game: g, rev: 1, speed: 2 });
 ```
 
-`MapView` internals can be inspected from there too: `map.herds.groups`, `map.traffic.cars`, `map.darkness`.
+`MapView` internals can be inspected from there too: `map.herds.groups`, `map.traffic.cars`, `map.darkness`. To select a field or start placing from a script, use the store's actions (`__of.getState().selectField('f31', true)`, `.setPlacing(…)`) so the map follows.
 
 Headless checks have been done with `playwright-core` driving the locally installed Edge (`channel: 'msedge'`, `--use-angle=swiftshader`). It isn't a project dependency. Take screenshots at a fixed game hour, because the day/night cycle darkens evening shots.
 
@@ -102,6 +103,12 @@ Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/per
 - **Browser storage:** wrap `localStorage` in try/catch. It can throw in private mode.
 - **Geometry in metres:** use `geo/local.ts` (`metresPerDeg`, `frameAt`, `toLocal`, `toLonLat`) for field-sized maths rather than raw degrees, and `geo/polygon.ts` for point-in-polygon and ring areas.
 - **Placing buildings:** the sim can't check geometry, so `validatePlacement` (`geo/placement.ts`) runs in the map's placement mode before `onPlace` reaches `placeBuilding` or `moveBuilding`. Any new way to place a building must call it too.
+
+## Writing UI
+- Read the game with `useGame()` in panels, or `useGameSelector(fn, isEqual?)` for a small value in something always on screen (the top bar's money, date and weather), so it only re-renders when that value changes.
+- Game rules and wording the UI shows go in the sim (`sim/advice.ts`, `sim/labels.ts`) with a test, not in components.
+- Reuse the parts in `app/ui.tsx`: `PriceButton`/`Choice` with a price for anything that costs money, `ConfirmButton` for anything that can't be undone, `ShopTile` for shop tiles, `LevelBar` for health and condition bars, and `app/charts.tsx` for charts.
+- Change the selection or placement mode through `selectField` and `setPlacing`, so the map follows. Save through `trySave` (`app/saving.ts`), which tells the player when the browser refuses.
 
 ## Code style
 - Match the surrounding code: small pure functions, JSDoc on exported functions and anything non-obvious, and British/Danish farming terms in the UI ("plough", "harvest").
