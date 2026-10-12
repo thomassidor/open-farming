@@ -9,6 +9,7 @@ import { AUTOSAVE, importSave, listSaves, loadGame, type SaveMeta } from '../sav
 import { formatShortDate } from '../sim/calendar';
 import { REGIONS } from '../geo/regions';
 import { useStore } from './store';
+import { LOAD_FAILED } from './saving';
 import { SoilBar } from './ui';
 
 /** Where a saved farm is; older saves were all made in Village A. */
@@ -33,7 +34,7 @@ export function StartScreen() {
   };
   const load = async (slot: string) => {
     const g = await loadGame(slot);
-    if (!g) return useStore.getState().toast('That save could not be loaded.', 'error');
+    if (!g) return useStore.getState().toast(LOAD_FAILED, 'error');
     useStore.getState().openGame(g);
   };
   const onImport = async (file: File) => {

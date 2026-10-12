@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { formatShortDate } from '../../sim/calendar';
 import { formatMoney } from '../../sim/economy';
-import { AUTOSAVE, deleteSave, exportSave, importSave, listSaves, loadGame, saveGame, type SaveMeta } from '../../save/persistence';
+import { AUTOSAVE, deleteSave, exportSave, importSave, listSaves, loadGame, type SaveMeta } from '../../save/persistence';
+import { LOAD_FAILED, trySave } from '../saving';
 import { useGame, useStore } from '../store';
 import { ConfirmButton } from '../ui';
 
@@ -26,8 +27,7 @@ export function SavesPanel() {
           confirm={`Sure? Replace “${name.trim()}”`}
           disabled={!name.trim() || name.trim() === AUTOSAVE}
           onConfirm={async () => {
-            await saveGame(name.trim(), g);
-            toast('Saved.', 'good');
+            if (await trySave(name.trim(), g)) toast('Saved.', 'good');
             refresh();
           }}
         >
@@ -47,6 +47,7 @@ export function SavesPanel() {
                 onClick={async () => {
                   const loaded = await loadGame(s.slot);
                   if (loaded) use(loaded);
+                  else toast(LOAD_FAILED, 'error');
                 }}
               >
                 Load
@@ -55,7 +56,11 @@ export function SavesPanel() {
                 <ConfirmButton
                   confirm="Sure? Delete it"
                   onConfirm={async () => {
-                    await deleteSave(s.slot);
+                    try {
+                      await deleteSave(s.slot);
+                    } catch {
+                      toast('Couldn’t delete that save. Try again in a moment.', 'error');
+                    }
                     refresh();
                   }}
                 >
@@ -90,8 +95,8 @@ export function SavesPanel() {
         <button
           className="btn ghost small danger"
           onClick={async () => {
-            await saveGame(AUTOSAVE, g);
-            useStore.getState().closeGame();
+            // Stay with the farm if it couldn't be saved, so nothing is lost; export still works.
+            if (await trySave(AUTOSAVE, g)) useStore.getState().closeGame();
           }}
         >
           Back to title
