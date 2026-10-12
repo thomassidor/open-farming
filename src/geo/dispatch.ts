@@ -8,6 +8,7 @@ import { fieldPath, pathPoint, type FieldPath } from './fieldLanes';
 import { metresPerDeg, type XY } from './local';
 import { ringArea, ringCentre } from './polygon';
 import type { Region } from './region';
+import { insideCircle } from './regions';
 import { RoadNet, type Polyline } from './roads';
 
 /** Buildings closer than this belong to the same yard. */
@@ -24,12 +25,13 @@ const YARD_SPACING_M = 1800;
 const MAX_YARDS = 3;
 
 /**
- * Contractor yards: the largest rural farmyards in the region, spread apart.
+ * Contractor yards: the largest rural farmyards on the round map, spread apart.
  * OSM has no tag for "machine contractor", so big sheds in open country stand in for one.
+ * The baked buildings reach past the circle; yards out there are left out, so contractors set off from the playable land.
  */
-export function contractorYards(buildings: FeatureCollection<Polygon>, bbox: [number, number, number, number], net: RoadNet): XY[] {
-  const [kx, ky] = metresPerDeg((bbox[1] + bbox[3]) / 2);
-  const town = buildingDensity(buildings, bbox);
+export function contractorYards(buildings: FeatureCollection<Polygon>, net: RoadNet, center: [number, number], radiusM: number): XY[] {
+  const [kx, ky] = metresPerDeg(center[1]);
+  const town = buildingDensity(buildings);
   const items = buildings.features.map((b) => {
     const ring = b.geometry.coordinates[0];
     const c = ringCentre(ring);
@@ -66,6 +68,7 @@ export function contractorYards(buildings: FeatureCollection<Polygon>, bbox: [nu
   const candidates = [...yards.values()]
     .filter((y) => y.area >= YARD_MIN_M2 && y.biggest >= YARD_MIN_BIGGEST_M2)
     .map((y) => ({ p: [y.x / y.area, y.y / y.area] as XY, area: y.area }))
+    .filter((y) => insideCircle(center, radiusM, y.p))
     .filter((y) => town(y.p) < YARD_MAX_TOWN && net.dist(y.p, net.nodes[net.nearest(y.p)]) < YARD_MAX_ROAD_M)
     .sort((a, b) => b.area - a.area);
   const chosen: XY[] = [];
@@ -84,7 +87,7 @@ export class Dispatch {
 
   constructor(private region: Region) {
     this.net = new RoadNet(region.roads, region.center[1]);
-    this.yards = contractorYards(region.buildings, region.bbox, this.net);
+    this.yards = contractorYards(region.buildings, this.net, region.center, region.radiusM);
   }
 
   /** The field's work route (cached). */
@@ -116,11 +119,11 @@ export class Dispatch {
     return best;
   }
 
-  /** The contractor yard nearest the field. */
+  /** The contractor yard nearest the field by road; across a fjord the nearest as the crow flies can be a long way round. */
   yard(fieldId: string): XY | null {
-    const to = this.fieldPath(fieldId)?.coords[0];
-    if (!to || !this.yards.length) return null;
-    return this.yards.reduce((a, b) => (this.net.dist(a, to) <= this.net.dist(b, to) ? a : b));
+    if (!this.fieldPath(fieldId) || !this.yards.length) return null;
+    const len = (y: XY) => this.route(y, fieldId)?.length ?? Infinity;
+    return this.yards.reduce((a, b) => (len(a) <= len(b) ? a : b));
   }
 
   /** The road route from `from` to where work starts on the field (cached). */

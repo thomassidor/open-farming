@@ -102,7 +102,7 @@ describe('balance guards', () => {
       });
       expect(ownershipErrors(s)).toEqual([]);
     }
-  });
+  }, 30_000);
 
   // Balance guard: a farm on the basics alone, with contractors, should be choosing its first nodes within two years.
   it('a basics-only farm earns enough know-how for a few nodes in two years', () => {

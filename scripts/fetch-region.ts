@@ -84,13 +84,15 @@ async function fetchFields(): Promise<Feature<Polygon>[]> {
       const ha = turf.area(simple) / 10_000;
       if (ha < 0.3) continue; // skip slivers
       // Whole fields only: a field is in when a point inside it lies in the circle; it is never cut.
-      if (!insideCircle(region.center, region.radiusM, turf.pointOnFeature(simple).geometry.coordinates)) continue;
+      // Decided on the rounded geometry that is stored, so the regions test can check the same point.
+      const geometry = roundCoords(simple.geometry);
+      if (!insideCircle(region.center, region.radiusM, turf.pointOnFeature(geometry).geometry.coordinates)) continue;
       const [cx, cy] = turf.centroid(simple).geometry.coordinates;
       const soil = Math.round((0.45 + 0.55 * soilNoise(cx, cy)) * 100) / 100;
       out.push({
         type: 'Feature',
         id: i,
-        geometry: roundCoords(simple.geometry),
+        geometry,
         properties: {
           id: `f${i++}`,
           ha: Math.round(ha * 100) / 100,

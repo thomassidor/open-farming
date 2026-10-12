@@ -32,7 +32,7 @@ const KEEP_RIGHT = 1.8; // metres from the centre line; Denmark drives on the ri
 const SMOOTH_POS = 3;
 /** Metres of driving over which the car turns to face its direction of travel. */
 const SMOOTH_TURN = 2.5;
-const EDGE_MARGIN = 40; // metres from the region edge counts as "leaving the map"
+const EDGE_MARGIN = 40; // metres from the edge of the road data counts as "leaving the map"
 /** Share of new cars that start a local trip from a town street rather than driving in from the map edge. */
 const LOCAL_TRIPS = 0.6;
 export const CAR_COLORS = CAR_BODIES.length;
@@ -70,18 +70,20 @@ export class Traffic {
   constructor(
     roads: FeatureCollection<LineString, { kind: string }>,
     buildings: FeatureCollection<Polygon>,
-    bbox: [number, number, number, number],
     private maxCars = 180,
   ) {
-    const [w, s, e, n] = bbox;
-    [this.kx, this.ky] = metresPerDeg((s + n) / 2);
+    const first = roads.features[0]?.geometry.coordinates[0] ?? [0, 0];
+    [this.kx, this.ky] = metresPerDeg(first[1]);
     const graph = buildGraph(roads, PUBLIC_ROADS, this.kx, this.ky);
     this.nodes = graph.nodes;
+    // Cars come and go where the road data stops, which reaches a little past the round map.
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const [x, y] of this.nodes) (w = Math.min(w, x)), (s = Math.min(s, y)), (e = Math.max(e, x)), (n = Math.max(n, y));
     this.adj = graph.adj;
     this.spawnEdges = graph.segments.map((sg) => ({ ...sg, w: 0 }));
 
     // How built-up is the area around each road point?
-    const density = buildingDensity(buildings, bbox);
+    const density = buildingDensity(buildings);
     this.town = this.nodes.map(density);
 
     for (const se of this.spawnEdges) {
