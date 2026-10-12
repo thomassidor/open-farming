@@ -11,6 +11,13 @@
   --danger: #b33a2e;
   --soil: #8a6142;
   --gold: #e0a92a;
+  /* What the farm is worth, by kind (Finance panel) */
+  --worth-land: #4f8a34;
+  --worth-buildings: #2f6fa8;
+  --worth-machines: #c96a3d;
+  --worth-animals: #8a5fa8;
+  --worth-stores: #b8860b;
+  --worth-cash: #2a9d8f;
   --shadow: 0 6px 24px rgba(30, 24, 12, 0.28), 0 1px 3px rgba(30, 24, 12, 0.2);
   --radius: 12px;
   font-family: 'Nunito', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -126,6 +133,11 @@ h3 {
 }
 .btn.danger {
   color: var(--danger);
+}
+/* A confirm button waiting for its second click. */
+.btn.armed {
+  border-color: var(--danger);
+  background: #fff;
 }
 .btn.big {
   display: flex;

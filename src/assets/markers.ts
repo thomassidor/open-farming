@@ -1,6 +1,6 @@
 // Map markers: upright, screen-sized badges with a pointer underneath.
-import { roundRect, type Ctx } from './draw';
-import type { Shape } from './vehicles';
+import { SHADOWS, noShadow, roundRect, shadow, type Ctx, type Shape } from './draw';
+import { HIRE_COLOUR } from './palette';
 
 /** Markers are drawn on a 28 px grid and scaled up to this size, so they read at a glance. */
 const MARKER_PX = 40;
@@ -26,12 +26,10 @@ function badge(g: Ctx, fill: string) {
   g.arc(cx, cy, r, join, Math.PI - join, true);
   g.lineTo(cx, 28.6);
   g.closePath();
-  g.shadowColor = 'rgba(0,0,0,0.4)';
-  g.shadowBlur = 3;
-  g.shadowOffsetY = 1;
+  shadow(g, SHADOWS.badge);
   g.fillStyle = fill;
   g.fill();
-  g.shadowColor = 'transparent';
+  noShadow(g);
   g.strokeStyle = '#ffffff';
   g.lineWidth = 1.6;
   g.lineJoin = 'round';
@@ -66,7 +64,7 @@ export const markerWaiting = marker((g) => {
 
 /** A contractor's yard: a little tractor in the contractor blue. */
 export const markerYard = marker((g) => {
-  badge(g, '#2f6fb3');
+  badge(g, HIRE_COLOUR);
   g.fillStyle = '#fff';
   roundRect(g, 7, 8.5, 7, 6, 1); // cab
   roundRect(g, 13, 11, 7, 3.5, 1); // bonnet
@@ -74,7 +72,7 @@ export const markerYard = marker((g) => {
   g.arc(10, 16.5, 3.3, 0, Math.PI * 2); // big rear wheel
   g.arc(18.2, 17.2, 2.2, 0, Math.PI * 2);
   g.fill();
-  g.fillStyle = '#2f6fb3';
+  g.fillStyle = HIRE_COLOUR;
   g.beginPath();
   g.arc(10, 16.5, 1.2, 0, Math.PI * 2);
   g.arc(18.2, 17.2, 0.8, 0, Math.PI * 2);

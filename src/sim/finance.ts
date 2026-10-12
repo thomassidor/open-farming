@@ -1,56 +1,20 @@
 // The farm's books, read for the Finance panel: ledger categories grouped into a statement,
 // what the farm is worth, and a weekly snapshot for the charts.
-import { BUILDINGS, ECONOMY, type Commodity } from './data';
-import { animalPrice, landValue, price } from './economy';
-import { resaleValue } from './commands';
-import type { GameState } from './state';
+import { BUILDINGS, CATEGORY_GROUPS, ECONOMY, type Commodity, type FinanceKind } from './data';
+import { animalPrice, landValue, price, resaleValue } from './economy';
+import type { Farm, World } from './state';
 
-export type FinanceKind = 'income' | 'cost' | 'investment' | 'financing';
-
-/** Where each ledger category belongs in the statement. */
-export const CATEGORY_GROUPS: Record<string, { kind: FinanceKind; group: string }> = {
-  'Crop sales': { kind: 'income', group: 'Crops' },
-  Contracts: { kind: 'income', group: 'Crops' },
-  Milk: { kind: 'income', group: 'Animals' },
-  Wool: { kind: 'income', group: 'Animals' },
-  'Goat milk': { kind: 'income', group: 'Animals' },
-  Eggs: { kind: 'income', group: 'Animals' },
-  Honey: { kind: 'income', group: 'Animals' },
-  Livestock: { kind: 'income', group: 'Animals' },
-  Subsidies: { kind: 'income', group: 'Support' },
-  Grants: { kind: 'income', group: 'Support' },
-  'Farm visits': { kind: 'income', group: 'Other' },
-  Fuel: { kind: 'cost', group: 'Field work' },
-  'Seed & fuel': { kind: 'cost', group: 'Field work' },
-  Fertiliser: { kind: 'cost', group: 'Field work' },
-  Lime: { kind: 'cost', group: 'Field work' },
-  'Crop protection': { kind: 'cost', group: 'Field work' },
-  Contractors: { kind: 'cost', group: 'Field work' },
-  Drying: { kind: 'cost', group: 'Field work' },
-  Feed: { kind: 'cost', group: 'Animal care' },
-  Bedding: { kind: 'cost', group: 'Animal care' },
-  'Dairy costs': { kind: 'cost', group: 'Animal care' },
-  'Goat dairy costs': { kind: 'cost', group: 'Animal care' },
-  'Egg costs': { kind: 'cost', group: 'Animal care' },
-  Vet: { kind: 'cost', group: 'Animal care' },
-  Repairs: { kind: 'cost', group: 'Upkeep' },
-  Fencing: { kind: 'cost', group: 'Upkeep' },
-  Lease: { kind: 'cost', group: 'Rent & interest' },
-  Interest: { kind: 'cost', group: 'Rent & interest' },
-  'Contract penalties': { kind: 'cost', group: 'Penalties' },
-  Land: { kind: 'investment', group: 'Land' },
-  Machinery: { kind: 'investment', group: 'Machinery' },
-  Buildings: { kind: 'investment', group: 'Buildings' },
-  Loan: { kind: 'financing', group: 'Loan' },
-  'Starting capital': { kind: 'financing', group: 'Starting capital' },
-  // The home field is bought with the savings and start loan, so it belongs with them, not the year's result.
-  'Home field': { kind: 'financing', group: 'Starting capital' },
-};
+// The table of ledger categories lives in data/ledger.ts.
+export { CATEGORY_GROUPS } from './data';
+export type { FinanceKind, LedgerCategory } from './data';
 
 /** A category's place, falling back to income or cost by sign for anything not listed. */
 export function categoryGroup(category: string, amount: number): { kind: FinanceKind; group: string } {
-  return CATEGORY_GROUPS[category] ?? { kind: amount >= 0 ? 'income' : 'cost', group: 'Other' };
+  return GROUP_OF[category] ?? { kind: amount >= 0 ? 'income' : 'cost', group: 'Other' };
 }
+
+/** The table by any name, as saves may hold categories from older versions. */
+const GROUP_OF: Partial<Record<string, { kind: FinanceKind; group: string }>> = CATEGORY_GROUPS;
 
 export interface StatementGroup {
   group: string;
@@ -98,9 +62,16 @@ export function statementOf(entries: Record<string, number>): Statement {
   return { income, costs, investment, totalIncome, totalCosts, operating: totalIncome + totalCosts, invested, result: totalIncome + totalCosts + invested };
 }
 
+/** Last year's result, as the Finance panel shows it: everything but financing (loans, starting capital and the home field). */
+export function yearResult(farm: Farm, year: number): number {
+  return Object.entries(farm.ledger[year] ?? {})
+    .filter(([k, v]) => categoryGroup(k, v).kind !== 'financing')
+    .reduce((a, [, v]) => a + v, 0);
+}
+
 /** A year's statement from the ledger. */
-export function statement(s: GameState, year: number): Statement {
-  return statementOf(s.ledger[year] ?? {});
+export function statement(farm: Farm, year: number): Statement {
+  return statementOf(farm.ledger[year] ?? {});
 }
 
 export interface WorthParts {
@@ -114,18 +85,18 @@ export interface WorthParts {
   loan: number;
 }
 
-/** What the player's farm is made of, valued as the race counts it. */
-export function worthParts(s: GameState): WorthParts {
+/** What a farm is made of, valued as the race counts it. */
+export function worthParts(w: World, farm: Farm): WorthParts {
   let stores = 0;
-  for (const c of Object.keys(s.storage) as Commodity[]) stores += s.storage[c] * price(s, c) * (s.quality[c] ?? 1);
+  for (const c of Object.keys(farm.storage) as Commodity[]) stores += farm.storage[c] * price(w, c) * (farm.quality[c] ?? 1);
   return {
-    cash: s.money,
-    land: landValue(s),
-    buildings: s.buildings.reduce((a, b) => a + BUILDINGS[b.type].price * ECONOMY.buildingWorth, 0),
-    machines: s.machines.reduce((a, m) => a + resaleValue(m), 0),
-    animals: s.herds.reduce((a, h) => a + h.count * animalPrice(s, h.species, 'sell'), 0),
+    cash: farm.money,
+    land: landValue(farm),
+    buildings: farm.buildings.reduce((a, b) => a + BUILDINGS[b.type].price * ECONOMY.buildingWorth, 0),
+    machines: farm.machines.reduce((a, m) => a + resaleValue(m), 0),
+    animals: farm.herds.reduce((a, h) => a + h.count * animalPrice(w, h.species, 'sell'), 0),
     stores,
-    loan: s.loan,
+    loan: farm.loan,
   };
 }
 
@@ -134,12 +105,17 @@ export function netWorth(p: WorthParts): number {
   return p.cash + p.land + p.buildings + p.machines + p.animals + p.stores - p.loan;
 }
 
+/** Everything a farm is worth: cash and land, stores, machines, animals and buildings, less the loan. The race counts this. */
+export function farmNetWorth(w: World, farm: Farm): number {
+  return netWorth(worthParts(w, farm));
+}
+
 /** How many weekly samples to keep: two years. */
 export const WEEKS_KEPT = 104;
 
 /** Note cash and net worth for the Finance charts; called once a week. */
-export function sampleFinance(s: GameState) {
-  const w = s.finance.weekly;
-  w.push({ hour: s.hour, cash: Math.round(s.money), worth: Math.round(netWorth(worthParts(s))) });
-  if (w.length > WEEKS_KEPT) w.splice(0, w.length - WEEKS_KEPT);
+export function sampleFinance(w: World, farm: Farm) {
+  const weekly = farm.finance.weekly;
+  weekly.push({ hour: w.hour, cash: Math.round(farm.money), worth: Math.round(netWorth(worthParts(w, farm))) });
+  if (weekly.length > WEEKS_KEPT) weekly.splice(0, weekly.length - WEEKS_KEPT);
 }

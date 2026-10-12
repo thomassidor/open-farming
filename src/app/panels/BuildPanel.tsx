@@ -1,21 +1,21 @@
-import { BUILDINGS, type BuildingType } from '../../sim/data';
-import { demolishBuilding } from '../../sim/commands';
+import { BUILDINGS, ECONOMY, type BuildingType } from '../../sim/data';
 import { formatMoney } from '../../sim/economy';
 import { buildingAsset } from '../../assets';
 import { useGame, useStore } from '../store';
-import { AssetIcon, LockedNote, TileArt, openFarmBook } from '../ui';
+import { AssetIcon, ConfirmButton, ShopTile, TileArt } from '../ui';
 import { TREE, unlockedBy } from '../../sim/progress';
 
 export function BuildPanel() {
   const g = useGame();
-  const act = useStore((s) => s.act);
-  const hasHouse = g.buildings.some((b) => b.type === 'farmhouse');
+  const { farm } = g;
+  const send = useStore((s) => s.send);
+  const hasHouse = farm.buildings.some((b) => b.type === 'farmhouse');
 
   const place = (type: BuildingType) => {
     const st = useStore.getState();
-    const rotation = g.homeFieldId ? st.map?.fieldRotation(g.homeFieldId) ?? 0 : 0;
-    useStore.setState({ placing: { type, rotation }, panel: null });
-    st.map?.setPlacement(type, rotation);
+    const rotation = farm.homeFieldId ? st.map?.fieldRotation(farm.homeFieldId) ?? 0 : 0;
+    useStore.setState({ panel: null });
+    st.setPlacing({ type, rotation });
   };
 
   return (
@@ -25,42 +25,36 @@ export function BuildPanel() {
           .filter((t) => t !== 'farmhouse' || !hasHouse)
           .map((t) => {
             const b = BUILDINGS[t];
-            const count = g.buildings.filter((x) => x.type === t).length;
+            const count = farm.buildings.filter((x) => x.type === t).length;
             const node = unlockedBy('building', t);
-            if (node && !g.progress.learned.includes(node)) {
-              return (
-                <button key={t} className="tile locked" onClick={openFarmBook} title="Open the farm book">
-                  <TileArt id={buildingAsset(t)} size={72} />
-                  <strong>{b.name}</strong>
-                  <span className="muted small">{b.description}</span>
-                  <LockedNote node={TREE[node].name} />
-                </button>
-              );
-            }
             return (
-              <button key={t} className="tile" disabled={g.money < b.price || (t !== 'farmhouse' && !hasHouse)} onClick={() => place(t)}>
-                <TileArt id={buildingAsset(t)} size={72} />
-                <strong>{b.name}</strong>
-                <span className="muted small">{b.description}</span>
-                <span className="price">{b.price ? formatMoney(b.price) : 'Free'}</span>
-                {count > 0 && <span className="badge">×{count}</span>}
-              </button>
+              <ShopTile
+                key={t}
+                art={<TileArt id={buildingAsset(t)} size={72} />}
+                name={b.name}
+                description={b.description}
+                lockedBy={node && !farm.progress.learned.includes(node) ? TREE[node].name : null}
+                price={b.price}
+                disabled={t !== 'farmhouse' && !hasHouse}
+                badge={count > 0 && <span className="badge">×{count}</span>}
+                onClick={() => place(t)}
+              />
             );
           })}
       </div>
-      {g.buildings.length > 0 && (
+      {farm.buildings.length > 0 && (
         <>
           <h3>Your buildings</h3>
           <ul className="list">
-            {g.buildings.map((b) => (
+            {farm.buildings.map((b) => (
               <li key={b.id}>
                 <span className="icon-line">
                   <AssetIcon id={buildingAsset(b.type)} size={28} /> {BUILDINGS[b.type].name}
                 </span>
                 {b.type !== 'farmhouse' && (
-                  <button className="btn ghost small danger" onClick={() => act((s) => demolishBuilding(s, b.id))}>
+                  <ConfirmButton confirm={`Sure? Demolish for +${formatMoney(BUILDINGS[b.type].price * ECONOMY.demolishRefund)}`} onConfirm={() => send({ type: 'demolishBuilding', buildingId: b.id })}>
                     Demolish
-                  </button>
+                  </ConfirmButton>
                 )}
               </li>
             ))}

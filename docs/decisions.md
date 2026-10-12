@@ -1,0 +1,40 @@
+# Decisions
+
+Short records of choices that shape the code, newest last, so they aren't argued again. Add one when you make a choice someone could reasonably undo.
+
+## 2026-10 · Multiplayer: competing farms, host in a tab
+**Decision.** Multiplayer means several farms competing in one region. One player's tab hosts the authoritative simulation; others send commands and receive state. The host code stays pure so it can move to a Web Worker or a Node server without changes.
+**Why.** Keeps the game a static app for now, with no backend to run. Server-authoritative (rather than lockstep) because the sim's floating-point maths may differ between JavaScript engines, and late joiners need a snapshot anyway.
+**See.** [multiplayer.md](multiplayer.md).
+
+## 2026-10 · Commands are data
+**Decision.** Player actions are JSON `Command` objects applied by one `apply(state, farmId, cmd)` function, not closures passed to `act()`.
+**Why.** Needed to send actions over a network; also gives replays, reproducible bug reports and scripted tests.
+
+## 2026-10 · World and farm state, separate random streams
+**Decision.** `GameState` is `{ world, farms }`. World randomness and each farm's randomness use separate generators.
+**Why.** One player's choices must not change another player's weather or luck, and a field must have exactly one owner.
+
+## 2026-10 · Geometry reaches `apply` through a context; the command log is kept outside the save
+**Decision.** `apply(s, farmId, cmd, ctx)` takes an `ApplyContext` (field facts, job trips, building placement, neighbour homes), defined in the sim and implemented from the region in `geo/context.ts`. The log of applied commands lives beside the game (`sim/replay.ts`, kept by the app), not in `GameState`.
+**Why.** `apply` must check placement and work out routes itself, because a remote sender can't be trusted, but the sim has no geometry and must not import `geo/`. Keeping the log out of the save keeps saves small; a replay record carries its own start state.
+
+## 2026-10 · Farm code takes `(w, farm)`
+**Decision.** After the world/farm split, a function about one farm takes the world and that farm, `(w: World, farm: Farm, …)`, or `(farm, …)` when it needs nothing from the world; world code takes `(w, …)`. Only what spans farms takes the whole `GameState`: the clock, `apply`, the land commands (they write `world.owners` and name the farm that has a field), the race and the ownership check.
+**Why.** A farm's rules then can't read or change another farm by accident; the type says what a function may touch. The alternative, `(s, farmId)`, looks each farm up again everywhere and leaves every other farm in reach.
+
+## 2026-10 · Neighbours are farms, sharing the players' land rules
+**Decision.** Computer neighbours are `Farm`s with an `npc` controller (`temper`, `prospects`, `work`). They start through `settleFarm` and buy, lease and give up land through the same `buyField`, `leaseField` and `releaseField` as a player's commands, called directly rather than through `apply` (which takes player farms only). Their field work stays abstract: a contractor after a wait, no machines, buildings, animals or farm book. Their money goes through `addMoney`, grouped exactly as before, so the split changed no outcome.
+**Why.** One place decides who may farm what. Giving neighbours real jobs and machines would change their balance and their random draws, so it is a separate step with its own guard tests.
+
+## 2026-10 · One market, and sales don't move prices (for now)
+**Decision.** Every farm sells at the world's prices; selling doesn't move them, as in single-player.
+**Why.** Keeps single-player balance and determinism as they were. With several players this lets one farm sell without cost to itself; options are in [multiplayer.md](multiplayer.md#the-market-open-question).
+
+## 2026-10 · The game runs behind a host; updates are JSON patches
+**Decision.** The live game lives only in `HostCore` (`src/host/core.ts`), which also owns the clock and the replay log; the page keeps a read-only copy brought up to date by protocol messages (`src/host/protocol.ts`): a full snapshot on open and resync, then a patch after every step that ran a game hour or a command. Patches replace values at paths up to four levels deep (`farms.p1.fields.f12`), found by comparing each part's JSON with what was last sent. The same messages are what a `RemoteHost` will send over the network.
+**Why.** Measured on a five-year farm with three neighbours: the state is 72 KB of JSON; a full copy costs about 1 ms to `structuredClone` and 0.5 ms each way through `postMessage`, cheap at 10 updates a second but 3.5 MB/s at the one-per-game-hour rate that keeps machines smooth at Very fast, and far too much for a network. Patches average about 1 KB per game hour on that farm (270 bytes in the smoke test's young farm, 13 KB/s at Very fast) and the diff costs about 0.5 ms, in the worker. A per-farm version counter would still send whole farms (11–27 KB); a fine-grained patch costs no more to make and serves both the worker and the network. Comparing JSON text, rather than tracking changes in the sim, keeps the sim untouched and makes the client's copy exactly equal to the host's (a test checks this as text over two years of play).
+
+## 2026-10 · The worker loads the region itself, and the game runs in a worker by default
+**Decision.** `WorkerHost` sends the worker the region's URL, and the worker fetches and builds the same baked JSON the page loaded (the browser's cache serves it), rather than the page posting the region across. The app uses the worker unless `?host=local`, there are no module workers, or the worker fails to start; `LocalHost` runs the same core in the page.
+**Why.** The regions are 0.6–3.8 MB of geometry: cloning them across would cost the main thread tens of milliseconds at every region change, and a Node host will read the same file from disk, so "a region id or URL in, the host loads it" is the shape every host shares. The worker keeps ticks and diffs off the main thread; the in-page host stays for tests, debugging and old browsers.

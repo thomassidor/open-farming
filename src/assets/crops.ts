@@ -4,7 +4,8 @@
 // The id logic here is pure (no DOM), so the game loop can use `patternId` without a canvas.
 import { CROPS, type CropId } from '../sim/data';
 import type { FieldState } from '../sim/state';
-import { circle, ellipse, mix, type Ctx } from './draw';
+import { inBloom } from '../sim/labels';
+import { circle, ellipse, mix, stroke, type Ctx } from './draw';
 import { DIRS, PATTERN_PX, eachRow, rowFrame, scatter, stamp, type Frame, type Spot } from './tiles';
 
 export { PATTERN_PX } from './tiles';
@@ -25,8 +26,7 @@ export function patternId(f: FieldState): string {
     case 'ripe':
       return `p-ripe-${f.crop}`;
     case 'growing': {
-      const c = CROPS[f.crop!];
-      if (c.bloom && f.growth > 0.45 && f.growth < 0.65) return `p-bloom-${f.crop}`;
+      if (inBloom(f)) return `p-bloom-${f.crop}`;
       return `p-grow-${f.crop}-${Math.min(5, Math.floor(f.growth * 6))}`;
     }
   }
@@ -156,17 +156,6 @@ export function drawPattern(g: Ctx, id: string, dir = 0): boolean {
 function fill(g: Ctx, color: string) {
   g.fillStyle = color;
   g.fillRect(0, 0, PATTERN_PX, PATTERN_PX);
-}
-
-/** A line in the rotated row frame. */
-function stroke(g: Ctx, color: string, width: number, x1: number, y1: number, x2: number, y2: number) {
-  g.strokeStyle = color;
-  g.lineWidth = width;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.moveTo(x1, y1);
-  g.lineTo(x2, y2);
-  g.stroke();
 }
 
 /** Bare tilled soil: ridges along the rows with a lit crest and a shaded furrow, and a few clods. */

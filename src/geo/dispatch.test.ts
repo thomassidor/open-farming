@@ -24,7 +24,7 @@ describe('dispatch', () => {
     const s = newGame('kirke-hyllinge', 1);
     const hours: number[] = [];
     for (const id of ['f0', 'f31', 'f62', 'f144', 'f200', 'f300']) {
-      const trip = d.plan(s, id, true)!;
+      const trip = d.plan(s.farms.p1, id, true)!;
       expect(trip).not.toBeNull();
       const r = d.route(trip.from, id)!;
       // the route is mostly road: it doesn't wander far beyond the straight-line distance
@@ -38,6 +38,6 @@ describe('dispatch', () => {
   });
 
   it('has no depot before the farmhouse is built', () => {
-    expect(d.plan(newGame('kirke-hyllinge', 1), 'f31', false)).toBeNull();
+    expect(d.plan(newGame("kirke-hyllinge", 1).farms.p1, "f31", false)).toBeNull();
   });
 });

@@ -26,7 +26,7 @@ describe('asset registry', () => {
     for (const contractor of [false, true]) {
       for (const [kind, crop] of kinds) {
         const job = { kind, crop, contractor, machineIds: [] } as unknown as Job;
-        const id = jobAsset(s, job);
+        const id = jobAsset(s.farms.p1, job);
         expect(mapAssetIds(), id).toContain(id);
         expect(assetMetresPerPx(id), id).toBeGreaterThan(0);
       }

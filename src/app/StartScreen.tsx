@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
-import { newGame } from '../sim/state';
-import { startFarm } from '../sim/commands';
-import { addRivals, DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
-import { rivalSeeds } from '../geo/rivals';
+import { DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
 import { landPrice, formatMoney, startBudget } from '../sim/economy';
 import { DIFFICULTY, ECONOMY, type Difficulty } from '../sim/data';
 import { AUTOSAVE, importSave, listSaves, loadGame, type SaveMeta } from '../save/persistence';
 import { formatShortDate } from '../sim/calendar';
 import { REGIONS } from '../geo/regions';
 import { useStore } from './store';
+import { LOAD_FAILED } from './saving';
 import { SoilBar } from './ui';
 
 /** Where a saved farm is; older saves were all made in Kirke Hyllinge. */
@@ -18,6 +16,7 @@ function placeName(meta: SaveMeta): string {
 
 export function StartScreen() {
   const game = useStore((s) => s.game);
+  const me = useStore((s) => s.me);
   const region = useStore((s) => s.region)!;
   const [saves, setSaves] = useState<SaveMeta[]>([]);
   const [difficulty, setDifficulty] = useState<Difficulty>('cozy');
@@ -28,23 +27,21 @@ export function StartScreen() {
     void listSaves().then(setSaves);
   }, []);
 
-  const begin = () => {
-    useStore.setState({ game: newGame(region.id, undefined, difficulty), rev: 1 });
-  };
+  const begin = () => void useStore.getState().newGame(difficulty);
   const load = async (slot: string) => {
     const g = await loadGame(slot);
-    if (!g) return useStore.getState().toast('That save could not be loaded.', 'error');
-    useStore.getState().openGame(g);
+    if (!g) return useStore.getState().toast(LOAD_FAILED, 'error');
+    await useStore.getState().openGame(g);
   };
   const onImport = async (file: File) => {
     try {
-      useStore.getState().openGame(await importSave(file));
+      await useStore.getState().openGame(await importSave(file));
     } catch (e: any) {
       useStore.getState().toast(e.message, 'error');
     }
   };
 
-  if (game && !game.homeFieldId) return <PickHome rivals={rivals} target={target} />;
+  if (game && !game.farms[me]?.homeFieldId) return <PickHome rivals={rivals} target={target} />;
 
   const auto = saves.find((s) => s.slot === AUTOSAVE);
   return (
@@ -146,19 +143,13 @@ function PickHome({ rivals, target }: { rivals: number; target: number }) {
     return () => map?.setBudget(null);
   }, [map, budget]);
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!info) return;
     const st = useStore.getState();
-    const started = st.act((g) => {
-      const err = startFarm(g, info);
-      if (!err) addRivals(g, rivalSeeds(region, info.id, rivals, g.seed), target);
-      return err;
-    });
+    const started = await st.send({ type: 'startFarm', fieldId: info.id, rivals, raceTarget: target });
     if (!started) return;
     // Go straight to placing the farmhouse, aligned with the field.
-    const rotation = st.map?.fieldRotation(info.id) ?? 0;
-    useStore.setState({ placing: { type: 'farmhouse', rotation } });
-    st.map?.setPlacement('farmhouse', rotation);
+    st.setPlacing({ type: 'farmhouse', rotation: st.map?.fieldRotation(info.id) ?? 0 });
     st.map?.flyToField(info.id);
   };
 

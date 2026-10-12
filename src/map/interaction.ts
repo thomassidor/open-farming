@@ -1,0 +1,186 @@
+// Mouse interaction on the map: hovering and clicking fields, picking icons, and the
+// building placement preview ("ghost"). Reads the farm; changes nothing but map styling.
+import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl';
+import type { FeatureCollection, Point } from 'geojson';
+import type { BuildingType } from '../sim/data';
+import type { Building } from '../sim/state';
+import { footprint, validatePlacement } from '../geo/placement';
+import type { Region } from '../geo/region';
+
+export interface MapCallbacks {
+  onFieldClick(fieldId: string | null): void;
+  onFieldHover(fieldId: string | null, x: number, y: number): void;
+  /**
+   * A spot was chosen in placement mode; `moving` is the id of the building being moved, if any.
+   * The spot has passed `validatePlacement` here, so the ghost can show it; `apply` checks it
+   * again through the region's `ApplyContext` when the command arrives.
+   */
+  onPlace(type: BuildingType, fieldId: string, lon: number, lat: number, rotation: number, moving: string | null): void;
+  onPlaceError(msg: string): void;
+  /** A map icon was clicked (a machine, animal, waiting badge or yard sign), or null for empty ground. */
+  onPick(pick: MapPick | null, at: [number, number]): void;
+}
+
+/** What a clickable map icon stands for. Stored flat in feature properties, so MapLibre can carry it. */
+export type MapPick =
+  | { pick: 'yard'; index: number }
+  | { pick: 'waiting'; jobId: string }
+  | { pick: 'machine'; jobId: string; contractor: boolean; home: boolean }
+  | { pick: 'herd'; herdId: string }
+  | { pick: 'building'; buildingId: string };
+
+/** Which icon wins when several are under the pointer: markers first, then machines over animals, then buildings and yards underneath. */
+const PICK_RANK: MapPick['pick'][] = ['waiting', 'machine', 'herd', 'building', 'yard'];
+/** Icon layers that answer clicks. */
+const PICKABLE = ['markers', 'yards', 'entities', 'buildings'];
+/** Pixels of slack around an icon, so small machines are easy to hit. */
+const PICK_SLACK = 7;
+
+const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+/** Rebuild a pick from feature properties (MapLibre hands them back as plain values). */
+function toPick(p: Record<string, any>): MapPick {
+  switch (p.pick) {
+    case 'yard':
+      return { pick: 'yard', index: Number(p.index) };
+    case 'waiting':
+      return { pick: 'waiting', jobId: String(p.jobId) };
+    case 'machine':
+      return { pick: 'machine', jobId: String(p.jobId), contractor: p.contractor === true || p.contractor === 'true', home: p.home === true || p.home === 'true' };
+    case 'building':
+      return { pick: 'building', buildingId: String(p.buildingId) };
+    default:
+      return { pick: 'herd', herdId: String(p.herdId) };
+  }
+}
+
+/** Hover, click and placement handling for one map. Call `destroy()` to remove its listeners. */
+export class Interaction {
+  private hovered: number | null = null;
+  private placing: { type: BuildingType; rotation: number; moving: string | null } | null = null;
+  private lastMouse: [number, number] | null = null;
+  /** Only owned land can be built on, so the ghost mustn't go green on leased fields. */
+  private ownedIds: string[] = [];
+  private buildings: Building[] = [];
+  private off: (() => void)[] = [];
+
+  constructor(
+    private map: MLMap,
+    private region: Region,
+    private cb: MapCallbacks,
+  ) {}
+
+  /** Start listening; call once the layers exist. */
+  attach() {
+    const m = this.map;
+    const onFieldMove = (e: MapLayerMouseEvent) => {
+      // An icon on top of the field gets the click, so it shouldn't get the field's tooltip either.
+      const f = this.placing || !this.pickAt(e.point) ? e.features?.[0] : undefined;
+      const id = f ? (f.id as number) : null;
+      if (id !== this.hovered) {
+        if (this.hovered !== null) m.setFeatureState({ source: 'fields', id: this.hovered }, { hover: false });
+        if (id !== null) m.setFeatureState({ source: 'fields', id }, { hover: true });
+        this.hovered = id;
+      }
+      this.cb.onFieldHover(f ? (f.properties as any).id : null, e.point.x, e.point.y);
+    };
+    const clearHover = () => {
+      if (this.hovered !== null) m.setFeatureState({ source: 'fields', id: this.hovered }, { hover: false });
+      this.hovered = null;
+      this.cb.onFieldHover(null, 0, 0);
+    };
+    const onClick = (e: MapMouseEvent) => this.handleClick(e);
+    const onMove = (e: MapMouseEvent) => {
+      this.lastMouse = [e.lngLat.lng, e.lngLat.lat];
+      if (this.placing) this.updateGhost();
+      else m.getCanvas().style.cursor = this.pickAt(e.point) ? 'pointer' : '';
+    };
+    m.on('mousemove', 'fields-hit', onFieldMove);
+    m.on('mouseleave', 'fields-hit', clearHover);
+    // Panels float above the canvas; moving onto one doesn't fire a layer mouseleave.
+    const canvas = m.getCanvas();
+    canvas.addEventListener('mouseleave', clearHover);
+    m.on('click', onClick);
+    m.on('mousemove', onMove);
+    this.off.push(
+      () => m.off('mousemove', 'fields-hit', onFieldMove),
+      () => m.off('mouseleave', 'fields-hit', clearHover),
+      () => canvas.removeEventListener('mouseleave', clearHover),
+      () => m.off('click', onClick),
+      () => m.off('mousemove', onMove),
+    );
+  }
+
+  /** Remove every listener `attach` added. */
+  destroy() {
+    for (const f of this.off) f();
+    this.off = [];
+  }
+
+  /** What placement checks against: the owned fields and the buildings already standing. */
+  setFarm(ownedIds: string[], buildings: Building[]) {
+    this.ownedIds = ownedIds;
+    this.buildings = buildings;
+    if (this.placing) this.updateGhost();
+  }
+
+  /** Enter placement mode for a new building, or for moving building `moving`; null leaves it. */
+  setPlacement(type: BuildingType | null, rotation = 0, moving: string | null = null) {
+    this.placing = type ? { type, rotation, moving } : null;
+    this.map.getCanvas().style.cursor = type ? 'crosshair' : '';
+    this.updateGhost();
+  }
+
+  /** The topmost clickable icon near a screen point. */
+  pickAt(pt: { x: number; y: number }): { pick: MapPick; at: [number, number] } | null {
+    const box: [[number, number], [number, number]] = [
+      [pt.x - PICK_SLACK, pt.y - PICK_SLACK],
+      [pt.x + PICK_SLACK, pt.y + PICK_SLACK],
+    ];
+    const hits = this.map.queryRenderedFeatures(box, { layers: PICKABLE.filter((l) => this.map.getLayer(l)) });
+    const rank = (p: MapPick['pick']) => PICK_RANK.indexOf(p);
+    const f = hits.filter((h) => h.properties?.pick).sort((a, b) => rank(a.properties.pick) - rank(b.properties.pick))[0];
+    if (!f) return null;
+    return { pick: toPick(f.properties), at: (f.geometry as Point).coordinates as [number, number] };
+  }
+
+  private handleClick(e: MapMouseEvent) {
+    if (this.placing) {
+      const [lon, lat] = [e.lngLat.lng, e.lngLat.lat];
+      const v = this.validate(lon, lat);
+      if ('error' in v) this.cb.onPlaceError(v.error);
+      else this.cb.onPlace(this.placing.type, v.fieldId, lon, lat, this.placing.rotation, this.placing.moving);
+      return;
+    }
+    const pick = this.pickAt(e.point);
+    if (pick) {
+      this.cb.onPick(pick.pick, pick.at);
+      return;
+    }
+    this.cb.onPick(null, [e.lngLat.lng, e.lngLat.lat]);
+    const f = this.map.queryRenderedFeatures(e.point, { layers: ['fields-hit'] })[0];
+    this.cb.onFieldClick(f ? (f.properties as any).id : null);
+  }
+
+  /** Check the current placement at a spot. A moving building may overlap where it stands now. */
+  private validate(lon: number, lat: number) {
+    const p = this.placing!;
+    const others = p.moving ? this.buildings.filter((b) => b.id !== p.moving) : this.buildings;
+    return validatePlacement(this.region, this.ownedIds, others, p.type, lon, lat, p.rotation);
+  }
+
+  private updateGhost() {
+    const src = this.map.getSource('ghost') as GeoJSONSource | undefined;
+    if (!src) return;
+    if (!this.placing || !this.lastMouse) {
+      src.setData(EMPTY);
+      return;
+    }
+    const [lon, lat] = this.lastMouse;
+    const v = this.validate(lon, lat);
+    src.setData({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: footprint(this.placing.type, lon, lat, this.placing.rotation), properties: { ok: !('error' in v) } }],
+    });
+  }
+}

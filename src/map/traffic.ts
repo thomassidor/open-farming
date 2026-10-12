@@ -1,16 +1,12 @@
 // Ambient traffic: cars wander the real road network. Purely visual; nothing here touches the sim.
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import { buildingDensity } from '../geo/density';
+import { metresPerDeg, type XY } from '../geo/local';
+import { PUBLIC_ROADS, type PublicRoad } from '../geo/roadKinds';
+import { buildGraph, type GraphEdge } from '../geo/roads';
 import { CAR_BODIES } from '../assets/palette';
 
-type XY = [number, number];
-
-interface Edge {
-  to: number;
-  kind: 'major' | 'minor';
-  /** Length in metres. */
-  len: number;
-}
+type Edge = GraphEdge<PublicRoad>;
 
 interface Car {
   from: number;
@@ -20,16 +16,17 @@ interface Car {
   t: number;
   /** Cruising speed multiplier for this driver. */
   pace: number;
-  color: number;
   /** Where the car is drawn: eases towards its lane position so corners and lane changes are smooth. */
   pos: XY;
   bearing: number;
+  /** The car's sprite, moved in place each step. */
+  feature: Feature<Point>;
 }
 
 /** Cruising speeds in m/s (about 80 and 50 km/h). */
-const SPEED = { major: 22, minor: 14 };
+const SPEED: Record<PublicRoad, number> = { major: 22, minor: 14 };
 /** Busier roads attract more turning traffic. */
-const PREFER = { major: 4, minor: 1 };
+const PREFER: Record<PublicRoad, number> = { major: 4, minor: 1 };
 const KEEP_RIGHT = 1.8; // metres from the centre line; Denmark drives on the right
 /** Metres of driving over which the drawn position catches up with the lane (rounds off corners). */
 const SMOOTH_POS = 3;
@@ -48,8 +45,8 @@ function trafficLevel(hour: number): number {
 }
 
 export class Traffic {
-  private nodes: XY[] = [];
-  private adj: Edge[][] = [];
+  private nodes: XY[];
+  private adj: Edge[][];
   /** Nodes at the edge of the region, where cars enter and leave. */
   private gates: number[] = [];
   private isGate = new Set<number>();
@@ -62,8 +59,12 @@ export class Traffic {
   private spawnEdges: { from: number; edge: Edge; w: number }[] = [];
   private spawnTotal = 0;
   private cars: Car[] = [];
+  /** The cars' sprites as of the last step. */
+  private feats: Feature<Point>[] = [];
+  /** Counts steps, so the map only re-sends the cars when they have moved. */
+  version = 0;
   private kx: number;
-  private readonly ky = 110_540;
+  private ky: number;
   private seeded = false;
 
   constructor(
@@ -73,33 +74,11 @@ export class Traffic {
     private maxCars = 180,
   ) {
     const [w, s, e, n] = bbox;
-    this.kx = Math.cos((((s + n) / 2) * Math.PI) / 180) * 111_320;
-    const index = new Map<string, number>();
-    const node = (c: number[]) => {
-      const k = `${c[0]},${c[1]}`;
-      let i = index.get(k);
-      if (i === undefined) {
-        i = this.nodes.length;
-        index.set(k, i);
-        this.nodes.push([c[0], c[1]]);
-        this.adj.push([]);
-      }
-      return i;
-    };
-    for (const f of roads.features) {
-      const kind = f.properties.kind;
-      if (kind !== 'major' && kind !== 'minor') continue;
-      const cs = f.geometry.coordinates;
-      for (let i = 1; i < cs.length; i++) {
-        const a = node(cs[i - 1]), b = node(cs[i]);
-        if (a === b) continue;
-        const len = this.dist(this.nodes[a], this.nodes[b]);
-        const ab: Edge = { to: b, kind, len };
-        this.adj[a].push(ab);
-        this.adj[b].push({ to: a, kind, len });
-        this.spawnEdges.push({ from: a, edge: ab, w: 0 });
-      }
-    }
+    [this.kx, this.ky] = metresPerDeg((s + n) / 2);
+    const graph = buildGraph(roads, PUBLIC_ROADS, this.kx, this.ky);
+    this.nodes = graph.nodes;
+    this.adj = graph.adj;
+    this.spawnEdges = graph.segments.map((sg) => ({ ...sg, w: 0 }));
 
     // How built-up is the area around each road point?
     const density = buildingDensity(buildings, bbox);
@@ -123,12 +102,11 @@ export class Traffic {
     });
   }
 
-  private dist(a: XY, b: XY) {
-    return Math.hypot((b[0] - a[0]) * this.kx, (b[1] - a[1]) * this.ky);
-  }
-
   private newCar(from: number, edge: Edge, t = 0): Car {
-    const car: Car = { from, to: edge.to, edge, t, pace: 0.9 + Math.random() * 0.2, color: Math.floor(Math.random() * CAR_COLORS), pos: [0, 0], bearing: 0 };
+    const pace = 0.9 + Math.random() * 0.2;
+    const icon = `car-${Math.floor(Math.random() * CAR_COLORS)}`;
+    const feature: Feature<Point> = { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { icon, bearing: 0 } };
+    const car: Car = { from, to: edge.to, edge, t, pace, pos: [0, 0], bearing: 0, feature };
     const lane = this.lane(car);
     car.pos = lane.pos;
     car.bearing = lane.bearing;
@@ -245,13 +223,16 @@ export class Traffic {
       this.follow(car, driven);
       return true;
     });
+    this.feats = this.cars.map((car) => {
+      car.feature.geometry.coordinates = car.pos;
+      car.feature.properties!.bearing = car.bearing;
+      return car.feature;
+    });
+    this.version++;
   }
 
+  /** The cars' sprites as of the last `step`; the same array until the next one. */
   features(): Feature<Point>[] {
-    return this.cars.map((car) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: car.pos },
-      properties: { icon: `car-${car.color}`, bearing: car.bearing },
-    }));
+    return this.feats;
   }
 }

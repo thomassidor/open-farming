@@ -4,30 +4,26 @@ import type { Map as MLMap } from 'maplibre-gl';
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import { BUILDINGS } from '../sim/data';
 import type { Building } from '../sim/state';
+import { LIGHTS_HASH, hash01 } from '../geo/hash';
+import { metresPerDeg } from '../geo/local';
+import { ringArea, ringCentre } from '../geo/polygon';
+import { isPublicRoad } from '../geo/roadKinds';
+import { LIGHT_BOOST, metresExpr, type Expr } from './scale';
 
 const LAMP_SPACING = 32; // metres between street lamps
 const LAMP_SIDE = 5; // metres from the road centre
 const LIT_HOUSES = 0.72; // share of houses with a light on
 const WINDOW_COLORS = ['#ffd27a', '#ffe2a3', '#ffb85c', '#fff0c8'];
 
-/** Stable pseudo-random number in [0, 1) for an index. */
-function hash(i: number) {
-  let h = Math.imul(i ^ 0x2c1b3c6d, 0x297a2d39);
-  h ^= h >>> 15;
-  h = Math.imul(h, 0x85ebca6b);
-  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-}
-
-function metresPerDeg(lat: number): [number, number] {
-  return [Math.cos((lat * Math.PI) / 180) * 111_320, 110_540];
-}
+/** Stable pseudo-random number in [0, 1) for an index, so the same houses light up every night. */
+const hash = (i: number) => hash01(i, LIGHTS_HASH);
 
 /** Lamps along the bigger roads wherever there are houses nearby. */
 export function streetLamps(roads: FeatureCollection<LineString, { kind: string }>, density: (p: number[]) => number): FeatureCollection<Point> {
   const out: Feature<Point>[] = [];
   roads.features.forEach((f, fi) => {
     const kind = f.properties.kind;
-    if (kind !== 'major' && kind !== 'minor') return;
+    if (!isPublicRoad(kind)) return;
     const cs = f.geometry.coordinates;
     const [kx, ky] = metresPerDeg(cs[0][1]);
     let carry = hash(fi) * LAMP_SPACING; // stagger so lamps on joining roads don't line up
@@ -55,25 +51,14 @@ export function streetLamps(roads: FeatureCollection<LineString, { kind: string 
   return { type: 'FeatureCollection', features: out };
 }
 
+/** A glow at a building's centre, sized from its footprint. */
 function glowFor(ring: number[][], i: number, th: number, color?: string): Feature<Point> {
-  let cx = 0, cy = 0;
-  const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
-  for (const p of pts) {
-    cx += p[0];
-    cy += p[1];
-  }
-  cx /= pts.length;
-  cy /= pts.length;
-  const [kx, ky] = metresPerDeg(cy);
-  let area = 0;
-  for (let j = 0; j < pts.length; j++) {
-    const p = pts[j], q = pts[(j + 1) % pts.length];
-    area += (p[0] - cx) * kx * (q[1] - cy) * ky - (q[0] - cx) * kx * (p[1] - cy) * ky;
-  }
-  const r = Math.min(16, Math.max(4, Math.sqrt(Math.abs(area / 2)) * 0.9));
+  const c = ringCentre(ring);
+  const [kx, ky] = metresPerDeg(c[1]);
+  const r = Math.min(16, Math.max(4, Math.sqrt(ringArea(ring, kx, ky, c)) * 0.9));
   return {
     type: 'Feature',
-    geometry: { type: 'Point', coordinates: [cx, cy] },
+    geometry: { type: 'Point', coordinates: c },
     properties: { r, th, color: color ?? WINDOW_COLORS[Math.floor(hash(i + 3) * WINDOW_COLORS.length)] },
   };
 }
@@ -99,21 +84,9 @@ export function farmLights(buildings: Building[], footprint: (b: Building) => Po
 }
 
 /** Night layers: a shade over the ground, then house, farm and street lights, plus car lights under the cars. */
-export function addNightLayers(m: MLMap, mpp: (z: number) => number, before: string, carsLayer: string, carGlowSize: unknown) {
+export function addNightLayers(m: MLMap, lat: number, before: string, carsLayer: string, carGlowSize: unknown) {
   // Lights scale with the map like real objects, but a little larger when zoomed out so towns still twinkle.
-  const metres = (r: number | unknown[]) => [
-    'interpolate',
-    ['exponential', 2],
-    ['zoom'],
-    11,
-    ['max', 1, ['*', r, 4 / mpp(11)]],
-    15,
-    ['*', r, 1.3 / mpp(15)],
-    18,
-    ['*', r, 1 / mpp(18)],
-    22,
-    ['*', r, 1 / mpp(22)],
-  ];
+  const metres = (r: Expr) => metresExpr(lat, r, LIGHT_BOOST, 1);
   const now = { duration: 0, delay: 0 }; // opacity follows the clock every frame; no extra easing
   // A fill over the whole world rather than a background layer, which would hide the imagery.
   m.addSource('night-shade', {

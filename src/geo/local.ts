@@ -9,8 +9,14 @@ export interface LocalFrame {
   ky: number;
 }
 
+/** Metres per degree of longitude and latitude at latitude `lat` (spherical, fine at field scale). */
+export function metresPerDeg(lat: number): [number, number] {
+  return [Math.cos((lat * Math.PI) / 180) * 111_320, 110_540];
+}
+
 export function frameAt(lon0: number, lat0: number): LocalFrame {
-  return { lon0, lat0, kx: Math.cos((lat0 * Math.PI) / 180) * 111_320, ky: 110_540 };
+  const [kx, ky] = metresPerDeg(lat0);
+  return { lon0, lat0, kx, ky };
 }
 
 export function toLocal(fr: LocalFrame, [lon, lat]: number[]): XY {

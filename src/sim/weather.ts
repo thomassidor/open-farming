@@ -1,23 +1,34 @@
 import type { JobKind } from './data';
 import { WET_SOIL } from './data';
-import type { GameState, Weather } from './state';
+import type { Weather, World } from './state';
+import { SEASON_MONTHS, inMonths } from './calendar';
 import { rand, randn } from './rng';
 
 // Rough Zealand climate: mean temperature and rain chance per month.
 const MEAN_TEMP = [1, 1, 3, 7, 12, 15, 18, 17.5, 14, 9.5, 5, 2];
 const RAIN_CHANCE = [0.45, 0.38, 0.38, 0.3, 0.3, 0.32, 0.35, 0.38, 0.4, 0.45, 0.5, 0.5];
 
-export function rollWeather(s: GameState, month: number) {
-  const temp = Math.round((MEAN_TEMP[month - 1] + randn(s) * 3) * 10) / 10;
-  const r = rand(s);
+/** More dry days in a row than this, in summer, is a drought. */
+export const DROUGHT_DRY_DAYS = 12;
+
+/** True if a run of `dryDays` dry days is a drought in this month: it slows growth and weakens crops. */
+export function isDroughtDay(month: number, dryDays: number): boolean {
+  return dryDays > DROUGHT_DRY_DAYS && inMonths(month, SEASON_MONTHS.summer);
+}
+
+export { WEATHER_ICON } from './labels';
+
+export function rollWeather(w: World, month: number) {
+  const temp = Math.round((MEAN_TEMP[month - 1] + randn(w) * 3) * 10) / 10;
+  const r = rand(w);
   let kind: Weather;
   if (r < RAIN_CHANCE[month - 1]) {
     if (temp < 0.5) kind = 'snow';
-    else kind = rand(s) < 0.1 ? 'storm' : 'rain';
+    else kind = rand(w) < 0.1 ? 'storm' : 'rain';
   } else if (temp < -0.5) kind = 'frost';
-  else kind = rand(s) < 0.5 ? 'sun' : 'cloud';
-  const dryDays = kind === 'rain' || kind === 'storm' || kind === 'snow' ? 0 : s.weather.dryDays + 1;
-  s.weather = { kind, temp, dryDays, soilMoisture: nextMoisture(s.weather.soilMoisture ?? 0.5, kind) };
+  else kind = rand(w) < 0.5 ? 'sun' : 'cloud';
+  const dryDays = kind === 'rain' || kind === 'storm' || kind === 'snow' ? 0 : w.weather.dryDays + 1;
+  w.weather = { kind, temp, dryDays, soilMoisture: nextMoisture(w.weather.soilMoisture ?? 0.5, kind) };
 }
 
 /**
@@ -44,11 +55,3 @@ export function canWork(w: { kind: Weather; soilMoisture: number }, job: JobKind
   return weatherBlock(w, job) === null;
 }
 
-export const WEATHER_ICON: Record<Weather, string> = {
-  sun: '☀️',
-  cloud: '⛅',
-  rain: '🌧️',
-  storm: '⛈️',
-  snow: '🌨️',
-  frost: '❄️',
-};

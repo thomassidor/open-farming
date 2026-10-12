@@ -1,6 +1,7 @@
 // Road network for farm machines: public roads plus farm tracks, with shortest routes.
 import type { FeatureCollection, LineString } from 'geojson';
-import type { XY } from './local';
+import { metresPerDeg, type XY } from './local';
+import { DRIVABLE } from './roadKinds';
 
 /** A route as lon/lat points with cumulative distance in metres (the shape `pathPoint` walks). */
 export interface Polyline {
@@ -9,42 +10,66 @@ export interface Polyline {
   length: number;
 }
 
-/** Machines use tracks too; footpaths are left out. */
-const DRIVABLE = new Set(['major', 'minor', 'track']);
+/** A road between two neighbouring graph nodes. */
+export interface GraphEdge<K extends string = string> {
+  to: number;
+  kind: K;
+  /** Length in metres. */
+  len: number;
+}
+
+/** Road vertices as nodes (shared vertices are junctions), with edges both ways. */
+export interface RoadGraph<K extends string = string> {
+  nodes: XY[];
+  adj: GraphEdge<K>[][];
+  /** Each road segment once, in the direction it was drawn. */
+  segments: { from: number; edge: GraphEdge<K> }[];
+}
+
+/** Build the graph of the roads whose kind is in `kinds`; `kx`, `ky` are metres per degree. */
+export function buildGraph<K extends string>(roads: FeatureCollection<LineString, { kind: string }>, kinds: readonly K[], kx: number, ky: number): RoadGraph<K> {
+  const g: RoadGraph<K> = { nodes: [], adj: [], segments: [] };
+  const index = new Map<string, number>();
+  const node = (c: number[]) => {
+    const k = `${c[0]},${c[1]}`;
+    let i = index.get(k);
+    if (i === undefined) {
+      i = g.nodes.length;
+      index.set(k, i);
+      g.nodes.push([c[0], c[1]]);
+      g.adj.push([]);
+    }
+    return i;
+  };
+  for (const f of roads.features) {
+    const kind = f.properties.kind as K;
+    if (!kinds.includes(kind)) continue;
+    const cs = f.geometry.coordinates;
+    for (let i = 1; i < cs.length; i++) {
+      const a = node(cs[i - 1]), b = node(cs[i]);
+      if (a === b) continue;
+      const [pa, pb] = [g.nodes[a], g.nodes[b]];
+      const len = Math.hypot((pb[0] - pa[0]) * kx, (pb[1] - pa[1]) * ky);
+      const ab: GraphEdge<K> = { to: b, kind, len };
+      g.adj[a].push(ab);
+      g.adj[b].push({ to: a, kind, len });
+      g.segments.push({ from: a, edge: ab });
+    }
+  }
+  return g;
+}
 
 export class RoadNet {
-  readonly nodes: XY[] = [];
-  private adj: { to: number; len: number }[][] = [];
+  readonly nodes: XY[];
+  private adj: GraphEdge[][];
   /** Nodes of the largest connected network: snapping elsewhere could strand a machine on an isolated track. */
   private main: number[] = [];
   private kx: number;
-  private readonly ky = 110_540;
+  private ky: number;
 
   constructor(roads: FeatureCollection<LineString, { kind: string }>, lat: number) {
-    this.kx = Math.cos((lat * Math.PI) / 180) * 111_320;
-    const index = new Map<string, number>();
-    const node = (c: number[]) => {
-      const k = `${c[0]},${c[1]}`;
-      let i = index.get(k);
-      if (i === undefined) {
-        i = this.nodes.length;
-        index.set(k, i);
-        this.nodes.push([c[0], c[1]]);
-        this.adj.push([]);
-      }
-      return i;
-    };
-    for (const f of roads.features) {
-      if (!DRIVABLE.has(f.properties.kind)) continue;
-      const cs = f.geometry.coordinates;
-      for (let i = 1; i < cs.length; i++) {
-        const a = node(cs[i - 1]), b = node(cs[i]);
-        if (a === b) continue;
-        const len = this.dist(this.nodes[a], this.nodes[b]);
-        this.adj[a].push({ to: b, len });
-        this.adj[b].push({ to: a, len });
-      }
-    }
+    [this.kx, this.ky] = metresPerDeg(lat);
+    ({ nodes: this.nodes, adj: this.adj } = buildGraph(roads, DRIVABLE, this.kx, this.ky));
     this.main = this.largestComponent();
   }
 

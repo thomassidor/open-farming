@@ -1,0 +1,73 @@
+{
+  "seed": 1234567,
+  "rng": 987654321,
+  "hour": 2000,
+  "money": 412350.5,
+  "loan": 0,
+  "homeFieldId": "f1",
+  "fields": {
+    "f1": {
+      "id": "f1",
+      "tenure": "owned",
+      "ha": 10,
+      "soil": 0.8,
+      "perimeterM": 1300,
+      "value": 1288000,
+      "fenced": false,
+      "status": "growing",
+      "crop": "springBarley",
+      "growth": 0.42,
+      "health": 0.96,
+      "sowFactor": 1,
+      "ripeDays": 0,
+      "jobId": null
+    },
+    "f2": {
+      "id": "f2",
+      "tenure": "leased",
+      "ha": 5,
+      "soil": 0.6,
+      "perimeterM": 900,
+      "value": 609000,
+      "fenced": true,
+      "status": "grass",
+      "crop": "grass",
+      "growth": 0.62,
+      "health": 1,
+      "sowFactor": 1,
+      "ripeDays": 0,
+      "jobId": "j7"
+    }
+  },
+  "jobs": {
+    "j7": {
+      "id": "j7",
+      "fieldId": "f2",
+      "kind": "mow",
+      "crop": "grass",
+      "contractor": true,
+      "machineIds": [],
+      "progress": 0.3,
+      "rate": 0.5,
+      "sprite": "tractor",
+      "width": 3
+    }
+  },
+  "machines": [
+    { "id": "m3", "type": "tractorSmall", "boughtFor": 420000, "jobId": null },
+    { "id": "m4", "type": "plow", "boughtFor": 75000, "jobId": null }
+  ],
+  "herds": [
+    { "id": "h5", "species": "sheep", "count": 12, "health": 0.9, "location": { "kind": "field", "id": "f2" }, "birthAcc": 0 }
+  ],
+  "buildings": [{ "id": "b2", "type": "farmhouse", "fieldId": "f1", "lon": 11.88, "lat": 55.7, "rotation": 0 }],
+  "storage": { "wheat": 0, "barley": 20, "oats": 0, "rapeseed": 0, "potatoes": 0, "hay": 5 },
+  "priceDrift": { "wheat": 1.02, "barley": 0.97, "oats": 1, "rapeseed": 1.1, "potatoes": 0.95, "hay": 1 },
+  "livestockDrift": 1.01,
+  "weather": { "kind": "cloud", "temp": 9.5, "dryDays": 2 },
+  "log": [
+    { "t": 1990, "msg": "Bought 12 sheep.", "kind": "money" },
+    { "t": 1996, "msg": "Mowing ordered from a contractor.", "kind": "info" }
+  ],
+  "nextId": 8
+}
