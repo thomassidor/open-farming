@@ -1,4 +1,4 @@
-import { BUILDINGS, CATCH_CROP_N, CROPS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, type CropId } from './data';
+import { BUILDINGS, CATCH_CROP_N, CROPS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
 import { inWindow, type GameDate } from './calendar';
 import { log, tuning, type FieldState, type GameState } from './state';
 
@@ -260,6 +260,39 @@ export function clearHarvest(f: FieldState, crop: CropId) {
   f.growth = 0;
   f.health = 1;
   clearPressure(f);
+}
+
+/** True if harvesting this crop leaves straw worth baling (combined cereals, not chopped maize). */
+export function leavesStraw(crop: CropId | null): boolean {
+  return !!crop && CROPS[crop].family === 'cereal' && CROPS[crop].harvestWith === 'combine';
+}
+
+/** What came off a field: tonnes of the crop's product, its quality, and tonnes of baled straw. */
+export interface Harvest {
+  crop: CropId;
+  tonnes: number;
+  quality: number;
+  straw: number;
+}
+
+/**
+ * Bring in the crop on a field, or take a cut of grass with `mow`. Shared by the player and the
+ * neighbours: it settles the field (nitrogen taken out, straw baled or chopped back in, stubble
+ * or short grass left) and returns what came off, for the caller to store, sell and log.
+ */
+export function harvestField(s: GameState, f: FieldState, how: { mow?: boolean; bale?: boolean } = {}): Harvest {
+  const c = CROPS[f.crop!];
+  // Measured before the field is touched: what is taken out below lowers the next crop, not this one.
+  const tonnes = expectedYield(s, f);
+  const quality = harvestQuality(f);
+  const straw = !how.mow && how.bale && leavesStraw(c.id) ? STRAW_PER_HA * effectiveHa(s, f) * f.health : 0;
+  addNitrogen(f, -c.nUse);
+  if (!how.mow && leavesStraw(c.id) && !how.bale) addNitrogen(f, STRAW_CHOPPED_N); // chopped straw goes back into the soil
+  if (how.mow) {
+    f.growth = 0.08;
+    f.sowFactor = 1; // a poor sowing only thins the first cut
+  } else clearHarvest(f, c.id);
+  return { crop: c.id, tonnes, quality, straw };
 }
 
 /** Initial state when a field is acquired, based on what's really growing there. */

@@ -3,8 +3,8 @@ import { COMMODITIES, CROPS, ECONOMY, HOEING, LIME, N_MAX, SPECIES, SPRAYS, SPRE
 import { buildFence, buyField, fieldPrice, leaseField, releaseField, setSowReminder } from '../sim/commands';
 import { annualLease, fenceCost, formatMoney, landPrice, organicStatus } from '../sim/economy';
 import { diseaseName, exposed, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
-import { BREAK_CROP_BONUS, effectiveHa, expectedYield, rotationFactor, stageLabel } from '../sim/crops';
-import { JOB_LABEL, jobBlocker, jobStint, jobWorking, leavesStraw, manureNeeded, quoteJob, startJob, type JobOpts } from '../sim/jobs';
+import { BREAK_CROP_BONUS, effectiveHa, expectedYield, leavesStraw, rotationFactor, stageLabel } from '../sim/crops';
+import { JOB_LABEL, jobBlocker, jobStint, jobWorking, manureNeeded, quoteJob, startJob, type JobOpts } from '../sim/jobs';
 import { dispatchFor } from '../geo/dispatch';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { herdsAt, stocking } from '../sim/animals';

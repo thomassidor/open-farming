@@ -6,11 +6,11 @@
 // buildings or animals. Once a month a neighbour pays its bills and may buy or lease one more field
 // from the nearby ones the geo layer listed for it. Each neighbour draws from its own random
 // stream, so a game without neighbours rolls exactly the same weather and prices as before.
-import { CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROP_PROTECTION_PER_HA, CROPS, ECONOMY, SPREADS, STRAW_CHOPPED_N, type CropId } from './data';
+import { CROP_PROTECTION_PER_HA, CROPS, ECONOMY, SPREADS, type CropId } from './data';
 import { inWindow, type GameDate } from './calendar';
-import { addLime, addNitrogen, clearHarvest, expectedYield, fertilityFactor, growFieldDay, harvestQuality, isDrought, limeFactor, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
-import { annualLease, areaPaymentFor, creditLine, formatMoney, landPrice, price, startBudget, startLoanInstalment } from './economy';
-import { contractorWait, leavesStraw } from './jobs';
+import { addLime, addNitrogen, fertilityFactor, growFieldDay, harvestField, isDrought, limeFactor, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
+import { areaPaymentFor, contractorPerHa, creditLine, formatMoney, landPrice, monthlyCharges, ownedLandValue, price, reduceLoan, startBudget } from './economy';
+import { contractorWait, inputPerHa } from './jobs';
 import { makeField } from './fields';
 import { playerNetWorth } from './finance';
 import { rand } from './rng';
@@ -132,7 +132,7 @@ function cropMargin(s: GameState, f: FieldState, crop: CropId): number {
   const c = CROPS[crop];
   const tonnes =
     c.baseYield * soilFactor(f.soil, c.soilWeight) * fertilityFactor(f.nitrogen) * limeFactor(f, crop) * rotationFactor(f.history, crop, tuning(s).rotationPenalty);
-  return tonnes * price(s, c.product) - c.seedCostPerHa - harvestCostPerHa(crop);
+  return tonnes * price(s, c.product) - c.seedCostPerHa - contractorPerHa('harvest', crop);
 }
 
 /** A neighbour only plans for a crop whose window opens within this many days: no field stands bare for a season. */
@@ -168,12 +168,14 @@ function maybeSow(s: GameState, r: Rival, f: FieldState, doy: number) {
   const fertilise = f.nitrogen < STYLE[r.temper].fertiliseBelow;
   const lime = f.lime < LIME_BELOW;
   // Neighbours always spray, so their crops stay clean; it is part of the cost of sowing.
-  const spread = (p: number) => CONTRACTOR_PER_HA.spread + p;
-  r.money -=
-    f.ha *
-    (CONTRACTOR_PER_HA.plow + CONTRACTOR_PER_HA.sow + CROPS[crop].seedCostPerHa + CROP_PROTECTION_PER_HA +
-      (fertilise ? spread(SPREADS.fertiliser.perHa) : 0) +
-      (lime ? spread(SPREADS.lime.perHa) : 0));
+  const spread = (source: 'fertiliser' | 'lime') => contractorPerHa('spread') + inputPerHa('spread', null, { source });
+  rivalPay(
+    r,
+    -f.ha *
+      (contractorPerHa('plow') + contractorPerHa('sow') + inputPerHa('sow', crop, {}) + CROP_PROTECTION_PER_HA +
+        (fertilise ? spread('fertiliser') : 0) +
+        (lime ? spread('lime') : 0)),
+  );
   plowField(f);
   if (fertilise) {
     addNitrogen(f, SPREADS.fertiliser.n);
@@ -184,8 +186,9 @@ function maybeSow(s: GameState, r: Rival, f: FieldState, doy: number) {
   r.work[f.id] = { kind: 'sow', crop, doneHour: s.hour + contractorWait(s, 'sow', doy) + 24 + Math.floor(rand(r) * 48) };
 }
 
-function harvestCostPerHa(crop: CropId): number {
-  return CROPS[crop].harvestWith === 'potatoHarvester' ? CONTRACTOR_POTATO_HARVEST_PER_HA : CONTRACTOR_PER_HA.harvest;
+/** Money in (or out, if negative) of a neighbour's account. They keep no ledger, unlike the player. */
+function rivalPay(r: Rival, amount: number) {
+  r.money += amount;
 }
 
 function finishWork(s: GameState, r: Rival, f: FieldState, w: RivalWork) {
@@ -195,13 +198,11 @@ function finishWork(s: GameState, r: Rival, f: FieldState, w: RivalWork) {
     return;
   }
   if (f.status !== 'ripe' || !f.crop) return;
-  const c = CROPS[f.crop];
-  const t = expectedYield(s, f);
-  r.money += t * price(s, c.product) * harvestQuality(f) - harvestCostPerHa(c.id) * f.ha;
-  r.harvestedT += t;
-  addNitrogen(f, -c.nUse);
-  if (leavesStraw(c.id)) addNitrogen(f, STRAW_CHOPPED_N);
-  clearHarvest(f, c.id);
+  const ha = f.ha;
+  // Sold straight off the field; the straw is chopped back in.
+  const h = harvestField(s, f);
+  rivalPay(r, h.tonnes * price(s, CROPS[h.crop].product) * h.quality - contractorPerHa('harvest', h.crop) * ha);
+  r.harvestedT += h.tonnes;
 }
 
 // ---------- monthly: bills and land ----------
@@ -209,21 +210,18 @@ function finishWork(s: GameState, r: Rival, f: FieldState, w: RivalWork) {
 /** On the first of each month, after the player's bills. */
 export function monthlyRivals(s: GameState, d: GameDate) {
   for (const r of s.rivals) {
-    const fields = Object.values(r.fields);
-    const lease = fields.filter((f) => f.tenure === 'leased').reduce((a, f) => a + annualLease(f.value) / 12, 0);
-    r.money -= lease + (r.loan * ECONOMY.loanInterest) / 12;
-    const due = startLoanInstalment(r.startLoanLeft, r.loan);
-    r.money -= due;
-    r.loan -= due;
-    r.startLoanLeft -= due;
-    if (d.month === 12) r.money += areaPaymentFor(fields);
+    const { lease, interest, instalment } = monthlyCharges(r.fields, r.loan, r.startLoanLeft);
+    rivalPay(r, -(lease + interest));
+    rivalPay(r, -instalment);
+    reduceLoan(r, instalment);
+    if (d.month === 12) rivalPay(r, areaPaymentFor(Object.values(r.fields)));
     settleDebts(s, r);
     expand(s, r);
   }
 }
 
 function ownedValue(r: Rival): number {
-  return Object.values(r.fields).reduce((a, f) => a + (f.tenure === 'owned' ? f.value : 0), 0);
+  return ownedLandValue(r.fields);
 }
 
 /** The same credit line the player gets: a base plus a share of the land owned. */
@@ -244,9 +242,8 @@ function settleDebts(s: GameState, r: Rival) {
   if (r.money < 0) shed(s, r);
   else if (r.loan > 0 && r.money > 2 * reserve) {
     const pay = Math.min(r.loan, r.money - 1.5 * reserve);
-    r.loan -= pay;
-    r.money -= pay;
-    r.startLoanLeft = Math.max(0, r.startLoanLeft - pay);
+    reduceLoan(r, pay);
+    rivalPay(r, -pay);
   }
 }
 

@@ -3,8 +3,6 @@ import {
   DAMP_QUALITY_LOSS,
   DAMP_SOIL,
   DRYING_PER_T,
-  CONTRACTOR_PER_HA,
-  CONTRACTOR_POTATO_HARVEST_PER_HA,
   COMMODITIES,
   CROPS,
   MACHINES,
@@ -13,8 +11,7 @@ import {
   SPRAYS,
   SPREADS,
   SPREAD_UNTIL_GROWTH,
-  STRAW_CHOPPED_N,
-  STRAW_PER_HA,
+  QUALITY,
   implementFor,
   type CropId,
   type JobKind,
@@ -22,8 +19,8 @@ import {
   type SprayProduct,
 } from './data';
 import { isWorkHour, toDate } from './calendar';
-import { addMoney, gradeLabel, organicStatus, sellDirect, store } from './economy';
-import { addLime, addNitrogen, clearHarvest, effectiveHa, expectedYield, harvestQuality, plowField, prepareSowing, sowField } from './crops';
+import { addMoney, contractorPerHa, formatMoney, gradeLabel, organicStatus, sellDirect, store } from './economy';
+import { addLime, addNitrogen, effectiveHa, harvestField, leavesStraw, plowField, prepareSowing, sowField } from './crops';
 import { applyHoeing, applySpray, hoeBlocker, seedWeeds, sprayBlocker } from './protection';
 import { canWork } from './weather';
 import { goalEvent } from './goals';
@@ -36,11 +33,6 @@ export interface JobOpts {
   source?: SpreadSource;
   product?: SprayProduct;
   bale?: boolean;
-}
-
-/** True if harvesting this crop leaves straw worth baling (combined cereals, not chopped maize). */
-export function leavesStraw(crop: CropId | null): boolean {
-  return !!crop && CROPS[crop].family === 'cereal' && CROPS[crop].harvestWith === 'combine';
 }
 
 /** What goes on the field with a job and is bought for it: seed, fertiliser, lime or spray, per hectare. */
@@ -164,7 +156,7 @@ export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor:
   const seed = inputPerHa(kind, crop, opts) * ha;
   const bale = kind === 'harvest' && !!opts.bale && leavesStraw(f.crop);
   if (contractor) {
-    const perHa = (implType === 'potatoHarvester' ? CONTRACTOR_POTATO_HARVEST_PER_HA : CONTRACTOR_PER_HA[kind]) + (bale ? BALE_CONTRACTOR_PER_HA : 0);
+    const perHa = contractorPerHa(kind, f.crop) + (bale ? BALE_CONTRACTOR_PER_HA : 0);
     const waitHours = contractorWait(s, kind, toDate(s.hour).dayOfYear);
     return { cost: Math.round(perHa * ha + seed), hours: ha / impl.capacity, waitHours, available: true, machineIds: [] };
   }
@@ -304,18 +296,18 @@ function completeJob(s: GameState, jobId: string) {
     case 'harvest':
     case 'mow': {
       const crop = CROPS[f.crop!];
-      const t = expectedYield(s, f);
+      const { tonnes: t, quality, straw } = harvestField(s, f, { mow: job.kind === 'mow', bale: job.bale });
       // Grain combined off wet ground has to be dried, and loses a little quality.
       const damp = job.kind === 'harvest' && crop.harvestWith === 'combine' && s.weather.soilMoisture > DAMP_SOIL;
-      const q = Math.max(0.8, harvestQuality(f) - (damp ? DAMP_QUALITY_LOSS : 0));
+      const q = Math.max(QUALITY.min, quality - (damp ? DAMP_QUALITY_LOSS : 0));
       if (damp) {
         addMoney(s, -t * DRYING_PER_T, 'Drying');
-        log(s, `The ${crop.name.toLowerCase()} came in damp and had to be dried (${Math.round(t * DRYING_PER_T).toLocaleString('da-DK')} kr).`);
+        log(s, `The ${crop.name.toLowerCase()} came in damp and had to be dried (${formatMoney(t * DRYING_PER_T)}).`);
       }
       if (COMMODITIES[crop.product].direct) {
         // Sugar beet goes straight from the field to the factory.
         const income = sellDirect(s, crop.product, t, q);
-        log(s, `Harvested ${t.toFixed(1)} t of ${crop.name.toLowerCase()} and delivered it to the factory for ${Math.round(income).toLocaleString('da-DK')} kr.`, 'good');
+        log(s, `Harvested ${t.toFixed(1)} t of ${crop.name.toLowerCase()} and delivered it to the factory for ${formatMoney(income)}.`, 'good');
       } else {
         const kept = store(s, crop.product, t, q);
         const overflow = t - kept;
@@ -327,23 +319,13 @@ function completeJob(s: GameState, jobId: string) {
           'good',
         );
       }
-      addNitrogen(f, -crop.nUse);
       if (job.kind === 'harvest') {
         goalEvent(s, { kind: 'harvest', tonnes: t });
         addHarvested(s, t);
       }
-      if (job.kind === 'harvest' && leavesStraw(crop.id)) {
-        if (job.bale) {
-          const straw = STRAW_PER_HA * effectiveHa(s, f) * f.health;
-          const keptStraw = store(s, 'straw', straw);
-          log(s, `Baled ${straw.toFixed(1)} t of straw${straw - keptStraw > 0.05 ? `; ${(straw - keptStraw).toFixed(1)} t sold, as storage is full` : ''}.`);
-        } else addNitrogen(f, STRAW_CHOPPED_N); // chopped straw goes back into the soil
-      }
-      if (job.kind === 'mow') {
-        f.growth = 0.08;
-        f.sowFactor = 1; // a poor sowing only thins the first cut
-      } else {
-        clearHarvest(f, crop.id);
+      if (straw > 0) {
+        const keptStraw = store(s, 'straw', straw);
+        log(s, `Baled ${straw.toFixed(1)} t of straw${straw - keptStraw > 0.05 ? `; ${(straw - keptStraw).toFixed(1)} t sold, as storage is full` : ''}.`);
       }
       s.flags.harvested = true;
       break;

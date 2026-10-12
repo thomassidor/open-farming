@@ -1,6 +1,6 @@
 // Player actions. Each returns an error message, or null on success.
 import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, WEANER_PRICE, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
-import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
+import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
 import { herdsAt, spaceFor } from './animals';
 import { rollWeather } from './weather';
@@ -342,9 +342,7 @@ export function repayLoan(s: GameState, amount: number): string | null {
   const a = Math.min(amount, s.loan);
   if (a <= 0) return null;
   if (s.money < a) return 'Not enough money.';
-  s.loan -= a;
-  // Paying early goes off the start loan first, so its instalments end sooner.
-  s.startLoanLeft = Math.max(0, s.startLoanLeft - a);
+  reduceLoan(s, a);
   addMoney(s, -a, 'Loan');
   log(s, `Repaid ${formatMoney(a)} of your loan.`, 'money');
   return null;

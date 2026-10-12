@@ -4,14 +4,14 @@ import { acceptContract, buildFence, buyAnimals, buyField, leaseField, buyMachin
 import { contractorWait, jobBlocker, jobPhase, jobStint, jobWorking, quoteJob, startJob } from './jobs';
 import { tickHour, tickHours } from './tick';
 import { canWork, nextMoisture } from './weather';
-import { DRIFT_MAX, DRIFT_MIN, MONTHS_KEPT, addMoney, annualLease, landPrice, areaPayment, maxLoan, startBudget, fenceCost, gradeLabel, organicStatus, price, repairCost, resaleValue, salePrice, storageCapacity, store, updateMarket } from './economy';
+import { DRIFT_MAX, DRIFT_MIN, MONTHS_KEPT, addMoney, annualLease, contractorPerHa, landPrice, areaPayment, maxLoan, startBudget, fenceCost, gradeLabel, organicStatus, price, repairCost, resaleValue, salePrice, storageCapacity, store, updateMarket } from './economy';
 import { dailyCrops, effectiveHa, expectedYield, harvestQuality, limeFactor, pollinationFactor, rotationFactor, soilFactor } from './crops';
 import { outbreakReduction } from './protection';
 import { OFFER_DAYS } from './contracts';
 import { goalEvent } from './goals';
 import { CATEGORY_GROUPS, WEEKS_KEPT, playerNetWorth, sampleFinance, statement, yearResult } from './finance';
 import { inWindow, monthIndex, toDate } from './calendar';
-import { AREA_PAYMENT_PER_HA, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WEANER_PRICE, WET_SOIL } from './data';
+import { AREA_PAYMENT_PER_HA, COMMODITIES, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WEANER_PRICE, WET_SOIL } from './data';
 import { manureCapacity, spaceFor } from './animals';
 import { deserialize, serialize } from '../save/persistence';
 import { checkMilestones, learnNode, unlockAll, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
@@ -1122,8 +1122,7 @@ describe('more crops, animals, fertilisers and crop care', () => {
   /** Margin per hectare from the data alone: an ideal crop at base price, less seed and the contractor's harvest. */
   function margin(crop: CropId, soil: number): number {
     const c = CROPS[crop];
-    const harvest = c.harvestWith === 'potatoHarvester' ? CONTRACTOR_POTATO_HARVEST_PER_HA : CONTRACTOR_PER_HA.harvest;
-    return c.baseYield * soilFactor(soil, c.soilWeight) * COMMODITIES[c.product].basePrice - c.seedCostPerHa - harvest;
+    return c.baseYield * soilFactor(soil, c.soilWeight) * COMMODITIES[c.product].basePrice - c.seedCostPerHa - contractorPerHa('harvest', crop);
   }
 
   /** Plough, wait for the sowing window, sow and grow a crop to ripeness on the home field. */
