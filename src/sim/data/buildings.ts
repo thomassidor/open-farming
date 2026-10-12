@@ -86,6 +86,36 @@ export const WING_SLOTS: Record<WingSide, { x: number; y: number; turn: number }
   back: { x: 0, y: 33, turn: 0 },
 };
 
+/**
+ * The gravel yard round the farmstead: it reaches `margin` metres past the house, its courtyard
+ * and the sides kept for wings, with rounded corners, and its edge wanders by up to `wobble`
+ * metres so it looks laid by hand (drawn by `geo/farmstead.yardOutline`).
+ */
+export const YARD = { margin: 6, wobble: 1.2 };
+
+/** The box (metres, in the farmhouse's frame) round the house, its courtyard and the wing sides `slots`. */
+export function farmsteadBox(slots: readonly WingSide[] = []): { x0: number; y0: number; x1: number; y1: number } {
+  const [hw, hh] = BUILDINGS.farmhouse.size;
+  let [x0, y0, x1, y1] = [-hw / 2, -hh / 2, hw / 2, hh / 2];
+  const grow = (cx: number, cy: number, w: number, h: number) => {
+    [x0, y0, x1, y1] = [Math.min(x0, cx - w / 2), Math.min(y0, cy - h / 2), Math.max(x1, cx + w / 2), Math.max(y1, cy + h / 2)];
+  };
+  grow(COURTYARD.x, COURTYARD.y, COURTYARD.w, COURTYARD.h);
+  for (const side of slots) {
+    const s = WING_SLOTS[side];
+    const turned = s.turn % 180 !== 0;
+    grow(s.x, s.y, turned ? WING_SIZE[1] : WING_SIZE[0], turned ? WING_SIZE[0] : WING_SIZE[1]);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** Square metres the farmstead's yard takes: its box grown by `YARD.margin`, with rounded corners. */
+export function yardArea(slots: readonly WingSide[] = []): number {
+  const b = farmsteadBox(slots);
+  const m = YARD.margin;
+  return (b.x1 - b.x0 + 2 * m) * (b.y1 - b.y0 + 2 * m) - (4 - Math.PI) * m * m;
+}
+
 /** What the farmstead's wings do: see `farmstead.ts`. */
 export const FARMSTEAD = {
   /** Workshop: a service costs this share of the usual, and a breakdown takes this share of the time, with no call-out. */

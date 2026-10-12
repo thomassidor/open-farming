@@ -230,6 +230,63 @@ export const gravel: Shape = {
   },
 };
 
+/** The courtyard: old field-stone cobbles (brosten), as a seamless fill tile. */
+export const COBBLES_PX = 48;
+export const cobbles: Shape = {
+  w: COBBLES_PX,
+  h: COBBLES_PX,
+  draw(g) {
+    g.fillStyle = '#8a8172';
+    g.fillRect(0, 0, COBBLES_PX, COBBLES_PX);
+    // Staggered rows of rounded stones in greys and warm browns; stones at the edge wrap round.
+    const rows = 6, per = 6, sw = COBBLES_PX / per, sh = COBBLES_PX / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < per; c++) {
+        const i = r * 16 + c + 1;
+        const x = c * sw + (r % 2 ? sw / 2 : 0) + (hash(i + 40) - 0.5) * 1.2;
+        const y = r * sh + sh / 2 + (hash(i + 80) - 0.5) * 1.2;
+        const tone = hash(i + 120);
+        g.fillStyle = tone < 0.35 ? '#a9a294' : tone < 0.7 ? '#bdb3a0' : '#9c8d78';
+        // Drawn again a tile away, so a stone cut by one edge carries on at the other.
+        for (const dx of [-COBBLES_PX, 0, COBBLES_PX]) for (const dy of [-COBBLES_PX, 0, COBBLES_PX]) ellipse(g, x + dx, y + dy, sw * 0.42, sh * 0.4);
+      }
+    }
+    speckle(g, COBBLES_PX, 'rgba(255,255,255,0.25)', 30, 211, 0.6);
+  },
+};
+
+/**
+ * A farm driveway seen from above, for a line pattern: x runs along the drive, y across it. Gravel
+ * with two worn wheel tracks, a thin strip of grass between them and ragged grassy edges.
+ */
+export const DRIVE_PX = { w: 64, h: 32 };
+export const driveGravel: Shape = {
+  w: DRIVE_PX.w,
+  h: DRIVE_PX.h,
+  draw(g) {
+    const { w, h } = DRIVE_PX;
+    g.fillStyle = '#c4b490';
+    g.fillRect(0, 0, w, h);
+    speckle(g, w, '#a8977a', 90, 307, 0.8);
+    speckle(g, w, '#ddd0b2', 70, 409, 0.7);
+    // Wheel tracks: darker, packed gravel.
+    g.fillStyle = 'rgba(120,104,78,0.45)';
+    g.fillRect(0, h * 0.22, w, h * 0.16);
+    g.fillRect(0, h * 0.62, w, h * 0.16);
+    // A broken strip of grass down the middle, and grass creeping in at the edges.
+    for (let i = 0; i < 18; i++) {
+      g.fillStyle = hash(i + 500) < 0.5 ? '#7d9550' : '#8fa65c';
+      ellipse(g, (i / 18) * w + hash(i + 520) * 3, h * 0.5 + (hash(i + 540) - 0.5) * 2, 1.6 + hash(i + 560), 1.2);
+    }
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = hash(i + 600) < 0.5 ? '#6f8a45' : '#86a05a';
+      const x = (i / 26) * w + hash(i + 620) * 2;
+      ellipse(g, x, hash(i + 640) * 2.5, 2 + hash(i + 660) * 1.5, 1.5);
+      ellipse(g, x + 1.3, h - hash(i + 680) * 2.5, 2 + hash(i + 700) * 1.5, 1.5);
+    }
+  },
+};
+
 /** The roof of a building type, sized from its footprint `[width, depth]` so it matches the placed outline. */
 export function roof(type: BuildingType): Shape {
   const [w, h] = BUILDINGS[type].size.map((m) => m * BUILDING_PX_PER_M);

@@ -9,7 +9,7 @@ import { courtyardFootprint, validatePlacement, validateWing } from './placement
 import { regionFromData } from './region';
 import { area as turfArea, booleanPointInPolygon, distance as turfDistanceKm, polygon as turfPolygon } from '@turf/turf';
 import { dispatchFor } from './dispatch';
-import { DRIVE_MIN_M, carvedField, driveway, plotParts } from './farmstead';
+import { DRIVE_MIN_M, carvedField, driveway, yardOutline } from './farmstead';
 
 const turfDistance = (a: [number, number], b: [number, number]) => turfDistanceKm(a, b, { units: 'meters' });
 
@@ -111,10 +111,10 @@ describe('regionContext', () => {
     // Nothing else may be built where a wing is kept.
     const slot = ctx.wingPose(house, house.slots![0]);
     expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'silo', fieldId: home.id, lon: slot.lon, lat: slot.lat, rotation }, ctx)).toBe('Too close to another building.');
-    // The field as farmed has the plot (and any driveway) taken out, and no work lane runs through the courtyard.
+    // The field as farmed has the yard (and any driveway) taken out, and no work lane runs through the courtyard.
     const net = dispatchFor(region).net;
     const carved = carvedField(region, net, home.id, s.farms.p1)!;
-    const plot = plotParts(house).reduce((a, p) => a + turfArea(p), 0);
+    const plot = turfArea(yardOutline(house));
     expect(turfArea(geo) - turfArea(carved.shape)).toBeGreaterThan(plot * 0.95);
     const yard = turfPolygon(courtyardFootprint(house).coordinates);
     expect(dispatchFor(region).fieldPath(home.id, s.farms.p1)!.coords.some((c) => booleanPointInPolygon(c, yard))).toBe(false);

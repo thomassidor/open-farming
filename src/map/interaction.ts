@@ -4,7 +4,7 @@ import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } f
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { BUILDINGS, WING_SIDES, type BuildingType, type WingSide } from '../sim/data';
 import type { Building } from '../sim/state';
-import { courtyardFootprint, footprint, validatePlacement, validateWing, wingFootprint, wingRoom } from '../geo/placement';
+import { courtyardFootprint, footprint, validatePlacement, validateWing, wingFootprint, wingRoom, yardOutline } from '../geo/placement';
 import { layDriveway } from '../geo/farmstead';
 import { dispatchFor } from '../geo/dispatch';
 import type { Region } from '../geo/region';
@@ -220,6 +220,8 @@ export class Interaction {
       for (const side of WING_SIDES.filter((x) => !wings.includes(x))) {
         shapes.push({ type: 'Feature', geometry: wingFootprint(spot, side), properties: { ok: room.includes(side), slot: true } });
       }
+      // The yard round it all, faintly, under the rest.
+      shapes.unshift({ type: 'Feature', geometry: yardOutline({ ...spot, slots: [...room, ...wings] }), properties: { ok, yard: true } });
       const drive = ok ? layDriveway(dispatchFor(this.region).net, { ...spot, slots: [...room, ...wings] }) : null;
       if (drive) shapes.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: drive }, properties: { ok: true } });
     }

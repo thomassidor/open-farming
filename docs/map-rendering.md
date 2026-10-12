@@ -45,12 +45,13 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
 | `hedges`, `hedges-crown` | `hedges` | Shelterbelts on any farm's fields: the field's outline drawn 2 m inside its edge (`insetOutline`, a polygon buffer made once per field and cached in `MapView`), a dark band with round bush dots on top, wider and darker as the hedge grows (`g`, in tenths so it redraws a few times a year). Width from `HEDGE.width` with `HEDGE_BOOST`. |
 | `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
-| `driveways` | `driveways` | Each farmhouse's driveway to the road (`geo/farmstead.driveway`). |
-| `yard-lawn`, `courtyards` | `courtyards` | Mown lawn on the sides kept for wings but not yet built, and every farmhouse's gravel courtyard (`courtyardFootprint`) in the `p-gravel` texture. |
+| `yard-gravel` | `courtyards` | Each farmstead's gravel yard (`yardShape`: `yardOutline` kept within the field), in the `p-gravel` texture. |
+| `driveways-verge`, `driveways` | `driveways` | Each farmhouse's driveway to the road (`geo/farmstead.driveway`): a soft darker verge under a `drive-gravel` line pattern (wheel tracks, a grass strip down the middle, grassy edges). |
+| `courtyards` | `courtyards` | Every farmhouse's cobbled courtyard (`courtyardFootprint`), in the `p-cobbles` texture. |
 | `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow (not under a pond). |
 | `buildings` | `farm-building-roofs` | Symbol layer: rotated roof sprite `bld-<type>` at the building centre. |
 | `night-shade`, `night-houses`, `night-farm`, `night-lamps`, `night-lamps-core` | `night-*` | Night overlay and lights (see below). Inserted before `ghost`. |
-| `ghost` | `ghost` | Building placement preview, green or red. A farmhouse shows its courtyard, its wings when it is moved, each side kept for a wing (paler; green where one fits) and, in `ghost-drive`, the driveway it would get; the Build panel previews a wing's side here too (`MapView.previewWing`). |
+| `ghost` | `ghost` | Building placement preview, green or red. A farmhouse shows its yard (faint), its courtyard, its wings when it is moved, each side kept for a wing (paler; green where one fits) and, in `ghost-drive`, the driveway it would get; the Build panel previews a wing's side here too (`MapView.previewWing`). |
 | `night-cars` | `traffic` | Headlight and tail-light glow under the cars. |
 | `traffic` | `traffic` | Ambient cars. |
 | `yards` | `yards` | Contractor yard signs (`mk-yard`), screen-sized. |
@@ -60,9 +61,9 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 Visual properties that change come from **feature-state** (cheap) or from rebuilding GeoJSON in `syncFarm` (only when `visualKey` changes). Each frame, `frame()` resends `entities`; `work` and `markers` only when they changed, and `traffic` only after the cars moved. While paused, nothing is resent unless the game changed.
 
 ## The farmyard on the ground (`geo/farmstead.ts`)
-- **The plot.** A farmhouse takes its footprint, its courtyard and the sides it keeps for wings (`plotParts`).
-- **The driveway.** If the plot is more than `DRIVE_MIN_M` from a drivable road, a straight track runs from the edge of the plot facing the road to the nearest point on one (`RoadNet.closestPoint`). It is worked out from the farmhouse and the roads, not saved, and cached by where the farmhouse stands; the placement preview lays it afresh as the mouse moves (`layDriveway`).
-- **Carved fields.** `carvedField(region, net, fieldId, farm)` is a field less the farm's plot and a `DRIVE_WIDTH_M` strip along its driveway (`turf.difference`, cached per field and farmhouse spot): the whole of what is left for the crop fill and the fence, and its largest piece for work routes (`Dispatch.fieldPath(fieldId, farm)`) and grazing (`Herds`). The driveway's strip isn't counted as built land in the sim (it is a few hundred square metres at most).
+- **The yard.** A farmhouse stands in a gravel yard (`yardOutline` in `geo/placement.ts`): the box round the house, its courtyard and the sides it keeps for wings (`farmsteadBox`), grown by `YARD.margin` with rounded corners, its edge pushed in and out by up to `YARD.wobble` with smooth noise seeded from where the house stands, so it looks laid by hand and the same every time. Nothing else may be built on it.
+- **The driveway.** If the yard is more than `DRIVE_MIN_M` from a drivable road, a straight track runs from the edge of the yard facing the road to the nearest point on one (`RoadNet.closestPoint`). It is worked out from the farmhouse and the roads, not saved, and cached by where the farmhouse stands; the placement preview lays it afresh as the mouse moves (`layDriveway`).
+- **Carved fields.** `carvedField(region, net, fieldId, farm)` is a field less the farm's yard and a `DRIVE_WIDTH_M` strip along its driveway (`turf.difference`, cached per field and farmhouse spot): the whole of what is left for the crop fill and the fence, and its largest piece for work routes (`Dispatch.fieldPath(fieldId, farm)`) and grazing (`Herds`). The driveway's strip isn't counted as built land in the sim (it is a few hundred square metres at most).
 
 ## Assets (`src/assets/`)
 Every picture in the game, on the map and in the UI, comes from one registry in `src/assets/index.ts`. Each asset has an id, a group, a size in CSS px, an optional real length in metres, and a draw function.

@@ -1,6 +1,7 @@
 import * as turf from '@turf/turf';
 import type { Feature, MultiLineString, Polygon } from 'geojson';
-import { BUILDINGS, COURTYARD, WING_SIDES, WING_SIZE, WING_SLOTS, type BuildingType, type WingSide } from '../sim/data';
+import { BUILDINGS, COURTYARD, WING_SIDES, WING_SIZE, WING_SLOTS, YARD, farmsteadBox, type BuildingType, type WingSide } from '../sim/data';
+import { hash01 } from './hash';
 import type { Building } from '../sim/state';
 import { frameAt, rotate, toLonLat, type XY } from './local';
 import type { Region } from './region';
@@ -53,10 +54,60 @@ export function wingFootprint(house: Spot, side: WingSide): Polygon {
   return rect(s, WING_SIZE[0], WING_SIZE[1]);
 }
 
-/** What a building's footprint may not touch: the farm's buildings, and its farmhouse's courtyard and the sides kept for wings. */
+/** Metres between points on the yard's edge. */
+const YARD_STEP_M = 2.5;
+
+/**
+ * The gravel yard round a farmstead: a rounded rectangle `YARD.margin` metres out from the house,
+ * its courtyard and the sides kept for wings, whose edge wanders a little so it looks laid by
+ * hand. The wander comes from where the house stands, so the yard looks the same every time.
+ */
+export function yardOutline(house: { lon: number; lat: number; rotation: number; slots?: readonly WingSide[] }): Polygon {
+  const b = farmsteadBox(house.slots);
+  const m = YARD.margin;
+  const [x0, y0, x1, y1] = [b.x0, b.y0, b.x1, b.y1];
+  // Walk the rounded rectangle anticlockwise: straight sides, quarter circles at the corners.
+  const pts: XY[] = [];
+  const side = (ax: number, ay: number, bx: number, by: number) => {
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / YARD_STEP_M));
+    for (let i = 0; i < n; i++) pts.push([ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n]);
+  };
+  const corner = (cx: number, cy: number, from: number) => {
+    const n = Math.max(2, Math.round((Math.PI / 2) * m / YARD_STEP_M));
+    for (let i = 0; i < n; i++) {
+      const a = from + ((Math.PI / 2) * i) / n;
+      pts.push([cx + m * Math.cos(a), cy + m * Math.sin(a)]);
+    }
+  };
+  side(x0, y0 - m, x1, y0 - m);
+  corner(x1, y0, -Math.PI / 2);
+  side(x1 + m, y0, x1 + m, y1);
+  corner(x1, y1, 0);
+  side(x1, y1 + m, x0, y1 + m);
+  corner(x0, y1, Math.PI / 2);
+  side(x0 - m, y1, x0 - m, y0);
+  corner(x0, y0, Math.PI);
+  // Push each point in or out along its direction from the middle by smooth noise round the edge.
+  const seed = Math.round(house.lon * 1e5) * 31 + Math.round(house.lat * 1e5);
+  const phase = [hash01(seed), hash01(seed + 1), hash01(seed + 2)].map((h) => h * Math.PI * 2);
+  const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const fr = frameAt(house.lon, house.lat);
+  const turn = (house.rotation * Math.PI) / 180;
+  const ring = pts.map(([x, y], i) => {
+    const t = (i / pts.length) * Math.PI * 2;
+    const wander = YARD.wobble * (0.55 * Math.sin(3 * t + phase[0]) + 0.3 * Math.sin(7 * t + phase[1]) + 0.15 * Math.sin(13 * t + phase[2]));
+    const d = Math.hypot(x - mx, y - my) || 1;
+    return toLonLat(fr, rotate([x + ((x - mx) / d) * wander, y + ((y - my) / d) * wander], turn));
+  });
+  return { type: 'Polygon', coordinates: [[...ring, ring[0]]] };
+}
+
+/** What a building's footprint may not touch: the farm's buildings, and its farmhouse's yard. */
 function obstacles(existing: Building[]): Polygon[] {
   return existing.flatMap((b) =>
-    b.type === 'farmhouse' ? [buildingFootprint(b), courtyardFootprint(b), ...(b.slots ?? []).map((side) => wingFootprint(b, side))] : [buildingFootprint(b)],
+    // A farmhouse's yard covers it, its courtyard and the sides kept for wings; one from before
+    // sides were kept still has its courtyard.
+    b.type === 'farmhouse' ? (b.slots ? [yardOutline(b)] : [buildingFootprint(b), courtyardFootprint(b)]) : [buildingFootprint(b)],
   );
 }
 

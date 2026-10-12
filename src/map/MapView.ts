@@ -9,8 +9,8 @@ import { landPrice } from '../sim/economy';
 import type { Farm, FarmId, FieldState, GameState } from '../sim/state';
 import { fieldAngle } from '../geo/fieldLanes';
 import { dispatchFor, type Dispatch } from '../geo/dispatch';
-import { buildingFootprint, courtyardFootprint, insetOutline, wingFootprint } from '../geo/placement';
-import { carvedField, driveway } from '../geo/farmstead';
+import { buildingFootprint, courtyardFootprint, insetOutline } from '../geo/placement';
+import { carvedField, driveway, yardShape } from '../geo/farmstead';
 import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
 import { MAP_PIXEL_RATIO, directedPattern, mapAssetIds, mapImage, patternDir, patternId } from '../assets';
@@ -303,14 +303,13 @@ export class MapView {
         properties: { id: b.id, roof: BUILDINGS[b.type].roof, kind: BUILDINGS[b.type].kind, type: b.type },
       })),
     });
-    // Every farmhouse has its gravel courtyard in front, a mown lawn where wings may go, and a driveway out to the road.
+    // Every farmhouse stands in a gravel yard (which takes in the sides kept for wings), with a cobbled courtyard in front and a driveway out to the road.
     const houses = buildings.filter(({ b }) => b.type === 'farmhouse').map(({ b }) => b);
-    const built = new Set(buildings.flatMap(({ b }) => (b.wing ? [`${b.fieldId}:${b.wing}`] : [])));
     (m.getSource('courtyards') as GeoJSONSource).setData({
       type: 'FeatureCollection',
       features: houses.flatMap((h) => [
-        { type: 'Feature' as const, geometry: courtyardFootprint(h), properties: { kind: 'gravel' } },
-        ...(h.slots ?? []).filter((side) => !built.has(`${h.fieldId}:${side}`)).map((side) => ({ type: 'Feature' as const, geometry: wingFootprint(h, side), properties: { kind: 'lawn' } })),
+        ...(yardShape(this.region, h) ? [{ ...yardShape(this.region, h)!, properties: { kind: 'yard' } }] : []),
+        { type: 'Feature' as const, geometry: courtyardFootprint(h), properties: { kind: 'cobbles' } },
       ]),
     });
     (m.getSource('driveways') as GeoJSONSource).setData({
