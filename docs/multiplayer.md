@@ -114,6 +114,7 @@ Host → client:
 - A transport: a `HostClient` subclass whose `post` sends `JSON.stringify(msg)` over a WebRTC data channel and whose `receive` is fed the parsed replies, and a host-side loop that runs `HostCore` for the hosting tab (or a Node process) and fans its messages out to every connection, answering each client's requests to that client only.
 - `minUpdateMs` (a `HostCore` option) raised to about 100 ms, so a remote client gets a few patches a second rather than one per game hour; it already carries the clock on between them.
 - A join message that gives the client its farm id (`me`) and a snapshot; host-side checks that a client sends only as its own farm; and the speed and pause rules (who may change them).
+- A per-connection allow-list on the host: remote clients may only `send` (as their own farm), `resync` and, if the rules allow, `speed`. `open`, `close`, `snapshot`, `replay` and above all `debug` (which evaluates source text) must never be accepted from a remote connection, whatever the build.
 - Optionally gzip of `full` messages for late joiners on slow links.
 
 ## Rules that follow (also in CLAUDE.md)
