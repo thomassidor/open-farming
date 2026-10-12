@@ -7,6 +7,7 @@ import { toDate } from '../../sim/calendar';
 import { fieldLabel as fieldNumber } from '../../sim/query';
 import { tuning } from '../../sim/state';
 import type { GameState, Herd } from '../../sim/state';
+import type { Region } from '../../geo/region';
 import { useGame, useStore } from '../store';
 import { AssetIcon, HERD_HEALTH_OK, LevelBar, PriceButton, ShopTile, TileArt } from '../ui';
 import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
@@ -32,14 +33,14 @@ const MAX_BUY: Partial<Record<Species, number>> = { hen: 2000 };
 
 type Loc = Herd['location'];
 const locKey = (l: Loc) => `${l.kind}:${l.id}`;
-const fieldLabel = (region: ReturnType<typeof useStore.getState>['region'], id: string) =>
+const fieldLabel = (region: Region | null, id: string) =>
   `Field ${fieldNumber(id)} · ${region?.info.get(id)?.ha.toFixed(1)} ha`;
 const parseLoc = (k: string): Loc => {
   const [kind, id] = k.split(':');
   return { kind: kind as Loc['kind'], id };
 };
 
-function locations(g: GameState, region: ReturnType<typeof useStore.getState>['region'], sp: Species) {
+function locations(g: GameState, region: Region | null, sp: Species) {
   const out: { loc: Loc; label: string }[] = [];
   for (const f of Object.values(g.fields)) {
     if (!f.fenced && sp !== 'bees') continue; // hives need no fence
@@ -130,7 +131,7 @@ export function AnimalsPanel() {
           <WinterNote g={g} />
           <ul className="list herds">
             {g.herds.map((h) => (
-              <HerdRow key={h.id} g={g} h={h} where={where(h)} act={act} region={region} />
+              <HerdRow key={h.id} g={g} h={h} where={where(h)} region={region} />
             ))}
           </ul>
           <p className="muted small">
@@ -162,7 +163,8 @@ function wholeCount(v: string, max: number): number {
   return Math.max(1, Math.min(max, Math.floor(Number(v)) || 1));
 }
 
-function HerdRow({ g, h, where, act, region }: { g: GameState; h: Herd; where: string; act: (fn: (s: GameState) => string | null) => boolean; region: any }) {
+function HerdRow({ g, h, where, region }: { g: GameState; h: Herd; where: string; region: Region | null }) {
+  const act = useStore((s) => s.act);
   const [n, setN] = useState(Math.min(5, h.count));
   const targets = locations(g, region, h.species).filter((l) => locKey(l.loc) !== locKey(h.location));
   return (
