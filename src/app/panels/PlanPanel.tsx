@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { CROPS, type CropId } from '../../sim/data';
 import { formatWindow } from '../../sim/calendar';
 import { grazersOn } from '../../sim/animals';
@@ -52,6 +52,13 @@ export function PlanPanel() {
   const today = dayOf(w.hour);
   const x = (abs: number) => (Math.min(Math.max(abs, span.from), span.to + 1) - span.from) * PX;
   const trackW = x(span.to + 1);
+  // The rows and their timelines, worked out day by day for every field: only again when the day, the fields, the plan or the herds change.
+  const { fields, segs, isPasture } = useMemo(() => {
+    const all = Object.values(farm.fields);
+    const isPasture = (f: FieldState) => grazersOn(farm, f.id).length > 0;
+    const fields = [...all.filter((f) => !isPasture(f)).sort(byNumber), ...all.filter(isPasture).sort(byNumber)];
+    return { fields, isPasture, segs: new Map(fields.map((f) => [f.id, fieldTimeline(w, farm, f.id)])) };
+  }, [farm.fields, farm.plan, farm.herds, today]);
 
   // Open on today, with a little of the past showing.
   useEffect(() => {
@@ -123,12 +130,8 @@ export function PlanPanel() {
     );
   }
 
-  const all = Object.values(farm.fields);
-  const isPasture = (f: FieldState) => grazersOn(farm, f.id).length > 0;
-  const fields = [...all.filter((f) => !isPasture(f)).sort(byNumber), ...all.filter(isPasture).sort(byNumber)];
   const crops = (Object.keys(CROPS) as CropId[]).filter((c) => isUnlocked(farm, 'crop', c));
   const showing = drag?.moved ? drag.crop : picked;
-  const segs = new Map(fields.map((f) => [f.id, fieldTimeline(w, farm, f.id)]));
   const sel = selected ? [...segs.values()].flat().find((s) => s.planId === selected) : undefined;
   const selField = sel && farm.plan?.find((p) => p.id === selected)?.fieldId;
 

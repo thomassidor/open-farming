@@ -1,5 +1,5 @@
 import * as turf from '@turf/turf';
-import type { Feature, MultiLineString, Polygon } from 'geojson';
+import type { Feature, Polygon } from 'geojson';
 import { BUILDINGS, COURTYARD, WING_SIDES, WING_SIZE, WING_SLOTS, YARD, farmsteadBox, type BuildingType, type WingSide } from '../sim/data';
 import { hash01 } from './hash';
 import type { Building } from '../sim/state';
@@ -169,18 +169,6 @@ export function validateWing(region: Region, existing: Building[], house: Buildi
   const others = obstacles(existing.filter((b) => b.id !== house.id && !b.wing));
   const error = shapeError(region, field, wingFootprint(house, side), others, 'wing');
   return error ? { error: error === 'The wing must fit inside the field.' ? 'No room on that side: the wing would reach past the field.' : error } : wingSpot(house, side);
-}
-
-/**
- * A field's outline drawn `insetM` metres inside its edge, as lines: where a shelterbelt grows. Null
- * if the field is too narrow to draw it inside.
- */
-export function insetOutline(field: Feature<Polygon>, insetM: number): MultiLineString | null {
-  const inner = turf.buffer(field, -insetM, { units: 'meters' });
-  if (!inner) return null;
-  const g = inner.geometry;
-  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-  return polys.length ? { type: 'MultiLineString', coordinates: polys.flat() } : null;
 }
 
 /**

@@ -4,20 +4,31 @@ import { saveGame, AUTOSAVE } from '../save/persistence';
 import { patternId } from '../assets/crops';
 import { pullGame, setHidden, useStore } from './store';
 import { SAVE_FAILED, hostSnapshot } from './saving';
-import type { FarmId, GameState, LogEntry } from '../sim/state';
+import type { Farm, FarmId, GameState, LogEntry } from '../sim/state';
 
 /** Cheap fingerprint of everything that changes how the farms are drawn: `me`'s in full, the others' fields and buildings. */
 const hedgeStep = (f: { hedge: number | null }) => (f.hedge === null || f.hedge === undefined ? '' : Math.round(f.hedge * 10));
 
+/**
+ * Each farm's part of the key, kept while its fields and buildings are the same objects: updates
+ * share what didn't change, so only a farm whose fields or buildings changed is fingerprinted again.
+ */
+const farmKeys = new WeakMap<object, { buildings: object; mine: boolean; key: string }>();
+
+function farmKey(farm: Readonly<Farm>, mine: boolean): string {
+  const c = farmKeys.get(farm.fields);
+  if (c && c.buildings === farm.buildings && c.mine === mine) return c.key;
+  let k = `${farm.colour}|${farm.buildings.length}|`;
+  // Hedges in tenths of grown, so a growing hedge redraws a few times a year, not daily.
+  for (const f of Object.values(farm.fields)) k += mine ? `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure}:${hedgeStep(f)};` : `${f.id}:${patternId(f)}:${hedgeStep(f)};`;
+  for (const b of farm.buildings) k += `${b.id}@${b.lon},${b.lat},${b.rotation},${b.slots?.join('+') ?? ''};`; // a moved building is redrawn
+  farmKeys.set(farm.fields, { buildings: farm.buildings, mine, key: k });
+  return k;
+}
+
 function visualKey(s: Readonly<GameState>, me: FarmId): string {
   let k = `${me}|`;
-  for (const id of Object.keys(s.farms).sort()) {
-    const farm = s.farms[id];
-    k += `#${id}${farm.colour}|${farm.buildings.length}|`;
-    // Hedges in tenths of grown, so a growing hedge redraws a few times a year, not daily.
-    for (const f of Object.values(farm.fields)) k += id === me ? `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure}:${hedgeStep(f)};` : `${f.id}:${patternId(f)}:${hedgeStep(f)};`;
-    for (const b of farm.buildings) k += `${b.id}@${b.lon},${b.lat},${b.rotation};`; // a moved building is redrawn
-  }
+  for (const id of Object.keys(s.farms).sort()) k += `#${id}${farmKey(s.farms[id], id === me)}`;
   return k;
 }
 
@@ -51,12 +62,16 @@ const SNOW_EASE_SEC = 1.2;
 export function startLoop(): () => void {
   // Say so once when autosaving starts failing, not every 20 seconds; again only after a save has worked.
   let saveFailing = false;
+  /** The UI revision last saved: nothing changes while paused and idle, so there is nothing to save again. */
+  let savedRev = -1;
   const autosave = async () => {
-    const me = useStore.getState().me;
+    const { me, rev } = useStore.getState();
+    if (rev === savedRev) return;
     try {
       const g = await hostSnapshot();
       if (!g?.farms[me]?.homeFieldId) return;
       await saveGame(AUTOSAVE, g, me);
+      savedRev = rev;
       saveFailing = false;
     } catch {
       if (!saveFailing) useStore.getState().toast(SAVE_FAILED, 'error');
@@ -145,7 +160,7 @@ export function startLoop(): () => void {
     map.frame(g, me, frac, animDt, dt);
 
     // surface new entries in this farm's diary as toasts
-    let news = false;
+    let urgent = false;
     const newest = entryKey(farm.log.at(-1));
     if (newest !== lastEntry) {
       const from = farm.log.findLastIndex((e) => entryKey(e) === lastEntry);
@@ -158,12 +173,14 @@ export function startLoop(): () => void {
       for (const e of fresh) if (e.celebrate?.kind === 'milestone') st.toast(e.msg, 'celebrate');
       for (const e of fresh.filter((e) => e.kind !== 'reminder' && e.kind !== 'celebrate').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
       lastEntry = newest;
-      news = true;
+      // A reminder or a celebration shows at once; other news waits for the next throttled re-render (a tenth of a second at most).
+      urgent = fresh.some((e) => e.kind === 'reminder' || !!e.celebrate);
     }
 
-    // Throttled while the clock runs. Flushed at once when it stops, so a paused game shows its
-    // final state, and when the diary has news, so panels agree with the toasts.
-    if (dirty && (news || hoursPerSec === 0 || now - lastBump >= UI_BUMP_MS)) {
+    // Throttled while the clock runs, diary news too (a busy farm logs several entries a game day).
+    // Flushed at once when it stops, so a paused game shows its final state, and for reminders and
+    // celebrations, so the panels agree with their cards.
+    if (dirty && (urgent || hoursPerSec === 0 || now - lastBump >= UI_BUMP_MS)) {
       dirty = false;
       lastBump = now;
       st.bump();

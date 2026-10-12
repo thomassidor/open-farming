@@ -3,11 +3,13 @@
 import type { Map as MLMap } from 'maplibre-gl';
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import type { Building } from '../sim/state';
+import type { RegionBuilding } from '../geo/region';
 import { LIGHTS_HASH, hash01 } from '../geo/hash';
 import { metresPerDeg } from '../geo/local';
 import { ringArea, ringCentre } from '../geo/polygon';
 import { isPublicRoad } from '../geo/roadKinds';
-import { LIGHT_BOOST, metresExpr, type Expr } from './scale';
+import { LIGHT_BOOST } from './scale';
+import { LightLayer, type LightGroup } from './lights';
 
 const LAMP_SPACING = 32; // metres between street lamps
 const LAMP_SIDE = 5; // metres from the road centre
@@ -50,11 +52,9 @@ export function streetLamps(roads: FeatureCollection<LineString, { kind: string 
   return { type: 'FeatureCollection', features: out };
 }
 
-/** A glow at a building's centre, sized from its footprint. */
-function glowFor(ring: number[][], i: number, th: number, color?: string): Feature<Point> {
-  const c = ringCentre(ring);
-  const [kx, ky] = metresPerDeg(c[1]);
-  const r = Math.min(16, Math.max(4, Math.sqrt(ringArea(ring, kx, ky, c)) * 0.9));
+/** A glow at a building's centre `c`, sized from its floor area. */
+function glowFor(c: [number, number], areaM2: number, i: number, th: number, color?: string): Feature<Point> {
+  const r = Math.min(16, Math.max(4, Math.sqrt(areaM2) * 0.9));
   return {
     type: 'Feature',
     geometry: { type: 'Point', coordinates: c },
@@ -63,10 +63,10 @@ function glowFor(ring: number[][], i: number, th: number, color?: string): Featu
 }
 
 /** A warm glow on most of the region's houses. */
-export function houseLights(buildings: FeatureCollection<Polygon>): FeatureCollection<Point> {
+export function houseLights(buildings: RegionBuilding[]): FeatureCollection<Point> {
   const out: Feature<Point>[] = [];
-  buildings.features.forEach((b, i) => {
-    if (hash(i) < LIT_HOUSES) out.push(glowFor(b.geometry.coordinates[0], i, 0.08 + hash(i + 11) * 0.6));
+  buildings.forEach((b, i) => {
+    if (hash(i) < LIT_HOUSES) out.push(glowFor(b.centre, b.areaM2, i, 0.08 + hash(i + 11) * 0.6));
   });
   return { type: 'FeatureCollection', features: out };
 }
@@ -78,96 +78,68 @@ export function farmLights(buildings: Building[], footprint: (b: Building) => Po
     features: buildings.map((b, i) => {
       // Lived-in rooms (the farmhouse, the farmhand's flat, the shop) glow warm; the rest have a yard light.
       const home = b.type === 'farmhouse' || b.type === 'farmhand' || b.type === 'farmShop';
-      return glowFor(footprint(b).coordinates[0], i, home ? 0.15 : 0.35, home ? '#ffd27a' : '#e6eeff');
+      const ring = footprint(b).coordinates[0];
+      const c = ringCentre(ring);
+      const [kx, ky] = metresPerDeg(c[1]);
+      return glowFor(c, ringArea(ring, kx, ky, c), i, home ? 0.15 : 0.35, home ? '#ffd27a' : '#e6eeff');
     }),
   };
 }
 
-/** Night layers: a shade over the ground, then house, farm and street lights, plus car lights under the cars. */
-export function addNightLayers(m: MLMap, lat: number, before: string, carsLayer: string, carGlowSize: unknown) {
-  // Lights scale with the map like real objects, but a little larger when zoomed out so towns still twinkle.
-  const metres = (r: Expr) => metresExpr(lat, r, LIGHT_BOOST, 1);
-  const now = { duration: 0, delay: 0 }; // opacity follows the clock every frame; no extra easing
+/** The night lights, bottom first: house windows, the farm's lights, street lamps with a bright core. */
+export const LIGHT_GROUPS: LightGroup[] = [
+  { radius: 'r', color: 'color', opacity: 0.6, blur: 1 },
+  { radius: 'r', color: 'color', opacity: 0.55, blur: 1 },
+  { radius: 9, color: '#ffc977', opacity: 0.5, blur: 1 },
+  { radius: 1.4, color: '#fff4d6', opacity: 0.95, blur: 0.4 },
+];
+/** `LIGHT_GROUPS` indexes. */
+export const LIGHTS = { houses: 0, farm: 1, lamps: 2, lampCores: 3 } as const;
+
+/** The night lights' layer. Lights scale with the map like real objects, but a little larger when zoomed out so towns still twinkle. */
+export function nightLights(lat: number, centre: [number, number]): LightLayer {
+  return new LightLayer('night-lights', lat, centre, LIGHT_BOOST, LIGHT_GROUPS);
+}
+
+/** Night layers under `before`: a shade over the ground, then the lights. Car lights are drawn under the cars by their sprite layer. */
+export function addNightLayers(m: MLMap, before: string, lights: LightLayer) {
   // A fill over the whole world rather than a background layer, which would hide the imagery.
   m.addSource('night-shade', {
     type: 'geojson',
     data: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] },
   });
   m.addLayer(
-    { id: 'night-shade', type: 'fill', source: 'night-shade', layout: { visibility: 'none' }, paint: { 'fill-color': '#08122e', 'fill-opacity': 0, 'fill-opacity-transition': now, 'fill-antialias': false } },
+    { id: 'night-shade', type: 'fill', source: 'night-shade', layout: { visibility: 'none' }, paint: { 'fill-color': '#08122e', 'fill-opacity': 0, 'fill-opacity-transition': { duration: 0, delay: 0 }, 'fill-antialias': false } },
     before,
   );
-  const glow = (id: string, source: string, radius: unknown, color: unknown, opacity: number, blur = 1) =>
-    m.addLayer(
-      {
-        id,
-        type: 'circle',
-        source,
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': radius as any,
-          'circle-color': color as any,
-          'circle-blur': blur,
-          'circle-opacity': 0,
-          'circle-opacity-transition': now,
-          'circle-pitch-alignment': 'map',
-        },
-        metadata: { nightOpacity: opacity },
-      },
-      before,
-    );
-  glow('night-houses', 'night-houses', metres(['get', 'r']), ['get', 'color'], 0.6);
-  glow('night-farm', 'night-farm', metres(['get', 'r']), ['get', 'color'], 0.55);
-  glow('night-lamps', 'night-lamps', metres(9), '#ffc977', 0.5);
-  glow('night-lamps-core', 'night-lamps', metres(1.4), '#fff4d6', 0.95, 0.4);
-  m.addLayer(
-    {
-      id: 'night-cars',
-      type: 'symbol',
-      source: 'traffic',
-      minzoom: 12.5,
-      layout: {
-        visibility: 'none',
-        'icon-image': ['get', 'glow'],
-        'icon-rotate': ['get', 'bearing'],
-        'icon-rotation-alignment': 'map',
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-        'icon-size': carGlowSize as any,
-      },
-      paint: { 'icon-opacity': 0, 'icon-opacity-transition': now },
-      metadata: { nightOpacity: 1 },
-    },
-    carsLayer,
-  );
+  m.addLayer(lights, before);
 }
 
-export const NIGHT_LAYERS = ['night-shade', 'night-houses', 'night-farm', 'night-lamps', 'night-lamps-core', 'night-cars'];
-const LIGHT_LAYERS = ['night-houses', 'night-farm', 'night-lamps', 'night-lamps-core'];
 const SHADE = 0.68;
 /** Sprites stay readable at night but dim into the dark. */
 const SPRITE_DIM = 0.4;
-/** Darkness over which a single light brightens once its threshold is passed. */
-const SWITCH_ON = 0.08;
 
 const applied = new WeakMap<MLMap, number>();
 
-/** Set how dark it is, 0 (day) to 1 (night). Lights are hidden by day, so they cost nothing then. */
-export function setDarkness(m: MLMap, darkness: number, spriteLayers: string[]) {
-  const d = Math.round(darkness * 50) / 50;
+/** How the moving sprites follow the dark: `dim` is their opacity, `glow` their car lights'. */
+export type SpriteDimmer = (dim: number, glow: number) => void;
+
+/**
+ * Set how dark it is, 0 (day) to 1 (night). The shade is hidden by day and the lights draw nothing,
+ * so they cost nothing then. Only paint values and uniforms change here: switching a layer's
+ * visibility makes MapLibre reload its source, so that happens only at dusk and dawn.
+ */
+export function setDarkness(m: MLMap, darkness: number, lights: LightLayer, sprites: SpriteDimmer) {
+  const d = Math.round(darkness * 200) / 200;
   if (applied.get(m) === d) return;
   applied.set(m, d);
   const visibility = d > 0 ? 'visible' : 'none';
-  for (const id of NIGHT_LAYERS) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', visibility);
+  if (m.getLayoutProperty('night-shade', 'visibility') !== visibility) m.setLayoutProperty('night-shade', 'visibility', visibility);
+  lights.setDarkness(d);
   if (d === 0) {
-    for (const id of spriteLayers) if (m.getLayer(id)) m.setPaintProperty(id, 'icon-opacity', 1);
+    sprites(1, 0);
     return;
   }
   m.setPaintProperty('night-shade', 'fill-opacity', SHADE * d);
-  for (const id of LIGHT_LAYERS) {
-    const full = (m.getLayer(id) as any).metadata?.nightOpacity ?? 1;
-    m.setPaintProperty(id, 'circle-opacity', ['*', full, ['min', 1, ['max', 0, ['/', ['-', d, ['get', 'th']], SWITCH_ON]]]]);
-  }
-  m.setPaintProperty('night-cars', 'icon-opacity', 0.8 * Math.min(1, Math.max(0, (d - 0.2) / 0.2)));
-  for (const id of spriteLayers) if (m.getLayer(id)) m.setPaintProperty(id, 'icon-opacity', 1 - SPRITE_DIM * d);
+  sprites(1 - SPRITE_DIM * d, 0.8 * Math.min(1, Math.max(0, (d - 0.2) / 0.2)));
 }

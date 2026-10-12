@@ -266,8 +266,15 @@ export function fieldPath(poly: Polygon, spacing?: number): FieldPath {
 export function pathPoint(path: Pick<FieldPath, 'coords' | 'dist' | 'length'>, t: number): { index: number; pos: XY; bearing: number } {
   const target = Math.max(0, Math.min(1, t)) * path.length;
   const { coords, dist } = path;
-  let i = 1;
-  while (i < coords.length - 1 && dist[i] < target) i++;
+  // The first point at or past the target (distances only grow), found by bisection: machines ask every frame.
+  let lo = 1,
+    hi = coords.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (dist[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  const i = lo;
   const seg = dist[i] - dist[i - 1] || 1;
   const k = Math.max(0, Math.min(1, (target - dist[i - 1]) / seg));
   const a = coords[i - 1], b = coords[i];

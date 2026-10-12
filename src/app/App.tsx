@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadRegion } from '../geo/region';
+import { loadRegion, prefetchRegion } from '../geo/region';
 import { MapView } from '../map/MapView';
 import { TitleMap } from '../map/TitleMap';
 import { DEFAULT_REGION, REGIONS } from '../geo/regions';
@@ -14,7 +14,7 @@ import { Dock } from './Dock';
 import { Panels } from './panels/Panels';
 import { StartScreen } from './StartScreen';
 import { Toasts } from './Toasts';
-import { HoverTip } from './HoverTip';
+import { HoverTip, moveHoverTip } from './HoverTip';
 import { MapPopup } from './MapPopup';
 import { Hints } from './Hints';
 import { PlacementBar } from './PlacementBar';
@@ -36,7 +36,12 @@ export function App() {
     if (loaded || !titleEl.current) return;
     const place = REGIONS[regionId] ?? REGIONS[DEFAULT_REGION];
     const title = new TitleMap(titleEl.current, place, activeProvider());
-    return () => title.destroy();
+    // Fetch the place's fields in the background once its imagery has had a moment to load.
+    const prefetch = setTimeout(() => prefetchRegion(place.id), 1500);
+    return () => {
+      clearTimeout(prefetch);
+      title.destroy();
+    };
   }, [regionId, loaded]);
 
   // The map belongs to one region: choosing another place, or loading a save from one, rebuilds it.
@@ -56,7 +61,9 @@ export function App() {
             useStore.getState().selectField(id);
           },
           onFieldHover(id, x, y) {
-            useStore.setState({ hover: id ? { id, x, y } : null });
+            // The store changes only when the field under the pointer does; the tip just follows the pointer.
+            if ((useStore.getState().hover?.id ?? null) !== id) useStore.setState({ hover: id ? { id, x, y } : null });
+            else if (id) moveHoverTip(x, y);
           },
           onPlace(type, fieldId, lon, lat, rotation, moving) {
             const st = useStore.getState();

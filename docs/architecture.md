@@ -1,6 +1,6 @@
 # Architecture
 
-Marklands is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
+Homefield Farms is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
 
 ```
              ┌──────────────────────────────── browser ─────────────────────────────────┐
@@ -36,7 +36,7 @@ Marklands is a static single-page app with no backend. Everything runs in the br
 | `src/map/` | Everything drawn on the map: imagery providers, MapLibre layers, ambient traffic, night lights, animal and machine animation | Reads the `GameState` copy it is given; never mutates it, and never talks to the host. Draws this browser's farm (`me`) in full and every other farm in its colour. Purely visual state (animal positions, cars) lives here and is **not saved**. |
 | `src/app/` | React UI, Zustand store, the animation loop, choosing the host | UI changes the game only by sending a `Command` with `store.send()`; it never imports `sim/commands`, `sim/jobs`, `sim/tick` or the host core. |
 | `src/save/` | IndexedDB saves, autosave, JSON export and import, migrations | |
-| `scripts/` | Node tooling (region baking) | Not shipped to the browser. |
+| `scripts/` | Node tooling (region baking, the browser smoke test and performance probe) | Not shipped to the browser. |
 
 The rules on imports and on the sim's purity are enforced by ESLint (`eslint.config.js`, `npm run lint`), and import cycles are checked by `npm run cycles`.
 
@@ -131,7 +131,7 @@ UI state that the map also shows goes through store actions, which keep the two 
 | `host/core.ts`, `host/protocol.ts` | `HostCore`: the live game, the clock, commands, the replay log and debug changes, sending full snapshots and patches. The protocol's messages, `SPEEDS`, the `Differ` (host side) and `applyPatch` (client side). |
 | `host/host.ts`, `host/local.ts`, `host/workerHost.ts`, `host/worker.ts` | `GameHost` and `HostClient` (the page's read-only copy, requests, resync, `clockAt`); `LocalHost` runs the core in the page, `WorkerHost` in a Web Worker (`worker.ts` loads the region and runs the core on a timer). `app/hosting.ts` chooses one. |
 | `save/persistence.ts` | IndexedDB slots, export and import; `restore()` validates (refusing saves from before the round maps) and `migrate()` upgrades newer ones. |
-| `map/MapView.ts` | The MapLibre wrapper: sources, `syncFarm`, `frame`, `destroy`. Layers are in `map/layers.ts`, hover, picking and the placement ghost in `map/interaction.ts`, animals in `map/animals.ts`, machines in `map/machines.ts`. See [map-rendering.md](map-rendering.md#modules-srcmap). |
+| `map/MapView.ts` | The MapLibre wrapper: sources, `syncFarm`, `frame`, `destroy`. Layers are in `map/layers.ts`, hover, picking and the placement ghost in `map/interaction.ts`, animals in `map/animals.ts`, machines in `map/machines.ts`; what moves every frame and the night lights are drawn by custom WebGL layers in `map/sprites.ts` and `map/lights.ts`. See [map-rendering.md](map-rendering.md#modules-srcmap). |
 | `geo/local.ts`, `geo/polygon.ts` | Metres per degree and a local metric frame; point-in-polygon, segment-inside and ring area helpers. |
 | `geo/fieldLanes.ts` | Driving routes for field work, which stay inside the field. See [map-rendering.md](map-rendering.md). |
 | `app/store.ts` | Zustand store: `host`, `game` (the host's read-only copy), `me` (the farm this browser plays, `p1` by default), `speed` (passed on to the host), `send()` (async) and `replay()`, `attachHost`, `pullGame`, `selectField`, `setPlacing`, `newGame`/`openGame`/`closeGame`, toasts, day/night toggle, dev mode (dev builds: learns the whole farm book on the host); `gameView()`, `useGame()` and `useGameSelector(fn, isEqual?)`, which give `{ s, w, farm, me }`. Dev builds expose `window.__of`, `window.__ofsim` and `window.__ofreplay`. |

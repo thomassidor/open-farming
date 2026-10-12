@@ -1,5 +1,5 @@
 {
-  "name": "marklands",
+  "name": "homefield-farms",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "cycles": "dpdm --no-tree --no-warning --no-progress --exit-code circular:1 \"src/**/*.ts\" \"src/**/*.tsx\"",
     "check": "tsc --noEmit && npm run lint && npm test && npm run cycles",
-    "fetch-region": "tsx scripts/fetch-region.ts"
+    "fetch-region": "tsx scripts/fetch-region.ts",
+    "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
     "@aptabase/web": "^0.5.0",

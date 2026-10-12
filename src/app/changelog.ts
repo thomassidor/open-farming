@@ -10,6 +10,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-10-12',
     changes: [
+      'Smoother map and quicker start: cars, machines, animals and night lights take far less work to draw, a game opens faster, and the villages download in about half the time.',
       'Anonymous usage counts help shape the game; turn them off in Settings.',
       'A Farm stats panel: yields by crop and field, your herds and what they give, every year of the farm side by side, and how your yields compare with the district’s.',
       'New game speeds: Calm is slow enough to watch a tractor work a field, about a minute for a middling one, Normal sits between Calm and Fast, and Very fast is gone.',

@@ -502,7 +502,7 @@ if (import.meta.env.DEV) {
         if (!r) return false;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' }));
-        a.download = `marklands-replay-${r.regionId}-${r.seed}-h${r.endHour}.json`;
+        a.download = `homefield-farms-replay-${r.regionId}-${r.seed}-h${r.endHour}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
         return true;

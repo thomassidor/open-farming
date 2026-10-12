@@ -15,6 +15,7 @@ import type { Feature, FeatureCollection, Polygon, LineString } from 'geojson';
 import { REGIONS, circleBbox, insideCircle } from '../src/geo/regions';
 import { roadKind } from '../src/geo/roadKinds';
 import { hash2 } from '../src/geo/hash';
+import { bakeBuildings } from '../src/geo/region';
 
 const regionId = process.argv[2] ?? 'kirke-hyllinge';
 const region = REGIONS[regionId];
@@ -126,7 +127,7 @@ out geom;`;
   const data = await fetchJson(OVERPASS, {
     method: 'POST',
     body: 'data=' + encodeURIComponent(q),
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'marklands/0.1' },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'homefield-farms/0.1' },
   });
   const roads: Feature<LineString>[] = [];
   const buildings: Feature<Polygon>[] = [];
@@ -173,7 +174,8 @@ const out = {
   attribution: 'Marker © Landbrugsstyrelsen · © OpenStreetMap contributors',
   fields: turf.featureCollection(fields),
   roads: turf.featureCollection(osm.roads),
-  buildings: turf.featureCollection(osm.buildings),
+  // Only what the game uses of each building (its outline is never drawn): see `RegionBuilding`.
+  buildings: bakeBuildings(osm.buildings, region.center),
   water: turf.featureCollection(osm.water),
   woods: turf.featureCollection(osm.woods),
 };

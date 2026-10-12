@@ -1,17 +1,23 @@
 // Where field machines come from and how they get there: contractor yards, your own
 // machine depot, and road routes out to each field. Pure geometry; the sim only stores the result.
-import type { FeatureCollection, Polygon } from 'geojson';
 import { TRAVEL } from '../sim/data';
 import type { Farm, Trip } from '../sim/state';
 import { buildingDensity } from './density';
 import { fieldPath, pathPoint, type FieldPath } from './fieldLanes';
 import { metresPerDeg, type XY } from './local';
-import { ringArea, ringCentre } from './polygon';
-import type { Region } from './region';
+import type { Region, RegionBuilding } from './region';
 import { insideCircle } from './regions';
 import { RoadNet, type Polyline } from './roads';
 import { carvedField, driveway } from './farmstead';
 
+
+/** A driveway's key in the route cache. Driveways are cached, so each one's key is worked out once rather than every frame. */
+const driveKeys = new WeakMap<XY[], string>();
+function driveKey(drive: XY[]): string {
+  let k = driveKeys.get(drive);
+  if (k === undefined) driveKeys.set(drive, (k = drive.flat().join(',')));
+  return k;
+}
 /** Buildings closer than this belong to the same yard. */
 const YARD_LINK_M = 45;
 /** A contractor needs big sheds: total roof area of the yard, and of its largest building. */
@@ -30,14 +36,11 @@ const MAX_YARDS = 3;
  * OSM has no tag for "machine contractor", so big sheds in open country stand in for one.
  * The baked buildings reach past the circle; yards out there are left out, so contractors set off from the playable land.
  */
-export function contractorYards(buildings: FeatureCollection<Polygon>, net: RoadNet, center: [number, number], radiusM: number): XY[] {
+export function contractorYards(buildings: RegionBuilding[], net: RoadNet, center: [number, number], radiusM: number): XY[] {
   const [kx, ky] = metresPerDeg(center[1]);
   const town = buildingDensity(buildings);
-  const items = buildings.features.map((b) => {
-    const ring = b.geometry.coordinates[0];
-    const c = ringCentre(ring);
-    return { c, area: ringArea(ring, kx, ky, c) };
-  });
+  // Centres and areas come baked (`bakeBuildings`), worked out at the centre's latitude as here.
+  const items = buildings.map((b) => ({ c: b.centre, area: b.areaM2 }));
 
   // Union buildings whose centres are close, using a grid so this stays linear.
   const parent = items.map((_, i) => i);
@@ -53,7 +56,9 @@ export function contractorYards(buildings: FeatureCollection<Polygon>, net: Road
           if (Math.hypot((o.c[0] - it.c[0]) * kx, (o.c[1] - it.c[1]) * ky) < YARD_LINK_M) parent[find(i)] = find(j);
         }
     const k = key(gx, gy);
-    grid.set(k, [...(grid.get(k) ?? []), i]);
+    const cell = grid.get(k);
+    if (cell) cell.push(i);
+    else grid.set(k, [i]);
   });
   const yards = new Map<number, { area: number; biggest: number; x: number; y: number }>();
   items.forEach((it, i) => {
@@ -137,7 +142,7 @@ export class Dispatch {
     if (!to) return null;
     const house = farm?.buildings.find((b) => b.type === 'farmhouse' && b.lon === from[0] && b.lat === from[1]);
     const drive = house ? driveway(this.net, house) : null;
-    const k = `${from[0]},${from[1]}>${to[0]},${to[1]}${drive ? `|${drive.flat().join(',')}` : ''}`;
+    const k = `${from[0]},${from[1]}>${to[0]},${to[1]}${drive ? `|${driveKey(drive)}` : ''}`;
     let r = this.routes.get(k);
     if (!r) {
       r = drive ? this.viaDrive(from, drive, to) : this.net.route(from, to);

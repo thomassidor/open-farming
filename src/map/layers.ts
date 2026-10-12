@@ -3,6 +3,8 @@
 import type { Map as MLMap } from 'maplibre-gl';
 import { PUBLIC_ROADS } from '../geo/roadKinds';
 import { BUILDING_PX_PER_M, CAR_GLOW, RIVAL_COLOURS } from '../assets';
+import { SpriteLayer, StripLayer, type SpriteAtlas } from './sprites';
+import type { LightLayer } from './lights';
 import { addNightLayers } from './night';
 import { addSeasonLayers } from './season';
 import { OUTSIDE_DIM } from './outside';
@@ -13,24 +15,47 @@ import { DRIVE_WIDTH_M } from '../geo/farmstead';
 /** How wide a grown shelterbelt is drawn: the strip it takes, in metres. */
 const HEDGE_WIDTH_M = HEDGE.width;
 
-/** Layers of sprites that dim at night. */
-export const SPRITE_LAYERS = ['traffic', 'entities'];
 
 /** Roads are drawn 6 m wide, but never thinner than half a pixel. */
 const ROAD_STOPS: Stops = [
   [12, 1],
   [22, 1],
 ];
+/** Worked strips: nearly opaque, so the crop under them barely shows. */
+const WORK_OPACITY = 0.92;
 /** Car sprites: 4.5 m long over 20 px. */
-const CAR_METRES_PER_PX = 4.5 / 20;
+export const CAR_METRES_PER_PX = 4.5 / 20;
 /** Fields over the start budget while choosing a home; the pick banner's swatch matches it. */
 const OVER_BUDGET = '#d2352a';
 
-/** Add every layer above the imagery; `lat` is the region's latitude, for true-size scaling. */
-export function addLayers(m: MLMap, lat: number) {
-  // Cars are boosted less than farm sprites so they read as traffic, not blobs, when zoomed out.
-  const carScale = (metresPerPx = CAR_METRES_PER_PX) => metresExpr(lat, metresPerPx, CAR_BOOST) as any;
+/**
+ * The moving sprites, drawn by custom WebGL layers (`sprites.ts`): cars with their night glow
+ * underneath, and the farm's machines and animals. Cars are boosted less than farm sprites so
+ * they read as traffic, not blobs, when zoomed out; machines sort above animals.
+ */
+export function spriteLayers(atlas: SpriteAtlas, lat: number) {
+  const traffic = new SpriteLayer(
+    'traffic',
+    atlas,
+    lat,
+    [
+      { icon: (p) => p.glow, metresPerPx: () => CAR_GLOW.metresPerPx, stops: CAR_BOOST },
+      { icon: (p) => p.icon, metresPerPx: () => CAR_METRES_PER_PX, stops: CAR_BOOST },
+    ],
+    undefined,
+    12.5,
+  );
+  // `k` is the sprite's metres per px (assetMetresPerPx).
+  const entities = new SpriteLayer('entities', atlas, lat, [{ icon: (p) => p.icon, metresPerPx: (p) => p.k, stops: SPRITE_BOOST }], (p) => p.z ?? 0);
+  const workTips = new StripLayer('work-tips', lat, WORK_OPACITY);
+  return { traffic, entities, workTips };
+}
 
+/** The custom layers `spriteLayers` makes. */
+export type SpriteLayers = ReturnType<typeof spriteLayers>;
+
+/** Add every layer above the imagery; `lat` is the region's latitude, for true-size scaling. */
+export function addLayers(m: MLMap, lat: number, sprites: SpriteLayers, lights: LightLayer) {
   m.addLayer({
     id: 'roads',
     type: 'line',
@@ -77,11 +102,12 @@ export function addLayers(m: MLMap, lat: number) {
     layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: {
       'line-color': ['get', 'color'],
-      'line-opacity': 0.92,
+      'line-opacity': WORK_OPACITY,
       // The strip's true width: `w` metres, whatever the zoom.
       'line-width': metresExpr(lat, ['get', 'w']) as any,
     },
   });
+  m.addLayer(sprites.workTips);
   m.addLayer({
     id: 'fields-outline',
     type: 'line',
@@ -227,20 +253,7 @@ export function addLayers(m: MLMap, lat: number) {
     layout: { 'line-cap': 'round' },
     paint: { 'line-color': '#ffffff', 'line-width': metresExpr(lat, DRIVE_WIDTH_M, HEDGE_BOOST, 1.5) as any, 'line-opacity': 0.75, 'line-dasharray': [2, 1] },
   });
-  m.addLayer({
-    id: 'traffic',
-    type: 'symbol',
-    source: 'traffic',
-    minzoom: 12.5,
-    layout: {
-      'icon-image': ['get', 'icon'],
-      'icon-rotate': ['get', 'bearing'],
-      'icon-rotation-alignment': 'map',
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
-      'icon-size': carScale(),
-    },
-  });
+  m.addLayer(sprites.traffic);
   // Markers keep a readable screen size at every zoom, standing upright with the tip on the spot.
   const markerLayout = {
     'icon-image': ['get', 'icon'],
@@ -251,23 +264,9 @@ export function addLayers(m: MLMap, lat: number) {
   } as any;
   // Yards sit under the machines, so a tractor leaving one drives over its sign.
   m.addLayer({ id: 'yards', type: 'symbol', source: 'yards', layout: markerLayout });
-  m.addLayer({
-    id: 'entities',
-    type: 'symbol',
-    source: 'entities',
-    layout: {
-      'icon-image': ['get', 'icon'],
-      'icon-rotate': ['get', 'bearing'],
-      'icon-rotation-alignment': 'map',
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
-      'symbol-sort-key': ['get', 'z'],
-      // `k` is the sprite's metres per px (assetMetresPerPx).
-      'icon-size': metresExpr(lat, ['get', 'k'], SPRITE_BOOST) as any,
-    },
-  });
+  m.addLayer(sprites.entities);
   m.addLayer({ id: 'markers', type: 'symbol', source: 'markers', layout: markerLayout });
 
-  addNightLayers(m, lat, 'ghost', 'traffic', carScale(CAR_GLOW.metresPerPx));
+  addNightLayers(m, 'ghost', lights);
   addSeasonLayers(m, 'outside', 'fields-outline');
 }

@@ -1,0 +1,22 @@
+# Homefield Farms on the Hetzner VPS: Caddy serves the static build and gets HTTPS itself.
+# scripts/deploy.mjs fills in the site address and uploads this file with every release,
+# so edit it here, never on the server. See docs/development.md#deploying.
+{$SITE_ADDRESS} {
+	root * /srv/homefield/current
+	encode zstd gzip
+	file_server
+
+	# Vite's hashed bundles never change under the same name.
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	# The page and the region data keep their names between releases, so browsers ask again (a cheap 304).
+	@named not path /assets/*
+	header @named Cache-Control "no-cache"
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

@@ -14,7 +14,7 @@ export function About() {
   return (
     <div className="about">
       <p>
-        <strong>Marklands</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
+        <strong>Homefield Farms</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
         farm one hectare at a time, at your own pace or alongside neighbouring farms.
       </p>
       <p>
@@ -24,13 +24,12 @@ export function About() {
 
       <h3>The name</h3>
       <p>
-        <em>Mark</em> is the Danish word for a field, and it is also the end of <em>Danmark</em>. In the Norse sagas, Markland is the wooded land Leif Erikson
-        found west of Greenland.
+        The home field is the one nearest the farmhouse, the field a farm begins with and knows best. Every farm in the game grows out from its own.
       </p>
 
       <h3>Made by</h3>
       <p>
-        Marklands is made by Thomas René Sidor. Questions, ideas and bug reports are welcome at{' '}
+        Homefield Farms is made by Thomas René Sidor. Questions, ideas and bug reports are welcome at{' '}
         <a href="mailto:mail@thomassidor.com">mail@thomassidor.com</a>.
       </p>
 

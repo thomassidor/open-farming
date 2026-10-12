@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Marklands: a calm, Sim Farm–style farming game on real Danish fields (Kirke Hyllinge, Jyllinge, Torø Huse, Morup Mølle or Østerlars; see `geo/regions.ts`), shown over aerial imagery. It's a static browser app: Vite, TypeScript, React, Zustand and MapLibre GL, with no backend.
+Homefield Farms: a calm, Sim Farm–style farming game on real Danish fields (Kirke Hyllinge, Jyllinge, Torø Huse, Morup Mølle or Østerlars; see `geo/regions.ts`), shown over aerial imagery. It's a static browser app: Vite, TypeScript, React, Zustand and MapLibre GL, with no backend.
 
 Detailed docs are in `docs/`: [architecture](docs/architecture.md), [simulation](docs/simulation.md), [map and rendering](docs/map-rendering.md), [data](docs/data.md), [development](docs/development.md), [multiplayer](docs/multiplayer.md) (the plan the code is heading towards) and [decisions](docs/decisions.md) (choices not to re-argue; add one when you make a choice someone could reasonably undo). Read the relevant one before larger changes.
 
@@ -13,6 +13,7 @@ npm run lint           # ESLint: layer boundaries and the sim's determinism rule
 npm run check          # tsc + lint + tests + import-cycle check; run before you finish
 npm run build          # tsc + vite build → dist/
 npm run fetch-region -- kirke-hyllinge   # re-bake region data (network)
+npm run deploy         # build and put live on the Hetzner VPS (docs/development.md#deploying)
 ```
 
 ## Layout

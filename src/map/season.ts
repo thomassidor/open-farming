@@ -129,36 +129,61 @@ export function addSeasonLayers(m: MLMap, groundBefore: string, farmBefore: stri
 }
 
 const applied = new WeakMap<MLMap, string>();
+/** Each paint and layout value as last sent, per map, so only those that changed are sent. */
+const sentValues = new WeakMap<MLMap, Map<string, unknown>>();
 
-/** Show `look` on the map. Cheap to call every frame: nothing is sent unless it has changed. */
+/** A season layer shows above this opacity and hides below the lower one; the gap stops it flickering on and off. */
+const SHOW_ABOVE = 0.02;
+const HIDE_BELOW = 0.005;
+
+/**
+ * Show `look` on the map. Cheap to call every frame: nothing is sent unless it has changed, and
+ * then only the values that did. A layer is shown or hidden only when it crosses the thresholds,
+ * since MapLibre reloads a layer's whole source when its visibility changes.
+ */
 export function setSeason(m: MLMap, look: SeasonLook) {
   const r = (v: number, k = 100) => Math.round(v * k) / k;
   const key = JSON.stringify(look, (_, v) => (typeof v === 'number' ? r(v) : v));
   if (applied.get(m) === key) return;
   applied.set(m, key);
-  if (m.getLayer('imagery')) {
-    m.setPaintProperty('imagery', 'raster-saturation', r(look.saturation));
-    m.setPaintProperty('imagery', 'raster-hue-rotate', r(look.hue, 10));
-    m.setPaintProperty('imagery', 'raster-contrast', r(look.contrast));
-    m.setPaintProperty('imagery', 'raster-brightness-min', r(look.brightMin));
-    m.setPaintProperty('imagery', 'raster-brightness-max', r(look.brightMax));
-  }
+  let sent = sentValues.get(m);
+  if (!sent) sentValues.set(m, (sent = new Map()));
+  const paint = (id: string, prop: string, v: unknown) => {
+    const k = `${id}|${prop}`;
+    if (sent.get(k) === v || !m.getLayer(id)) return;
+    sent.set(k, v);
+    m.setPaintProperty(id, prop as any, v);
+  };
+  paint('imagery', 'raster-saturation', r(look.saturation));
+  paint('imagery', 'raster-hue-rotate', r(look.hue, 10));
+  paint('imagery', 'raster-contrast', r(look.contrast));
+  paint('imagery', 'raster-brightness-min', r(look.brightMin));
+  paint('imagery', 'raster-brightness-max', r(look.brightMax));
   const opacity = (id: string, v: number) => {
     if (!m.getLayer(id)) return;
-    m.setLayoutProperty(id, 'visibility', v > 0.005 ? 'visible' : 'none');
-    m.setPaintProperty(id, 'fill-opacity', r(v));
+    const k = `${id}|visibility`;
+    const shown = sent.get(k) === 'visible';
+    const want = v > (shown ? HIDE_BELOW : SHOW_ABOVE) ? 'visible' : 'none';
+    if (want !== (sent.get(k) ?? 'none')) {
+      sent.set(k, want);
+      m.setLayoutProperty(id, 'visibility', want);
+    }
+    paint(id, 'fill-opacity', r(v));
   };
   opacity('season-wash', look.wash);
   opacity('season-fields', look.fieldSnow);
   opacity('season-farm', look.fieldSnow);
   opacity('season-woods', look.woodsOpacity);
   opacity('season-ice', 0.75 * look.ice);
-  if (m.getLayer('season-woods')) m.setPaintProperty('season-woods', 'fill-color', look.woods);
-  if (m.getLayer('hedges')) m.setPaintProperty('hedges', 'line-color', look.hedge);
-  if (m.getLayer('hedges-crown')) m.setPaintProperty('hedges-crown', 'line-color', look.hedgeCrown);
+  paint('season-woods', 'fill-color', look.woods);
+  paint('hedges', 'line-color', look.hedge);
+  paint('hedges-crown', 'line-color', look.hedgeCrown);
 }
 
-/** Forget what was last shown, so the next `setSeason` sends everything (after the imagery is re-added). */
+/** Forget what the imagery was last sent, so the next `setSeason` grades the re-added imagery layer. */
 export function resetSeason(m: MLMap) {
   applied.delete(m);
+  // Only the imagery layer is new; the season's own layers keep what they were sent.
+  const sent = sentValues.get(m);
+  if (sent) for (const k of [...sent.keys()]) if (k.startsWith('imagery|')) sent.delete(k);
 }
