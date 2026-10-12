@@ -1,0 +1,66 @@
+// The farm book: unlocks, learning nodes, milestones and levels.
+import { describe, expect, it } from 'vitest';
+import { acceptContract, buildFence, buyAnimals, buyMachine, placeBuilding, startOrganic } from './commands';
+import { quoteJob, startJob } from './jobs';
+import { goalEvent } from './goals';
+import { checkMilestones, learnNode, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
+import { fresh } from './testkit';
+
+describe('progression', () => {
+  it('starts with the basics and keeps the rest locked', () => {
+    const s = fresh();
+    expect(s.progress).toMatchObject({ points: 2, level: 1, learned: [] });
+    expect(buyMachine(s, 'plow')).toBeNull();
+    expect(buyMachine(s, 'combine')).toMatch(/Own harvest/);
+    expect(placeBuilding(s, 'silo', 'f1', 9.92, 55.255, 0)).toMatch(/Grain storage/);
+    expect(buildFence(s, 'f1')).toBeNull();
+    expect(buyAnimals(s, 'sheep', 5, { kind: 'field', id: 'f1' })).toMatch(/Grazing/);
+    expect(startJob(s, 'f1', 'sow', true, 'potatoes')).toMatch(/Root crops/);
+    expect(startOrganic(s)).toMatch(/Organic farming/);
+    const offer = s.contracts[0];
+    if (offer) expect(acceptContract(s, offer.id)).toMatch(/Forward contracts/);
+    // Contractors still do every job, so a harvest never needs a combine of your own.
+    expect(quoteJob(s, s.fields.f1, 'plow', true).available).toBe(true);
+    // No goals the farm can't yet work towards.
+    expect(s.goals.some((g) => g.kind === 'contract' || g.kind === 'herd')).toBe(false);
+  });
+
+  it('learning a node costs know-how, needs what comes before, and unlocks its content', () => {
+    const s = fresh();
+    expect(learnNode(s, 'beefHerd')).toMatch(/Grazing first/);
+    expect(learnNode(s, 'grazing')).toBeNull();
+    expect(s.progress.points).toBe(1);
+    expect(isUnlocked(s, 'species', 'sheep')).toBe(true);
+    expect(buildFence(s, 'f1')).toBeNull();
+    expect(buyAnimals(s, 'sheep', 5, { kind: 'field', id: 'f1' })).toBeNull();
+    expect(learnNode(s, 'grazing')).toMatch(/already/);
+    expect(learnNode(s, 'beefHerd')).toMatch(/need 2 know-how/);
+    expect(s.log.some((e) => e.celebrate?.kind === 'node' && e.celebrate.id === 'grazing')).toBe(true);
+  });
+
+  it('pays each milestone once, and celebrates a new level', () => {
+    const s = fresh();
+    s.flags.harvested = true;
+    s.progress.harvestedT = 120;
+    checkMilestones(s);
+    expect(s.progress.milestones).toMatchObject({ harvest: true, harvest100: true });
+    expect(s.progress.earned).toBe(4);
+    expect(s.progress.level).toBe(2);
+    expect(s.log.some((e) => e.celebrate?.kind === 'level' && e.celebrate.id === '2')).toBe(true);
+    checkMilestones(s);
+    expect(s.progress.earned).toBe(4);
+    expect(farmLevel(LEVELS.at(-1)!.at + 100)).toBe(LEVELS.length);
+  });
+
+  it('a met goal adds a point of know-how', () => {
+    const s = fresh();
+    s.goals = [{ id: 'gx', kind: 'harvest', text: 'Bring in 20 t', target: 20, progress: 0, reward: 10_000, done: false }];
+    const before = s.progress.points;
+    goalEvent(s, { kind: 'harvest', tonnes: 25 });
+    expect(s.progress.points).toBe(before + 1);
+  });
+
+  it('every milestone has a unique id', () => {
+    expect(new Set(MILESTONES.map((m) => m.id)).size).toBe(MILESTONES.length);
+  });
+});
