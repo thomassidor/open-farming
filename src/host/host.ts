@@ -72,6 +72,8 @@ export abstract class HostClient implements GameHost {
   /** Waiting for a full state (after open, close or a missed update): patches meanwhile are for an older game. */
   private stale = false;
   private clock: ClockInfo & { at: number } = { hour: 0, hoursPerSec: 0, speed: 2, at: 0 };
+  /** The time `clockAt` last gave, which it never goes back from within an hour. */
+  private shown = { epoch: -1, hour: -1, frac: 0 };
   private listeners = new Set<(u: HostUpdate) => void>();
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
@@ -162,8 +164,13 @@ export abstract class HostClient implements GameHost {
     const c = this.clock;
     if (!g) return { frac: 0, hoursPerSec: 0 };
     // The host is at most one hour past the game we have; never show more than that.
-    const t = c.hour + (Math.max(0, nowMs - c.at) / 1000) * c.hoursPerSec - g.world.hour;
-    return { frac: Math.min(0.999, Math.max(0, t)), hoursPerSec: c.hoursPerSec };
+    let frac = Math.min(0.999, Math.max(0, c.hour + (Math.max(0, nowMs - c.at) / 1000) * c.hoursPerSec - g.world.hour));
+    // Carrying the clock on runs a little ahead of the host when it pauses or slows down; hold
+    // still until it catches up rather than step back (machines would twitch backwards).
+    const shown = this.shown;
+    if (shown.epoch === this.epoch && shown.hour === g.world.hour && frac < shown.frac) frac = shown.frac;
+    this.shown = { epoch: this.epoch, hour: g.world.hour, frac };
+    return { frac, hoursPerSec: c.hoursPerSec };
   }
 
   snapshot(): Promise<GameState | null> {
