@@ -116,18 +116,4 @@ export function newGoalYear(s: GameState, endedYear: number) {
   rollGoals(s);
 }
 
-/** Readable progress, e.g. "120 / 200 t" or "40 / 60 animals". */
-export function goalProgressText(g: Goal): string {
-  switch (g.kind) {
-    case 'harvest':
-      return `${Math.floor(g.progress)} / ${g.target} t`;
-    case 'herd':
-      return `${g.progress} / ${g.target} animals`;
-    case 'land':
-      return `${g.progress} / ${g.target} ha`;
-    case 'fertility':
-      return `${Math.round(g.progress * 100)}% of fields`;
-    default:
-      return '';
-  }
-}
+export { goalProgressText } from './labels';

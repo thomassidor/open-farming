@@ -29,7 +29,10 @@ import { canWork } from './weather';
 import { goalEvent } from './goals';
 import { addHarvested, lockedReason } from './progress';
 import { herdsAt } from './animals';
+import { JOB_LABEL } from './labels';
 import { fieldLabel } from './query';
+
+export { JOB_LABEL } from './labels';
 import { rand } from './rng';
 import { log, nextId, tuning, type FieldState, type GameState, type Job, type Machine, type SpreadSource } from './state';
 
@@ -71,15 +74,6 @@ export function manureNeeded(s: GameState, f: FieldState): number {
   return MANURE_PER_HA * effectiveHa(s, f);
 }
 
-export const JOB_LABEL: Record<JobKind, string> = {
-  plow: 'Plough',
-  sow: 'Sow',
-  harvest: 'Harvest',
-  mow: 'Mow',
-  spread: 'Spread',
-  spray: 'Spray',
-  weed: 'Hoe',
-};
 
 /** Why a job can't be done on this field right now, or null. */
 export function jobBlocker(s: GameState, f: FieldState, kind: JobKind, crop?: CropId | null, opts: JobOpts = {}): string | null {

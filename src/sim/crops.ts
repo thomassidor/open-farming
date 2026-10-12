@@ -321,25 +321,4 @@ export function initialNitrogen(soil: number): number {
   return 0.6 + 0.3 * soil;
 }
 
-/** Growth stage label for the UI. */
-export function stageLabel(f: FieldState): string {
-  switch (f.status) {
-    case 'stubble':
-      return 'Stubble';
-    case 'plowed':
-      return 'Ploughed';
-    case 'ripe':
-      return 'Ripe';
-    case 'grass':
-      return f.growth > 0.6 ? 'Lush grass' : f.growth > 0.25 ? 'Grass' : 'Short grass';
-    case 'growing': {
-      const crop = f.crop ? CROPS[f.crop] : null;
-      if (crop?.cover) return f.growth < 0.3 ? 'Catch crop, sprouting' : 'Catch crop';
-      if (f.growth < 0.1) return 'Sown';
-      if (f.growth < 0.35) return 'Sprouting';
-      if (crop?.bloom && f.growth > 0.45 && f.growth < 0.65) return 'Flowering';
-      if (f.growth < 0.75) return 'Growing';
-      return 'Ripening';
-    }
-  }
-}
+export { stageLabel } from './labels';

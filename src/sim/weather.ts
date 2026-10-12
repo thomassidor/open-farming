@@ -16,6 +16,8 @@ export function isDroughtDay(month: number, dryDays: number): boolean {
   return dryDays > DROUGHT_DRY_DAYS && inMonths(month, SEASON_MONTHS.summer);
 }
 
+export { WEATHER_ICON } from './labels';
+
 export function rollWeather(s: GameState, month: number) {
   const temp = Math.round((MEAN_TEMP[month - 1] + randn(s) * 3) * 10) / 10;
   const r = rand(s);
@@ -53,11 +55,3 @@ export function canWork(w: { kind: Weather; soilMoisture: number }, job: JobKind
   return weatherBlock(w, job) === null;
 }
 
-export const WEATHER_ICON: Record<Weather, string> = {
-  sun: '☀️',
-  cloud: '⛅',
-  rain: '🌧️',
-  storm: '⛈️',
-  snow: '🌨️',
-  frost: '❄️',
-};
