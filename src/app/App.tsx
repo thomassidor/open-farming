@@ -75,7 +75,9 @@ export function App() {
   useEffect(() => {
     let prevSpeed = 2;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      // Typing in a form field (or choosing from a list) isn't a shortcut.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       const st = useStore.getState();
       if (st.celebration && (e.key === 'Escape' || e.key === ' ')) {
         e.preventDefault();
