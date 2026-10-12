@@ -187,8 +187,9 @@ export function addLayers(m: MLMap, lat: number) {
     id: 'buildings-shadow',
     type: 'fill',
     source: 'farm-buildings',
-    // A pond is a hole, not a roof: no shadow.
-    filter: ['!=', ['get', 'type'], 'pond'],
+    // Water points get none: a pond is a hole, and a trough is so small that a shadow offset by
+    // fixed pixels comes out larger than it, and apart from it, when zoomed out.
+    filter: ['!=', ['get', 'kind'], 'water'],
     paint: { 'fill-color': '#000', 'fill-opacity': 0.35, 'fill-translate': [4, 4] },
   });
   m.addLayer({
