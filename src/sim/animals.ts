@@ -14,7 +14,7 @@ import {
   type Species,
   type SpeciesDef,
 } from './data';
-import { monthName, type GameDate } from './calendar';
+import { SEASON_MONTHS, inMonths, monthName, type GameDate } from './calendar';
 import { addMoney, formatMoney, organicStatus, price } from './economy';
 import { addNitrogen, effectiveHa, flowerHa } from './crops';
 import { rand } from './rng';
@@ -63,7 +63,7 @@ export function manureCapacity(s: GameState): number {
 
 /** Months when grass doesn't grow and dairy cows want a roof over their heads. */
 export function isWinterGrazing(month: number): boolean {
-  return month >= 11 || month <= 3;
+  return inMonths(month, SEASON_MONTHS.housing);
 }
 
 /** True if a herd has shelter: it is housed, or there is a cowshed or barn on its field. */
@@ -113,7 +113,7 @@ export function forageToday(s: GameState): number {
  * 1 October, and on 1 May a healthy apiary may swarm into a new colony.
  */
 function bees(s: GameState, h: Herd, d: GameDate) {
-  if (d.month >= 5 && d.month <= 7) h.forage = Math.min(1, (h.forage ?? 0) + forageToday(s) / 92);
+  if (inMonths(d.month, SEASON_MONTHS.earlySummer)) h.forage = Math.min(1, (h.forage ?? 0) + forageToday(s) / 92);
   if (d.month === 5 && d.day === 1 && h.health > 0.8) {
     const swarms = Math.min(Math.floor(h.count * HONEY.swarm + rand(s)), spaceFor(s, 'bees', h.location));
     if (swarms > 0) {
