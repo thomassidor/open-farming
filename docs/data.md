@@ -25,7 +25,7 @@ The start screen offers every region in `REGIONS`, and the browser remembers the
 | Key | Content |
 |---|---|
 | `id`, `name`, `center`, `radiusM`, `attribution`, `generated` | Metadata |
-| `bbox` `[w,s,e,n]` | Around everything kept: the circle and the border fields that reach past it. Traffic, lamps, contractor yards and the map's bounds use it. |
+| `bbox` `[w,s,e,n]` | Around everything kept: the circle and the border fields that reach past it. The map's bounds use it. Roads and buildings reach about 600 m past the circle, beyond the bbox, so traffic, lamps and the building-density grid work from the extent of that data instead. |
 | `fields` | `FeatureCollection<Polygon, { id: 'f<n>', ha, soil, realCrop }>`. The feature `id` is the number `n`, which MapLibre feature-state needs (`numericId('f12') === 12`). |
 | `roads` | `FeatureCollection<LineString, { kind: 'major'\|'minor'\|'track'\|'path', name }>` |
 | `buildings`, `water`, `woods` | `FeatureCollection<Polygon>` |

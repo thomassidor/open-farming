@@ -38,7 +38,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `bg` | n/a | Background colour shown while tiles load. |
 | `imagery` | `imagery` (raster) | From the active provider. Replaced by `setImagery()`. |
 | `roads` | `roads` | Region roads (subtle). |
-| `outside` | `outside` | The land beyond the round region, dimmed: a world polygon with the circle and its border fields cut out (`outsideMask`, `map/outside.ts`), so the dim never cuts a field. Opacity 0.35 in play, 0.6 while choosing a home field (`MapView.setPicking`). |
+| `outside` | `outside` | The land beyond the round region, dimmed: a world polygon with the circle and its border fields cut out (`outsideMask`, `map/outside.ts`), so the dim never cuts a field. The circle is drawn in the same flat projection as `insideCircle`, and fields within 3 m of the edge also count as border fields, because the 96-gon's sides cut up to 1.9 m inside the radius. The mask is built once per region and cached. Opacity 0.35 in play, 0.6 while choosing a home field (`MapView.setPicking`). |
 | `fields-hit` | `fields` | Near-invisible fill used for hover and click picking. Feature-state `hover`, `selected`, `owned`, `tenure`. |
 | `farm-fill` | `farm` | Owned fields: `fill-pattern` from `directedPattern(patternId(field), dir)` (crop and stage texture, rows along the field). |
 | `work` | `work` | The strip a machine has worked so far. |
@@ -83,7 +83,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
 
 ## Machines on the road (`geo/roads.ts`, `geo/dispatch.ts`)
 - `RoadNet` is a graph of major and minor roads **and farm tracks**, snapped to its largest connected part. `route(a, b)` drives straight onto the nearest road, takes the shortest path (Dijkstra), then drives straight off to the field's route start.
-- **Contractor yards:** OSM has no tag for machine contractors, so `contractorYards` picks the largest rural farmyards (clustered buildings with big sheds, outside villages, near a road), spread at least 1.8 km apart. Village A gets three.
+- **Contractor yards:** OSM has no tag for machine contractors, so `contractorYards` picks the largest rural farmyards (clustered buildings with big sheds, outside villages, near a road), spread at least 1.8 km apart. Only farmyards inside the circle count, though the baked buildings reach past it. Village A gets three. A job uses the yard with the shortest road route to the field, not the nearest one as the crow flies. Across the fjord those can differ by several kilometres.
 - **Own machines** set off from the machine shed nearest the field, or from the farmhouse if there is no shed.
 - **Clickable icons:** machines, animals, waiting badges and yard signs carry a flat `pick` property (`MapPick`, in `map/interaction.ts`). `Interaction.pickAt` finds the topmost one within a few pixels of a click (`PICK_RANK`: badges, then machines, animals, buildings, yards) and reports it through `onPick`. `app/MapPopup.tsx` then shows a MapLibre popup with React content from the game state. Icons take the click and the hover tooltip ahead of the field underneath.
 - `Machines.step` (`map/machines.ts`) draws each job by its `jobPhase`: a waiting badge while queued, the machine along the road route while driving, the field route while working. When the work is done, the machine drives the same route home (`trips`, visual only) and disappears into the yard or shed.
@@ -105,7 +105,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
   - where cars spawn (weighted by length × busyness × town);
   - which way they turn (straight on and busier roads preferred, pulled towards towns);
   - local trips: 60% of new cars start from a dead-end street in town and usually "arrive home" at one.
-- **Entering and leaving:** gates are dead ends within 40 m of the region edge, where cars enter and leave.
+- **Entering and leaving:** gates are dead ends within 40 m of the edge of the road data (which reaches past the circle), where cars enter and leave.
 - **Volume and speed:** up to 180 cars, following `trafficLevel(hour)` (rush hours, quiet nights). Speeds are 22 m/s on major roads and 14 m/s on minor ones, and cars keep right (1.8 m from the centre line).
 - **Smoothing:** each car's drawn position eases towards its exact lane position over about 3 m of driving, and its heading over about 2.5 m. That rounds corners and makes U-turns into arcs.
 
