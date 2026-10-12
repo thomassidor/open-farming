@@ -1,8 +1,7 @@
 // The farm's books, read for the Finance panel: ledger categories grouped into a statement,
 // what the farm is worth, and a weekly snapshot for the charts.
 import { BUILDINGS, ECONOMY, type Commodity } from './data';
-import { animalPrice, landValue, price } from './economy';
-import { resaleValue } from './commands';
+import { animalPrice, landValue, price, resaleValue } from './economy';
 import type { GameState } from './state';
 
 export type FinanceKind = 'income' | 'cost' | 'investment' | 'financing';
@@ -98,6 +97,13 @@ export function statementOf(entries: Record<string, number>): Statement {
   return { income, costs, investment, totalIncome, totalCosts, operating: totalIncome + totalCosts, invested, result: totalIncome + totalCosts + invested };
 }
 
+/** Last year's result, as the Finance panel shows it (without loans, starting capital and the home field). */
+export function yearResult(s: GameState, year: number): number {
+  return Object.entries(s.ledger[year] ?? {})
+    .filter(([k]) => k !== 'Loan' && k !== 'Starting capital' && k !== 'Home field')
+    .reduce((a, [, v]) => a + v, 0);
+}
+
 /** A year's statement from the ledger. */
 export function statement(s: GameState, year: number): Statement {
   return statementOf(s.ledger[year] ?? {});
@@ -132,6 +138,11 @@ export function worthParts(s: GameState): WorthParts {
 /** Everything the farm is worth, less the loan. */
 export function netWorth(p: WorthParts): number {
   return p.cash + p.land + p.buildings + p.machines + p.animals + p.stores - p.loan;
+}
+
+/** Everything the player's farm is worth: cash and land, stores, machines, animals and buildings, less the loan. */
+export function playerNetWorth(s: GameState): number {
+  return netWorth(worthParts(s));
 }
 
 /** How many weekly samples to keep: two years. */

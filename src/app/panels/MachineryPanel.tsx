@@ -1,6 +1,6 @@
 import { MACHINES, type MachineType } from '../../sim/data';
-import { buyMachine, machinePrice, machineSlots, repairCost, repairMachine, resaleValue, sellMachine } from '../../sim/commands';
-import { formatMoney } from '../../sim/economy';
+import { buyMachine, machinePrice, machineSlots, repairMachine, sellMachine } from '../../sim/commands';
+import { formatMoney, repairCost, resaleValue } from '../../sim/economy';
 import { JOB_LABEL } from '../../sim/jobs';
 import { useGame, useStore } from '../store';
 import { Bar, AssetIcon, LockedNote, TileArt, openFarmBook } from '../ui';

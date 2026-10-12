@@ -1,47 +1,15 @@
 // Player actions. Each returns an error message, or null on success.
-import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, REPAIR_SHARE, SPECIES, WEANER_PRICE, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
-import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
-import { initialLime, initialNitrogen, initialStatus, realCropId } from './crops';
+import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, WEANER_PRICE, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
+import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
+import { makeField } from './fields';
 import { herdsAt, spaceFor } from './animals';
 import { rollWeather } from './weather';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
 import { landDiscount, machineDiscount } from './offers';
 import { lockedReason } from './progress';
-import { log, nextId, rivalOwner, type FieldInfo, type FieldState, type GameState, type Herd, type Machine } from './state';
+import { log, nextId, rivalOwner, type FieldInfo, type GameState, type Herd } from './state';
 import { toDate } from './calendar';
-
-/** A newly acquired field, starting from what really grows there. */
-export function makeField(info: FieldInfo, tenure: FieldState['tenure']): FieldState {
-  return {
-    id: info.id,
-    tenure,
-    ha: info.ha,
-    soil: info.soil,
-    perimeterM: info.perimeterM,
-    value: landPrice(info.ha, info.soil),
-    fenced: false,
-    ...initialStatus(info.realCrop),
-    health: 1,
-    sowFactor: 1,
-    rotation: 1,
-    nitrogen: initialNitrogen(info.soil),
-    history: pastCrops(info.realCrop),
-    ripeDays: 0,
-    lime: initialLime(info.soil),
-    weeds: 0,
-    pests: 0,
-    disease: 0,
-    damage: 0,
-    jobId: null,
-  };
-}
-
-/** This year's real crop has just been harvested, so it counts for the rotation. Grass is still there. */
-function pastCrops(realCrop: string): CropId[] {
-  const c = realCropId(realCrop);
-  return c && c !== 'grass' ? [c] : [];
-}
 
 /**
  * Begin a new farm: the savings and the bank's start loan buy the home field, and what is left is
@@ -142,16 +110,6 @@ export function buyMachine(s: GameState, type: MachineType): string | null {
   s.machines.push({ id: nextId(s, 'm'), type, boughtFor: price, jobId: null, hours: 0, condition: 1 });
   log(s, `Bought a ${def.name.toLowerCase()}.`, 'money');
   return null;
-}
-
-/** What a dealer pays for a used machine: less the more worn it is. */
-export function resaleValue(m: Machine): number {
-  return Math.round(m.boughtFor * ECONOMY.machineResale * (0.5 + 0.5 * m.condition));
-}
-
-/** What a full service costs. */
-export function repairCost(m: Machine): number {
-  return Math.round(MACHINES[m.type].price * (1 - m.condition) * REPAIR_SHARE);
 }
 
 /** Service a machine back to full condition. */

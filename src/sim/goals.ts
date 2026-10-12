@@ -2,6 +2,7 @@
 // sized to the farm, each paid out as a small grant when met. Years match the Finance ledger.
 import { CROPS, SPECIES, type CropId, type Species } from './data';
 import { addMoney, formatMoney } from './economy';
+import { yearResult } from './finance';
 import { rand } from './rng';
 import { earnKnowHow, hasPerk, isUnlocked } from './progress';
 import { log, nextId, type GameState, type Goal } from './state';
@@ -108,13 +109,6 @@ export function checkGoals(s: GameState) {
       if (farmHa(s) >= g.target) complete(s, g);
     }
   }
-}
-
-/** Last year's result, as the Finance panel shows it (without loans, starting capital and the home field). */
-export function yearResult(s: GameState, year: number): number {
-  return Object.entries(s.ledger[year] ?? {})
-    .filter(([k]) => k !== 'Loan' && k !== 'Starting capital' && k !== 'Home field')
-    .reduce((a, [, v]) => a + v, 0);
 }
 
 /** On 1 January: settle the profit goal, sum up the year, and set new goals. */
