@@ -1,6 +1,6 @@
 # Architecture
 
-Open Farming is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region.
+Open Farming is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
 
 ```
              ┌─────────────────────────── browser ───────────────────────────┐
@@ -32,6 +32,8 @@ Open Farming is a static single-page app with no backend. Everything runs in the
 | `src/app/` | React UI, Zustand store, the game loop | UI changes the game only through commands from `sim/commands.ts` and `sim/jobs.ts`, via `store.act()`. |
 | `src/save/` | IndexedDB saves, autosave, JSON export and import, migrations | |
 | `scripts/` | Node tooling (region baking) | Not shipped to the browser. |
+
+The rules on imports and on the sim's purity are enforced by ESLint (`eslint.config.js`, `npm run lint`), and import cycles are checked by `npm run cycles`.
 
 ### Why the split matters
 - The sim can be unit-tested headlessly and run thousands of hours in milliseconds (`tickHours`).
@@ -86,7 +88,9 @@ UI state that the map also shows goes through store actions, which keep the two 
 | `sim/jobs.ts` | Field work: `jobBlocker`, `quoteJob` (own machines or contractor), `startJob`, hourly progress, completion. |
 | `sim/crops.ts`, `sim/fields.ts` | Growth, yield, rotation and `harvestField` (shared with the neighbours); `makeField` for a newly acquired field. |
 | `sim/economy.ts`, `sim/finance.ts` | Money (`addMoney`), market, storage, land, loans, contractor prices, machine values; the statement, net worth and `yearResult`. |
+| `sim/tick.ts` | `tickHour`/`tickHours`: the hourly tick that runs field work and the daily and monthly rules. |
 | `sim/progress.ts` | The farm book's rules; its content is in `data/progression.ts`. |
+| `sim/rivals.ts` | The neighbouring computer-run farms and the net-worth race; `geo/rivals.ts` places them. |
 | `sim/query.ts`, `sim/labels.ts` | Small read-only helpers (`farmHa`, `animalCount`, `hiveCount`, `fieldLabel`) and display-only words and icons (`stageLabel`, `offerText`, `WEATHER_ICON`, `JOB_LABEL`, `inBloom`, `jobWhat`, `fieldName`, `herdLabel`, `limeLabel`, `fertilityLabel`). |
 | `sim/advice.ts` | What the UI tells the player about a field, as pure functions: `progressOf` (the season strip and status line), `waitingReason`, `fieldReadiness`, `grazersText`, the spray and spread choices and `rotationNote`. Rules the UI shows belong here, not in components. |
 | `save/persistence.ts` | IndexedDB slots, export and import; `restore()` validates and `migrate()` upgrades old saves. |
@@ -99,6 +103,8 @@ UI state that the map also shows goes through store actions, which keep the two 
 
 See also:
 - [simulation.md](simulation.md): game rules and balance.
+- [multiplayer.md](multiplayer.md): the plan for several competing farms, which new code should prepare for.
+- [decisions.md](decisions.md): short records of choices that shape the code.
 - [map-rendering.md](map-rendering.md): layers, sprites, routes, traffic, night.
 - [data.md](data.md): regions and data sources.
 - [development.md](development.md): workflow, testing, recipes and gotchas.
