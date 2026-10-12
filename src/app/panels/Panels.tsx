@@ -11,6 +11,7 @@ import { LogPanel } from './LogPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { SavesPanel } from './SavesPanel';
 import { ProgressPanel } from './ProgressPanel';
+import { About } from '../About';
 
 const TITLES = {
   fields: 'Your fields',
@@ -24,6 +25,7 @@ const TITLES = {
   log: 'Farm diary',
   saves: 'Saves',
   settings: 'Settings',
+  about: 'About Markland Farms',
 };
 
 export function Panels() {
@@ -41,6 +43,7 @@ export function Panels() {
     log: <LogPanel />,
     saves: <SavesPanel />,
     settings: <SettingsPanel />,
+    about: <About />,
   };
   return (
     <div className={`panel card ${panel === 'progress' ? 'wide' : ''}`}>

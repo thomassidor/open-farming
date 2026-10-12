@@ -4,8 +4,9 @@ import { formatMoney } from '../sim/economy';
 import { WEATHER_ICON } from '../sim/weather';
 import { standings } from '../sim/rivals';
 import { LEVELS, levelProgress } from '../sim/progress';
+import { useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
-import { SPEED_LABELS, SPEEDS, useStore, useGameSelector } from './store';
+import { SPEED_LABELS, SPEEDS, useStore, useGameSelector, type PanelId } from './store';
 
 const SEASON_ICON = { winter: '❄️', spring: '🌱', summer: '🌻', autumn: '🍂' };
 
@@ -38,11 +39,9 @@ export function TopBar() {
   const hasRivals = useGameSelector(({ w }) => !!w.race);
   const speed = useStore((s) => s.speed);
   const dayNight = useStore((s) => s.dayNight);
-  const panel = useStore((s) => s.panel);
-  const setPanel = useStore((s) => s.setPanel);
   return (
     <div className="topbar">
-      <div className="brand">🌾 Open Farming</div>
+      <div className="brand">🌾 Markland Farms</div>
       <DateChip />
       <WeatherChip />
       <MoneyChip />
@@ -69,15 +68,71 @@ export function TopBar() {
       </button>
       <LevelChip />
       {hasRivals && <RankChip />}
-      {/* Housekeeping lives up here; the dock is for running the farm. */}
-      <div className="bar-tools">
-        <button className={`tool-btn ${panel === 'saves' ? 'on' : ''}`} title="Saves" aria-label="Saves" onClick={() => setPanel('saves')}>
-          💾
-        </button>
-        <button className={`tool-btn ${panel === 'settings' ? 'on' : ''}`} title="Settings" aria-label="Settings" onClick={() => setPanel('settings')}>
-          ⚙️
-        </button>
-      </div>
+      {/* Housekeeping lives up here, behind one button; the dock is for running the farm. */}
+      <GameMenu />
+    </div>
+  );
+}
+
+const MENU: { panel: PanelId; icon: string; label: string }[] = [
+  { panel: 'saves', icon: '💾', label: 'Saves' },
+  { panel: 'settings', icon: '⚙️', label: 'Settings' },
+  { panel: 'about', icon: 'ℹ️', label: 'About & what’s new' },
+];
+
+/** The game menu: saves, settings and about, behind a single button at the end of the bar. */
+function GameMenu() {
+  const panel = useStore((s) => s.panel);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const inMenu = MENU.some((m) => m.panel === panel);
+
+  // A click anywhere else closes it, and so does Esc, which then does nothing more (it would otherwise close a panel too).
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <div className="game-menu" ref={ref}>
+      <button className={`tool-btn menu-btn ${open || inMenu ? 'on' : ''}`} title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true">
+          <rect y="0" width="14" height="2" rx="1" fill="currentColor" />
+          <rect y="5" width="14" height="2" rx="1" fill="currentColor" />
+          <rect y="10" width="14" height="2" rx="1" fill="currentColor" />
+        </svg>
+      </button>
+      {open && (
+        <div className="menu-pop card" role="menu">
+          {MENU.map((m) => (
+            <button
+              key={m.panel}
+              role="menuitem"
+              className={panel === m.panel ? 'on' : undefined}
+              onClick={() => {
+                useStore.getState().setPanel(panel === m.panel ? null : m.panel);
+                setOpen(false);
+              }}
+            >
+              <span aria-hidden="true">{m.icon}</span>
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -123,7 +178,10 @@ function soilLabel(m: number): string {
   return m > WET_SOIL.work ? 'waterlogged' : m > 0.6 ? 'wet' : m > 0.25 ? 'moist' : 'dry';
 }
 
-/** The farm level, with a ring filling towards the next one. Opens the farm book. */
+/**
+ * The farm level, spelled out, with the farm book's icon in a ring that fills towards the next level,
+ * and how many skills there is know-how to learn. Opens the farm book.
+ */
 function LevelChip() {
   const panel = useStore((s) => s.panel);
   const p = useGameSelector(({ farm }) => ({ level: farm.progress.level, points: farm.progress.points, deg: Math.round(levelProgress(farm) * 360) }), shallow);
@@ -135,10 +193,23 @@ function LevelChip() {
       onClick={() => useStore.getState().setPanel('progress')}
     >
       <span className="level-ring" style={{ background: `conic-gradient(var(--gold) ${deg}deg, rgba(0, 0, 0, 0.12) 0)` }}>
-        <span>{p.level}</span>
+        <span>
+          <BookIcon />
+        </span>
       </span>
-      {p.points > 0 && <span className="level-points">{p.points}</span>}
+      <span className="level-text">Level {p.level}</span>
+      {p.points > 0 && <span className="level-points">{p.points} to learn</span>}
     </button>
+  );
+}
+
+/** An open book, drawn rather than typed: an emoji sits off-centre in a small ring. */
+function BookIcon() {
+  return (
+    <svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true">
+      <path d="M6 2.2C4.8 1.2 3 0.9 1 1.1V8.6C3 8.4 4.8 8.7 6 9.6C7.2 8.7 9 8.4 11 8.6V1.1C9 0.9 7.2 1.2 6 2.2Z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M6 2.2V9.6" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
   );
 }
 

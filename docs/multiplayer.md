@@ -1,6 +1,6 @@
 # Multiplayer design
 
-Open Farming is heading towards **several farms competing in one region**: real players and computer-run neighbours side by side, racing to the same net-worth target and bidding for the same fields. This document is the plan the code is built towards. Decisions and their reasons are logged in [decisions.md](decisions.md).
+Markland Farms is heading towards **several farms competing in one region**: real players and computer-run neighbours side by side, racing to the same net-worth target and bidding for the same fields. This document is the plan the code is built towards. Decisions and their reasons are logged in [decisions.md](decisions.md).
 
 ## The model: one authoritative host
 

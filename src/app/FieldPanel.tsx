@@ -8,19 +8,21 @@ import { jobBlocker, manureNeeded, quoteJob, type JobOpts } from '../sim/work';
 import { JOB_LABEL } from '../sim/labels';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { fieldLabel } from '../sim/query';
-import { animalUnits, grazersOn, herdsAt, stocking, waterCapacity } from '../sim/animals';
-import { progressOf, rotationNote, sprayChoice, spreadChoice, spreadUsable } from '../sim/advice';
+import { animalUnits, grazersOn, herdsAt, waterCapacity } from '../sim/animals';
+import { pastureNotes, progressOf, rotationNote, sprayChoice, spreadChoice, spreadUsable } from '../sim/advice';
 import { fertilityLabel, herdLabel, limeLabel } from '../sim/labels';
 import { ownerOf, type Farm, type FieldInfo, type FieldState } from '../sim/state';
 import { TEMPER_LABEL } from '../sim/rivals';
 import { RIVAL_COLOURS, cropAsset, patternId } from '../assets';
 import { useGame, useStore, type GameView } from './store';
-import { SeasonStrip } from './fieldUi';
+import { HerdLine, PastureMeters, PastureNoteLines, SeasonStrip } from './fieldUi';
 import { Choice, ConfirmButton, HERD_HEALTH_OK, LevelBar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
 import { TREE, isUnlocked, unlockedBy } from '../sim/progress';
 
 // Top to bottom the pane follows the order a player thinks in: what is this land,
 // where is it in the season, what can I do next, who grazes it, and finally letting it go.
+// A field holds either a crop or grazing animals, never both (the sim refuses it), so a field
+// with animals on it is shown as a pasture: the animals lead, and the crop year steps back.
 
 export function FieldPanel() {
   const g = useGame();
@@ -33,9 +35,10 @@ export function FieldPanel() {
   const f = farm.fields[id];
   const rival = f ? undefined : ownerOf(g.s, id);
   const close = () => useStore.getState().selectField(null);
+  const pasture = !!f && grazersOn(farm, f.id).length > 0;
 
   return (
-    <aside className="side card field-panel">
+    <aside className={`side card field-panel ${f ? (pasture ? 'pasture' : 'crop') : ''}`}>
       {/* Sticky, so the field's state stays in view while scrolling through the options. */}
       <header className="field-head">
         <button className="close" onClick={close} aria-label="Close">
@@ -45,7 +48,7 @@ export function FieldPanel() {
           {f ? (id === farm.homeFieldId ? 'Home field' : f.tenure === 'owned' ? 'Your field' : 'Leased field') : rival ? `${rival.name}’s field` : 'Field for sale'}
           <span className="muted"> · {fieldLabel(id)}</span>
         </h2>
-        {f && <FieldProgress g={g} f={f} />}
+        {f && (pasture ? <PastureProgress g={g} f={f} /> : <FieldProgress g={g} f={f} />)}
       </header>
       <LandFacts g={g} info={info} f={f} />
       {f ? <OwnedField g={g} f={f} /> : rival ? <RivalField r={rival} f={rival.fields[id]} /> : <ForSale g={g} info={info} />}
@@ -135,14 +138,24 @@ function ForSale({ g, info }: { g: GameView; info: FieldInfo }) {
 function OwnedField({ g, f }: { g: GameView; f: FieldState }) {
   const { farm } = g;
   const send = useStore((s) => s.send);
+  const pasture = grazersOn(farm, f.id).length > 0;
   return (
     <>
-      <CropStatus g={g} f={f} />
-      <CropCare g={g} f={f} />
-      {/* While work runs, the progress header says who is doing what. */}
-      {!f.jobId && <Work g={g} f={f} />}
+      {pasture ? (
+        <>
+          <Grazing g={g} f={f} />
+          {/* While work runs, the header says who is doing what. */}
+          {!f.jobId && <Work g={g} f={f} />}
+        </>
+      ) : (
+        <>
+          <CropStatus g={g} f={f} />
+          <CropCare g={g} f={f} />
+          {!f.jobId && <Work g={g} f={f} />}
+        </>
+      )}
       <Soil g={g} f={f} />
-      <Grazing g={g} f={f} />
+      {!pasture && <Grazing g={g} f={f} />}
       <Shelterbelt g={g} f={f} />
       {f.id !== farm.homeFieldId && (
         <footer className="panel-foot">
@@ -173,6 +186,23 @@ function FieldProgress({ g, f }: { g: GameView; f: FieldState }) {
         </span>
       </div>
       {wait && <div className="muted small">{wait}</div>}
+    </div>
+  );
+}
+
+/** A pasture's header: who grazes it, how the grass and the animals are doing, and any work under way. */
+function PastureProgress({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
+  const work = f.jobId ? progressOf(w, farm, f) : null;
+  return (
+    <div className="field-progress pasture-progress">
+      <div className="field-state">
+        <HerdLine farm={farm} f={f} size={22} />
+      </div>
+      <PastureMeters farm={farm} f={f} />
+      <PastureNoteLines notes={pastureNotes(w, farm, f)} />
+      {work && <div className="small">{work.text}</div>}
+      {work?.wait && <div className="muted small">{work.wait}</div>}
     </div>
   );
 }
@@ -218,7 +248,7 @@ function Work({ g, f }: { g: GameView; f: FieldState }) {
       if (grazersOn(farm, f.id).length) {
         return (
           <Section title="Field work">
-            <p className="muted small">Nothing to do: the animals are grazing here and keep the grass short.</p>
+            <p className="muted small">Nothing to do while the animals graze here.</p>
             <details className="more">
               <summary>Other work…</summary>
               <Task g={g} f={f} kind="mow" hint="Cuts the grass for hay, taking what the animals would graze." />
@@ -602,7 +632,7 @@ function Water({ g, f }: { g: GameView; f: FieldState }) {
       </div>
       {!f.naturalWater && (
         <>
-          {!cap && <p className="muted small">Animals need water on the field before they can go out here.</p>}
+          {!cap && <p className={need > 0 ? 'warn small' : 'muted small'}>{need > 0 ? 'The animals here have no water: put up a trough.' : 'Animals need water on the field before they can go out here.'}</p>}
           {cap > 0 && cap < need - 1e-9 && <p className="warn small">Not enough water for the animals here.</p>}
           <div className="choices">
             <Choice label="Put up a trough" detail={`Water for ${BUILDINGS.trough.water} cows`} price={formatMoney(BUILDINGS.trough.price)} cost={BUILDINGS.trough.price} onClick={() => place('trough')} />
@@ -616,16 +646,18 @@ function Water({ g, f }: { g: GameView; f: FieldState }) {
   );
 }
 
-/** Fence and animals belong together: the fence is what lets animals graze. */
+/**
+ * Fence, water and animals belong together: the fence is what lets animals graze. On a pasture
+ * this leads the pane; on a crop field it waits, folded, at the bottom.
+ */
 function Grazing({ g, f }: { g: GameView; f: FieldState }) {
   const { farm } = g;
   const send = useStore((s) => s.send);
   const herds = herdsAt(farm, 'field', f.id);
-  // Beehives don't graze: the pasture notes are about the animals that do.
-  const grazers = grazersOn(farm, f.id);
-  const use = stocking(farm, f.id);
-  return (
-    <Section title="Grazing" right={f.fenced ? <span className="tag ok">Fenced</span> : null}>
+  const pasture = grazersOn(farm, f.id).length > 0;
+  const cropped = f.status === 'growing' || f.status === 'ripe';
+  const body = (
+    <>
       {!f.fenced && (
         <>
           <p className="muted small">Put up a fence so animals can graze here.</p>
@@ -641,24 +673,34 @@ function Grazing({ g, f }: { g: GameView; f: FieldState }) {
         </>
       )}
       {f.fenced && <Water g={g} f={f} />}
-      {f.fenced && herds.length === 0 && <p className="muted small">No animals here yet.</p>}
       {herds.map((h) => (
         <div key={h.id} className="kv">
           <span>{herdLabel(h.species, h.count)}</span>
           <LevelBar value={h.health} warnBelow={HERD_HEALTH_OK} label="Health" />
         </div>
       ))}
-      {grazers.length > 0 && (
-        <p className={`small ${f.status !== 'grass' || use > 1 ? 'warn' : 'muted'}`}>
-          Pasture use {Math.round(use * 100)}%
-          {f.status !== 'grass' ? ' · no grass here, so the animals eat stored feed' : use > 1 ? ' · overgrazed, so expect to feed hay' : ''}
-        </p>
-      )}
       {(f.fenced || herds.length > 0) && (
         <button className="btn small" onClick={() => useStore.getState().setPanel('animals')}>
           {herds.length ? 'Manage animals…' : 'Buy or move animals…'}
         </button>
       )}
+    </>
+  );
+  if (pasture) {
+    return (
+      <Section title="Animals" right={<span className="tag ok">Fenced</span>}>
+        {body}
+      </Section>
+    );
+  }
+  // A crop field: animals can only come once the crop is off, so this is for later.
+  return (
+    <Section title="Grazing" right={f.fenced ? <span className="tag ok">Fenced</span> : null}>
+      {cropped && <p className="muted small">Animals can graze here once the crop is harvested.</p>}
+      <details className="more" open={!cropped && f.fenced}>
+        <summary>{f.fenced ? 'Water and animals…' : 'Fence it for animals…'}</summary>
+        {body}
+      </details>
     </Section>
   );
 }

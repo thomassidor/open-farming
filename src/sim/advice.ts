@@ -4,7 +4,7 @@
 import { CROPS, GRASS, LIME, SPRAYS, SPREADS, type CropId, type SprayProduct, type SpreadSource } from './data';
 import { BREAK_CROP_BONUS, rotationFactor } from './crops';
 import { jobActive, jobStint, jobWorking, manureNeeded } from './work';
-import { grazersOn, waterShare } from './animals';
+import { grazersOn, isWinterGrazing, stocking, waterShare, winterExposed } from './animals';
 import { organicStatus } from './economy';
 import { sprayBlocker } from './protection';
 import { weatherBlock } from './weather';
@@ -115,6 +115,29 @@ export function fieldReadiness(farm: Farm, f: FieldState): Readiness | null {
   if (f.status === 'grass' && f.growth >= GRASS.mowFrom) return { rank: 2, label: 'Ready to mow' };
   if (f.status === 'stubble') return { rank: 3, label: 'Ready to plough or sow' };
   return null;
+}
+
+/** Something to know about a pasture; `warn` when the animals are worse off for it. */
+export interface PastureNote {
+  text: string;
+  warn: boolean;
+}
+
+/** What to know about a grazed field, worst first: no grass, no water, overgrazing, a winter without shelter. Empty when all is well. */
+export function pastureNotes(w: World, farm: Farm, f: FieldState): PastureNote[] {
+  const herds = grazersOn(farm, f.id);
+  if (!herds.length) return [];
+  const month = toDate(w.hour).month;
+  // In winter the grass rests and every herd is fed from the store, so short grass is no news then.
+  const winter = isWinterGrazing(month);
+  const notes: PastureNote[] = [];
+  if (f.status !== 'grass') notes.push({ text: 'No grass: the animals eat stored feed', warn: true });
+  else if (f.growth <= GRASS.grazeAbove) notes.push({ text: winter ? 'Grass resting for the winter: fed from the store' : 'Grazed bare: the animals eat stored feed', warn: !winter });
+  if (waterShare(farm, f.id) < 1) notes.push({ text: 'Short of water', warn: true });
+  // Bare grass already says it: "overgrazed" is for grass that is still there but going fast.
+  if (f.status === 'grass' && f.growth > GRASS.grazeAbove && !winter && stocking(farm, f.id) > 1) notes.push({ text: 'Overgrazed: expect to feed hay', warn: true });
+  if (herds.some((h) => winterExposed(farm, h, month))) notes.push({ text: 'Out in the cold: a cowshed or barn here would shelter them', warn: true });
+  return notes;
 }
 
 /** The spray for a crop's worst trouble: disease, then pests (ladybirds on an organic farm), then weeds. */
