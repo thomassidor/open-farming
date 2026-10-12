@@ -2,7 +2,7 @@
 import type { CropId } from './data';
 import { landPrice } from './economy';
 import { initialLime, initialNitrogen, initialStatus, realCropId } from './crops';
-import type { FieldInfo, FieldState } from './state';
+import { farmIds, type FieldInfo, type FieldState, type GameState } from './state';
 
 /** A newly acquired field, starting from what really grows there. */
 export function makeField(info: FieldInfo, tenure: FieldState['tenure']): FieldState {
@@ -14,6 +14,7 @@ export function makeField(info: FieldInfo, tenure: FieldState['tenure']): FieldS
     perimeterM: info.perimeterM,
     value: landPrice(info.ha, info.soil),
     fenced: false,
+    naturalWater: !!info.water,
     ...initialStatus(info.realCrop),
     health: 1,
     sowFactor: 1,
@@ -34,4 +35,17 @@ export function makeField(info: FieldInfo, tenure: FieldState['tenure']): FieldS
 export function pastCrops(realCrop: string): CropId[] {
   const c = realCropId(realCrop);
   return c && c !== 'grass' ? [c] : [];
+}
+
+/**
+ * Bring the region's static facts about every farmed field up to date (natural water, so far). A
+ * loaded save may come from before a fact was recorded, and the migration has no region to ask.
+ */
+export function refreshFieldFacts(s: GameState, info: (fieldId: string) => FieldInfo | undefined) {
+  for (const id of farmIds(s)) {
+    for (const f of Object.values(s.farms[id].fields)) {
+      const i = info(f.id);
+      if (i) f.naturalWater = !!i.water;
+    }
+  }
 }

@@ -6,7 +6,7 @@ import { startJob } from './jobs';
 import { streamSeed } from './rng';
 import { PLAYER, newGame, type GameState } from './state';
 import { tickHours } from './tick';
-import { PASTURE, farm } from './testkit';
+import { PASTURE, farm, waterField } from './testkit';
 
 /** The weather and market at every midnight for `days` days; `each` looks at the farm every hour. */
 function worldLog(s: GameState, days: number, each?: (s: GameState) => void): string[] {
@@ -28,6 +28,7 @@ function busy(seed: number): GameState {
   s.farms.p1.money = 5_000_000;
   expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
   expect(buildFence(s.world, s.farms.p1, PASTURE.id)).toBeNull();
+  waterField(s, PASTURE.id);
   expect(buyAnimals(s.world, s.farms.p1, 'cow', 8, { kind: 'field', id: PASTURE.id })).toBeNull();
   expect(buyAnimals(s.world, s.farms.p1, 'bees', 3, { kind: 'field', id: 'f1' })).toBeNull();
   expect(buyMachine(s.world, s.farms.p1, 'tractorSmall')).toBeNull();

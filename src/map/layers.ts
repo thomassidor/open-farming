@@ -135,6 +135,8 @@ export function addLayers(m: MLMap, lat: number) {
     id: 'buildings-shadow',
     type: 'fill',
     source: 'farm-buildings',
+    // A pond is a hole, not a roof: no shadow.
+    filter: ['!=', ['get', 'type'], 'pond'],
     paint: { 'fill-color': '#000', 'fill-opacity': 0.35, 'fill-translate': [4, 4] },
   });
   m.addLayer({

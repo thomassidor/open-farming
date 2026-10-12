@@ -186,6 +186,7 @@ async function playYears(client: HostClient & { core: HostCore }, years: number,
   });
   await send(PLAYER, { type: 'buyField', fieldId: PASTURE.id });
   await send(PLAYER, { type: 'buildFence', fieldId: PASTURE.id });
+  await send(PLAYER, { type: 'placeBuilding', building: 'trough', fieldId: PASTURE.id, lon: 9.922, lat: 55.257, rotation: 0 });
   await send(PLAYER, { type: 'buyAnimals', species: 'sheep', count: 10, location: { kind: 'field', id: PASTURE.id } });
   await send('p2', { type: 'leaseField', fieldId: SPARE.id });
   const rotation: CropId[] = ['springBarley', 'winterWheat'];

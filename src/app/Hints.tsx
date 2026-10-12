@@ -5,6 +5,7 @@ import { offerText } from '../sim/events';
 import { formatMoney } from '../sim/economy';
 import { learnable } from '../sim/progress';
 import { openFarmBook } from './ui';
+import { waterCapacity } from '../sim/animals';
 
 export function Hints() {
   const g = useGame();
@@ -13,7 +14,7 @@ export function Hints() {
   const steps = [
     { done: farm.buildings.some((b) => b.type === 'farmhouse'), text: 'Place your farmhouse' },
     { done: !!(farm.flags.job_plow || farm.flags.job_sow), text: 'Plough or sow a field (click it)' },
-    { done: !!farm.flags.fenced, text: 'Fence a field for animals' },
+    { done: !!farm.flags.fenced && Object.values(farm.fields).some((f) => f.fenced && waterCapacity(farm, f.id) > 0), text: 'Fence a field and give it water' },
     { done: !!farm.flags.animals, text: 'Buy some animals' },
     { done: !!farm.flags.harvested, text: 'Bring in a harvest' },
     { done: !!farm.flags.sold, text: 'Sell crops at the market' },

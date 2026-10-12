@@ -264,7 +264,7 @@ export class MapView {
       features: buildings.map(({ b }) => ({
         type: 'Feature',
         geometry: buildingFootprint(b),
-        properties: { id: b.id, roof: BUILDINGS[b.type].roof },
+        properties: { id: b.id, roof: BUILDINGS[b.type].roof, kind: BUILDINGS[b.type].kind, type: b.type },
       })),
     });
     (m.getSource('farm-building-roofs') as GeoJSONSource).setData({
@@ -276,10 +276,13 @@ export class MapView {
         properties: pick ? { icon: `bld-${b.type}`, rotate: -b.rotation, pick: 'building', buildingId: b.id } : { icon: `bld-${b.type}`, rotate: -b.rotation },
       })),
     });
-    (m.getSource('night-farm') as GeoJSONSource).setData(farmLights(buildings.map(({ b }) => b), buildingFootprint));
-    // Only owned land can be built on, so the placement ghost mustn't go green on leased fields.
+    // Troughs and ponds have no lights.
+    const lit = buildings.map(({ b }) => b).filter((b) => BUILDINGS[b.type].kind !== 'water');
+    (m.getSource('night-farm') as GeoJSONSource).setData(farmLights(lit, buildingFootprint));
+    // Only owned land can be built on (troughs and ponds aside), so the ghost mustn't go green on leased fields.
     this.interaction.setFarm(
       this.farmIds.filter((id) => mine.fields[id].tenure === 'owned'),
+      this.farmIds.filter((id) => mine.fields[id].tenure === 'leased'),
       mine.buildings,
     );
   }
@@ -301,7 +304,9 @@ export class MapView {
 
     // Machines and animals: this browser's farm (other players' aren't drawn yet).
     const mach = this.machines.step(s.world, farm, fracHour);
-    const animals = this.herds.step(farm.herds, animDt);
+    const water = (fieldId: string) =>
+      farm.buildings.filter((b) => b.fieldId === fieldId && BUILDINGS[b.type].kind === 'water').map((b): [number, number] => [b.lon, b.lat]);
+    const animals = this.herds.step(farm.herds, animDt, water);
     // Cars speed up with the game, but gently: at full speed they would just be streaks.
     if (animDt > 0) this.traffic.step(Math.sqrt(animDt * dt), (s.world.hour + fracHour) % 24);
     if (this.trafficSent !== this.traffic.version) {

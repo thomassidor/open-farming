@@ -5,7 +5,7 @@ import { startJob } from './jobs';
 import { quoteJob } from './work';
 import { goalEvent } from './goals';
 import { checkMilestones, learnNode, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
-import { fresh } from './testkit';
+import { fresh, waterField } from './testkit';
 
 describe('progression', () => {
   it('starts with the basics and keeps the rest locked', () => {
@@ -15,6 +15,7 @@ describe('progression', () => {
     expect(buyMachine(s.world, s.farms.p1, 'combine')).toMatch(/Own harvest/);
     expect(placeBuilding(s.world, s.farms.p1, 'silo', 'f1', 9.92, 55.255, 0)).toMatch(/Grain storage/);
     expect(buildFence(s.world, s.farms.p1, 'f1')).toBeNull();
+    waterField(s, 'f1');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 5, { kind: 'field', id: 'f1' })).toMatch(/Grazing/);
     expect(startJob(s.world, s.farms.p1, 'f1', 'sow', true, 'potatoes')).toMatch(/Root crops/);
     expect(startOrganic(s.world, s.farms.p1)).toMatch(/Organic farming/);
@@ -33,6 +34,7 @@ describe('progression', () => {
     expect(s.farms.p1.progress.points).toBe(1);
     expect(isUnlocked(s.farms.p1, 'species', 'sheep')).toBe(true);
     expect(buildFence(s.world, s.farms.p1, 'f1')).toBeNull();
+    waterField(s, 'f1');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 5, { kind: 'field', id: 'f1' })).toBeNull();
     expect(learnNode(s.world, s.farms.p1, 'grazing')).toMatch(/already/);
     expect(learnNode(s.world, s.farms.p1, 'beefHerd')).toMatch(/need 2 know-how/);

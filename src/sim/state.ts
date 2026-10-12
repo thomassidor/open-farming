@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -27,6 +27,8 @@ export interface FieldInfo {
   soil: number;
   perimeterM: number;
   realCrop: string;
+  /** Natural water (a pond or lake) lies on or touches the field, so animals there can drink. */
+  water?: boolean;
 }
 
 export type FieldStatus = 'stubble' | 'plowed' | 'growing' | 'ripe' | 'grass';
@@ -40,6 +42,8 @@ export interface FieldState {
   /** Purchase value, used for selling and lease. */
   value: number;
   fenced: boolean;
+  /** Natural water on the field, from the region (`FieldInfo.water`): animals here need no trough. */
+  naturalWater: boolean;
   status: FieldStatus;
   crop: CropId | null;
   /** 0..1 progress to ripeness (or grass biomass for pastures). */

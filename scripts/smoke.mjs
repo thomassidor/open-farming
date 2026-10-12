@@ -207,6 +207,22 @@ try {
         if (!ctx.placementError(__smoke.farm(), p)) spot = p;
       }
     r.goodPlace = spot ? await S.send({ type: 'placeBuilding', ...spot }) : { ok: false, msg: 'no spot found' };
+    // A spot on one of the farm's fields where a building of this type fits.
+    const spotIn = (fieldId, building) => {
+      const ring = region.feature.get(fieldId).geometry.coordinates[0];
+      const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+      const [a0, a1, b0, b1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      for (let i = 1; i < 16; i++)
+        for (let j = 1; j < 16; j++) {
+          const p = { building, fieldId, lon: a0 + ((a1 - a0) * i) / 16, lat: b0 + ((b1 - b0) * j) / 16, rotation: 0 };
+          if (!ctx.placementError(__smoke.farm(), p)) return p;
+        }
+      return null;
+    };
+    const placeIn = async (fieldId, building) => {
+      const p = spotIn(fieldId, building);
+      return p ? S.send({ type: 'placeBuilding', ...p }) : { ok: false, msg: 'no spot found' };
+    };
 
     r.loan = await S.send({ type: 'takeLoan', amount: 400000 });
     // Nearby free fields to buy and lease.
@@ -229,10 +245,13 @@ try {
     r.buyRival = rivalField ? await S.send({ type: 'buyField', fieldId: rivalField }) : { ok: false, msg: 'no neighbour' };
     r.fence = await S.send({ type: 'buildFence', fieldId: r.buyId });
     r.learn = await S.send({ type: 'learnNode', node: 'grazing' });
+    r.sheepDry = await S.send({ type: 'buyAnimals', species: 'sheep', count: 12, location: { kind: 'field', id: r.buyId } });
+    r.trough = await placeIn(r.buyId, 'trough');
     r.buySheep = await S.send({ type: 'buyAnimals', species: 'sheep', count: 12, location: { kind: 'field', id: r.buyId } });
     const herd = S.farm().herds[0];
     r.moveUnfenced = herd ? await S.send({ type: 'moveHerd', herdId: herd.id, location: { kind: 'field', id: r.leaseId } }) : null;
     r.fenceHome = await S.send({ type: 'buildFence', fieldId: home });
+    r.troughHome = await placeIn(home, 'trough');
     r.moveHerd = herd ? await S.send({ type: 'moveHerd', herdId: herd.id, location: { kind: 'field', id: home } }) : null;
     r.sellSheep = herd ? await S.send({ type: 'sellAnimals', herdId: herd.id, count: 4 }) : null;
     r.buyTractor = await S.send({ type: 'buyMachine', machine: 'tractorSmall' });
@@ -247,8 +266,8 @@ try {
     return r;
   });
   const want = {
-    badPlace: false, goodPlace: true, loan: true, buy: true, buyAgain: false, lease: true, buyRival: false, fence: true, learn: true, buySheep: true,
-    moveUnfenced: false, fenceHome: true, moveHerd: true, sellSheep: true, buyTractor: true, buyPlow: true, ownJob: true, contractorJob: true, sellEmpty: false, repay: true, barnBad: false,
+    badPlace: false, goodPlace: true, loan: true, buy: true, buyAgain: false, lease: true, buyRival: false, fence: true, learn: true, sheepDry: false, trough: true, buySheep: true,
+    moveUnfenced: false, fenceHome: true, troughHome: true, moveHerd: true, sellSheep: true, buyTractor: true, buyPlow: true, ownJob: true, contractorJob: true, sellEmpty: false, repay: true, barnBad: false,
   };
   for (const [k, ok] of Object.entries(want)) {
     const v = out[k];

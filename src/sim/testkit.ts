@@ -5,7 +5,7 @@ import { placeBuilding, startFarm } from './commands';
 import { startJob } from './jobs';
 import { tickHours } from './tick';
 import { inWindow, toDate } from './calendar';
-import { CROPS, type CropId, ECONOMY } from './data';
+import { BUILDINGS, CROPS, type CropId, ECONOMY } from './data';
 import { unlockAll } from './progress';
 import { addRivals, type RivalSeed } from './rivals';
 import type { ApplyContext } from './apply';
@@ -90,4 +90,15 @@ export function testContext(fields: FieldInfo[]): ApplyContext {
     placementError: () => null,
     rivalSeeds: (_home, n) => rivalSeeds(n),
   };
+}
+
+/**
+ * Water a field for tests: troughs enough for `au` animal units, put straight onto the farm (no
+ * money, no ids drawn), so a test about animals isn't also a test about troughs.
+ */
+export function waterField(s: GameState, fieldId: string, au = 200, farmId = 'p1') {
+  const farm = s.farms[farmId];
+  for (let i = 0; i < Math.ceil(au / BUILDINGS.trough.water!); i++) {
+    farm.buildings.push({ id: `${farmId}-water-${fieldId}-${i}`, type: 'trough', fieldId, lon: 0, lat: 0, rotation: 0 });
+  }
 }

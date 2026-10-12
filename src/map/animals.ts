@@ -72,6 +72,9 @@ const rollRoam = () => (Math.random() < 0.25 ? 1.8 + Math.random() * 1.6 : 0.8 +
 /** Chance that a cow picking its next spot wanders off on a short excursion. */
 const EXCURSION_CHANCE = 0.06;
 
+/** Chance that a herd picking its next grazing spot heads for water instead. */
+const WATER_VISIT = 0.2;
+
 /** Rough herd spread in metres: cows graze a few metres apart. */
 const herdRadius = (n: number) => 8 + 4 * Math.sqrt(n);
 
@@ -87,8 +90,11 @@ export class Herds {
   /** `field` looks up a pasture's polygon by field id. */
   constructor(private field: (id: string) => Feature<Polygon> | undefined) {}
 
-  /** Advance the animals by `dt` animation seconds (0 while paused) and return their sprites. */
-  step(herds: readonly Herd[], dt: number): Feature<Point>[] {
+  /**
+   * Advance the animals by `dt` animation seconds (0 while paused) and return their sprites.
+   * `water` gives the troughs and ponds on a field, which herds wander over to now and then.
+   */
+  step(herds: readonly Herd[], dt: number, water: (fieldId: string) => XY[] = () => []): Feature<Point>[] {
     dt = Math.min(dt, MAX_STEP);
     const out: Feature<Point>[] = [];
     const live = new Set<string>();
@@ -103,7 +109,7 @@ export class Herds {
       const group = this.group(key, h, pasture);
       const hd = group.herding;
       const still = STILL[h.species];
-      if (hd && dt > 0) this.stepAnchor(hd, pasture, dt);
+      if (hd && dt > 0) this.stepAnchor(hd, pasture, dt, water(h.location.id));
       for (const a of group.agents) {
         if (dt > 0 && !still) {
           if (hd) this.stepHerdMember(a, hd, pasture, group.agents, dt);
@@ -176,7 +182,7 @@ export class Herds {
   }
 
   /** Move the herd's grazing spot: rest a while, then amble to a new patch nearby. */
-  private stepAnchor(hd: Herding, pa: Pasture, dt: number) {
+  private stepAnchor(hd: Herding, pa: Pasture, dt: number, water: XY[]) {
     if (hd.wait > 0) {
       hd.wait -= dt;
       return;
@@ -185,6 +191,14 @@ export class Herds {
     const dx = (hd.target[0] - hd.anchor[0]) * kx, dy = (hd.target[1] - hd.anchor[1]) * ky;
     const dist = Math.hypot(dx, dy);
     if (dist < 0.5) {
+      // Now and then the herd goes for a drink, gathering a few metres off the trough or pond.
+      const drink = water.length && Math.random() < WATER_VISIT ? water[Math.floor(Math.random() * water.length)] : null;
+      const atWater: XY | null = drink && [drink[0] + ((Math.random() - 0.5) * 16) / kx, drink[1] + ((Math.random() - 0.5) * 16) / ky];
+      if (atWater && walkable(hd.anchor, atWater, pa)) {
+        hd.target = atWater;
+        hd.wait = 10 + Math.random() * 20;
+        return;
+      }
       // next patch: 40–120 m away, preferring to keep roughly the same direction
       for (let i = 0; i < 12; i++) {
         const turn = (Math.random() - 0.5) * (i < 6 ? Math.PI : 2 * Math.PI);

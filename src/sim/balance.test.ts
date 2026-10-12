@@ -10,7 +10,7 @@ import { farmNetWorth, yearResult } from './finance';
 import { npcFarms, ownershipErrors } from './state';
 import { inWindow, toDate } from './calendar';
 import { COMMODITIES, HONEY, SPRAYS, CROPS, type CropId } from './data';
-import { PASTURE, farm, fresh, grow, race, runUntil } from './testkit';
+import { PASTURE, farm, fresh, grow, race, runUntil, waterField } from './testkit';
 
 describe('balance guards', () => {
   /** Margin per hectare from the data alone: an ideal crop at base price, less seed and the contractor's harvest. */
@@ -47,6 +47,7 @@ describe('balance guards', () => {
     s.farms.p1.money = 5e6;
     expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    waterField(s, 'f2');
     expect(buyAnimals(s.world, s.farms.p1, 'cow', 10, { kind: 'field', id: 'f2' })).toBeNull();
     tickHours(s, 24 * 365);
     let net = 0;
@@ -163,6 +164,7 @@ describe('balance guards', () => {
     s.farms.p1.money = 5e6;
     expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+    waterField(s, 'f2');
     expect(buyAnimals(s.world, s.farms.p1, 'hen', 200, { kind: 'field', id: 'f2' })).toBeNull();
     expect(buyAnimals(s.world, s.farms.p1, 'goat', 10, { kind: 'field', id: 'f2' })).toBeNull();
     expect(buyAnimals(s.world, s.farms.p1, 'bees', 10, { kind: 'field', id: 'f1' })).toBeNull(); // no fence needed

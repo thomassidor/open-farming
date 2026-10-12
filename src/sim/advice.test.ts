@@ -10,7 +10,7 @@ import { startJob } from './jobs';
 import { manureNeeded } from './work';
 import { ECONOMY, GRASS, LIME } from './data';
 import { newGame } from './state';
-import { HOME, PASTURE, farm } from './testkit';
+import { HOME, PASTURE, farm, waterField } from './testkit';
 
 describe('field progress and readiness', () => {
   it('walks the arable year step by step', () => {
@@ -45,6 +45,8 @@ describe('field progress and readiness', () => {
     expect(fieldReadiness(s.farms.p1, f)?.label).toBe('Ready to mow');
 
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
+
+    waterField(s, 'f2');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 12, { kind: 'field', id: 'f2' })).toBeNull();
     expect(grazersText(s.farms.p1, f)).toBe('12 sheep');
     expect(progressOf(s.world, s.farms.p1, f).text).toContain('grazed by 12 sheep');

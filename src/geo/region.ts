@@ -56,6 +56,35 @@ export function regionFromData(data: RegionData): Region {
   return { ...data, info, feature };
 }
 
+const waterCache = new WeakMap<Region, Map<string, boolean>>();
+
+/**
+ * Whether natural water (a pond or lake from OSM) lies on or touches a field, so animals there can
+ * drink. Worked out when a field is asked about and cached, as testing every field at load is slow.
+ */
+export function fieldHasWater(region: Region, fieldId: string): boolean {
+  let cache = waterCache.get(region);
+  if (!cache) waterCache.set(region, (cache = new Map()));
+  let hit = cache.get(fieldId);
+  if (hit === undefined) {
+    const f = region.feature.get(fieldId);
+    hit = false;
+    if (f) {
+      const [w, s, e, n] = turf.bbox(f);
+      for (const pond of region.water.features) {
+        const b = (pond.bbox ??= turf.bbox(pond));
+        if (b[2] < w || b[0] > e || b[3] < s || b[1] > n) continue;
+        if (turf.booleanIntersects(f, pond)) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    cache.set(fieldId, hit);
+  }
+  return hit;
+}
+
 /** Numeric feature id used for MapLibre feature-state. */
 export function numericId(fieldId: string): number {
   return Number(fieldId.slice(1));

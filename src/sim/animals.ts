@@ -10,6 +10,7 @@ import {
   ROUGHAGE,
   SILAGE_MILK_BONUS,
   SPECIES,
+  WATER,
   WINTER_SHELTER,
   type Species,
   type SpeciesDef,
@@ -62,7 +63,27 @@ export function spaceFor(farm: Farm, sp: Species, loc: Herd['location']): number
   if (!f || !f.fenced) return 0;
   const cap = effectiveHa(farm, f) * PASTURE_AU_PER_HA * 1.5;
   const used = animalUnits(herdsAt(farm, 'field', loc.id));
-  return Math.max(0, Math.floor((cap - used) / SPECIES[sp].au));
+  return Math.max(0, Math.min(Math.floor((cap - used) / SPECIES[sp].au), waterRoom(farm, sp, loc.id)));
+}
+
+/** Animal units the water on a field serves: its troughs and ponds, or no limit with natural water. */
+export function waterCapacity(farm: Farm, fieldId: string): number {
+  if (farm.fields[fieldId]?.naturalWater) return Infinity;
+  return farm.buildings.reduce((a, b) => a + (b.fieldId === fieldId ? (BUILDINGS[b.type].water ?? 0) : 0), 0);
+}
+
+/** How many more animals of this species the water on a field serves. Beehives need none. */
+export function waterRoom(farm: Farm, sp: Species, fieldId: string): number {
+  if (sp === 'bees') return Infinity;
+  const cap = waterCapacity(farm, fieldId);
+  if (cap === Infinity) return Infinity;
+  return Math.max(0, Math.floor((cap - animalUnits(grazersOn(farm, fieldId))) / SPECIES[sp].au + 1e-9));
+}
+
+/** The share of their water the animals on a field get (1 = plenty). */
+export function waterShare(farm: Farm, fieldId: string): number {
+  const need = animalUnits(grazersOn(farm, fieldId));
+  return need > 0 ? Math.min(1, waterCapacity(farm, fieldId) / need) : 1;
 }
 
 /** Pasture stocking relative to sustainable capacity (1 = balanced). */
@@ -162,6 +183,7 @@ export function dailyAnimals(w: World, farm: Farm, d: GameDate) {
 
   const t = tuning(w);
   let manureMade = 0;
+  const thirsty = new Set<string>();
   for (const h of farm.herds) {
     const sp = SPECIES[h.species];
     const housed = h.location.kind === 'building';
@@ -178,6 +200,14 @@ export function dailyAnimals(w: World, farm: Farm, d: GameDate) {
       if (h.health < 0.5 && farmRand(farm) < 0.1) log(w, farm, `Your ${sp.plural.toLowerCase()} are hungry — you can't afford feed.`, 'warn');
     }
     if (h.location.kind === 'field' && stocking(farm, h.location.id) > 1.6) h.health = Math.max(0.3, h.health - 0.006);
+    // Out on a field they need water; short of it, they go downhill fast.
+    if (outdoors && h.species !== 'bees') {
+      const water = waterShare(farm, h.location.id);
+      if (water < 0.999) {
+        h.health = Math.max(WATER.healthFloor, h.health - WATER.healthLoss * (1 - water));
+        thirsty.add(h.location.id);
+      }
+    }
 
     // Housed animals need straw bedding; without it they are a little less comfortable.
     if (housed) {
@@ -200,6 +230,11 @@ export function dailyAnimals(w: World, farm: Farm, d: GameDate) {
     if (sp.wool && d.month === sp.wool.month && d.day === 1) shear(w, farm, h, sp);
     if (sp.weaners) weaners(w, farm, h, sp, d);
     if (sp.births) births(w, farm, h, sp, d);
+  }
+
+  // Once a week, not every day, and without a random draw, so the farm's stream is untouched.
+  if (thirsty.size && d.weekday === 'Mon') {
+    for (const id of [...thirsty].sort()) log(w, farm, 'The animals on this field are short of water. Put up another trough, or move some of them.', 'warn', id);
   }
 
   if (manureMade > 0) {
