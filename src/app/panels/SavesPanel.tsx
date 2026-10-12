@@ -91,9 +91,7 @@ export function SavesPanel() {
           className="btn ghost small danger"
           onClick={async () => {
             await saveGame(AUTOSAVE, g);
-            useStore.setState({ game: null, panel: null, selectedFieldId: null, placing: null });
-            useStore.getState().map?.setSelected(null);
-            useStore.getState().map?.setPlacement(null);
+            useStore.getState().closeGame();
           }}
         >
           Back to title

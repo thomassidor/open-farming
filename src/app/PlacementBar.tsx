@@ -7,15 +7,8 @@ export function PlacementBar() {
   const placing = useStore((s) => s.placing);
   if (!placing) return null;
   const def = BUILDINGS[placing.type];
-  const cancel = () => {
-    useStore.setState({ placing: null });
-    useStore.getState().map?.setPlacement(null);
-  };
-  const rotate = (d: number) => {
-    const p = { ...placing, rotation: (placing.rotation + d) % 360 };
-    useStore.setState({ placing: p });
-    useStore.getState().map?.setPlacement(p.type, p.rotation, p.moving);
-  };
+  const cancel = () => useStore.getState().setPlacing(null);
+  const rotate = (d: number) => useStore.getState().setPlacing({ ...placing, rotation: (placing.rotation + d) % 360 });
   return (
     <div className="placebar card">
       <span>

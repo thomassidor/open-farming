@@ -5,10 +5,7 @@ export function Toasts() {
   const notices = useStore((s) => s.notices);
   const dismiss = useStore((s) => s.dismiss);
   const open = (id: number, fieldId: string) => {
-    const st = useStore.getState();
-    st.map?.setSelected(fieldId);
-    st.map?.flyToField(fieldId);
-    useStore.setState({ selectedFieldId: fieldId });
+    useStore.getState().selectField(fieldId, true);
     dismiss(id);
   };
   return (

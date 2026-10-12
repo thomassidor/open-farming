@@ -54,9 +54,8 @@ export function MapPopup() {
 }
 
 function openField(id: string) {
-  const st = useStore.getState();
-  st.map?.setSelected(id);
-  useStore.setState({ selectedFieldId: id, picked: null });
+  useStore.setState({ picked: null });
+  useStore.getState().selectField(id);
 }
 
 function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
@@ -158,9 +157,8 @@ function BuildingInfo({ g, id }: { g: GameState; id: string }) {
   const def = BUILDINGS[b.type];
   const herds = herdsAt(g, 'building', b.id);
   const move = () => {
-    const st = useStore.getState();
-    useStore.setState({ placing: { type: b.type, rotation: b.rotation, moving: b.id }, picked: null });
-    st.map?.setPlacement(b.type, b.rotation, b.id);
+    useStore.setState({ picked: null });
+    useStore.getState().setPlacing({ type: b.type, rotation: b.rotation, moving: b.id });
   };
   const refund = def.price * ECONOMY.demolishRefund;
   return (
