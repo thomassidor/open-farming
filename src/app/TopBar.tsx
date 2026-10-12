@@ -6,7 +6,7 @@ import { standings } from '../sim/rivals';
 import { LEVELS, levelProgress } from '../sim/progress';
 import { useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
-import { SPEED_LABELS, SPEEDS, useStore, useGameSelector, type PanelId } from './store';
+import { SPEED_COUNT, SPEED_LABELS, useStore, useGameSelector, type PanelId } from './store';
 
 const SEASON_ICON = { winter: '❄️', spring: '🌱', summer: '🌻', autumn: '🍂' };
 
@@ -46,7 +46,7 @@ export function TopBar() {
       <WeatherChip />
       <MoneyChip />
       <div className="speeds" role="group" aria-label="Game speed">
-        {SPEEDS.map((_, i) => (
+        {SPEED_LABELS.slice(0, SPEED_COUNT).map((_, i) => (
           <button
             key={i}
             className={`speed ${speed === i ? 'on' : ''}`}

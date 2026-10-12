@@ -11,8 +11,12 @@ import type { FarmId, GameState } from '../sim/state';
 /** Bumped whenever a message changes shape; a client refuses a host that speaks another version. */
 export const PROTOCOL_VERSION = 1;
 
-/** Game hours per real second for each speed setting: Pause, Calm, Normal, Fast, Very fast. */
-export const SPEEDS = [0, 0.5, 2, 8, 48];
+/**
+ * Game hours per real second for each speed setting: Pause, Calm, Normal, Fast, Very fast.
+ * Calm lets you watch a tractor work a medium field in about a minute; Very fast is a
+ * development tool, offered only in development builds (the host accepts it either way).
+ */
+export const SPEEDS = [0, 1 / 15, 0.75, 8, 48];
 
 /** A path into the game state, such as `['farms', 'p1', 'fields', 'f12']`. */
 export type StatePath = string[];

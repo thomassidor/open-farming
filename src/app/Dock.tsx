@@ -8,6 +8,7 @@ const ITEMS: { id: PanelId; icon: string; label: string }[] = [
   { id: 'animals', icon: '🐄', label: 'Animals' },
   { id: 'market', icon: '🌾', label: 'Market' },
   { id: 'finance', icon: '🏦', label: 'Finance' },
+  { id: 'stats', icon: '📊', label: 'Stats' },
   { id: 'plan', icon: '📅', label: 'Plan' },
   { id: 'progress', icon: '📖', label: 'Farm book' },
   { id: 'rivals', icon: '🏁', label: 'Neighbours' },

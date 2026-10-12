@@ -4,7 +4,7 @@ import { MapView } from '../map/MapView';
 import { TitleMap } from '../map/TitleMap';
 import { DEFAULT_REGION, REGIONS } from '../geo/regions';
 import { activeProvider } from '../map/imagery/providers';
-import { useStore } from './store';
+import { SPEED_COUNT, useStore } from './store';
 import { startLoop } from './loop';
 import { createHost } from './hosting';
 import type { GameHost } from '../host/host';
@@ -127,7 +127,7 @@ export function App() {
         }
       } else if (e.key === 'n' || e.key === 'N') {
         st.toggleDayNight();
-      } else if (e.key >= '1' && e.key <= '4' && st.game?.farms[st.me]?.homeFieldId) {
+      } else if (e.key >= '1' && e.key <= String(SPEED_COUNT - 1) && e.key.length === 1 && st.game?.farms[st.me]?.homeFieldId) {
         useStore.setState({ speed: Number(e.key) });
       }
     };

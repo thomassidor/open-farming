@@ -357,6 +357,22 @@ export function SoilBar({ soil }: { soil: number }) {
   );
 }
 
+/** A figure in a summary row: a label, the value, and a line beneath. */
+export function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: ReactNode; tone?: 'good' | 'warn' }) {
+  return (
+    <div className="tile">
+      <span className="tile-label">{label}</span>
+      <span className={`tile-value ${tone ?? ''}`}>{value}</span>
+      {sub && <span className="tile-sub">{sub}</span>}
+    </div>
+  );
+}
+
+/** Signed money, with an explicit plus for gains. */
+export function signed(v: number): string {
+  return v > 0 ? `+${formatMoney(v)}` : formatMoney(v);
+}
+
 export function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
     <section className="section">

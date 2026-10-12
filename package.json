@@ -14,6 +14,7 @@
     "fetch-region": "tsx scripts/fetch-region.ts"
   },
   "dependencies": {
+    "@aptabase/web": "^0.5.0",
     "@turf/turf": "^7.4.0",
     "idb-keyval": "^6.3.0",
     "maplibre-gl": "^6.13.0",

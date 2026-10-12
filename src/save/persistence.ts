@@ -111,6 +111,11 @@ function migrate(s: Legacy): GameState {
     s.world.weather.snow ??= 0;
     s.version = 21;
   }
+  if (s.version < 22) {
+    // Version 22: statistics for the Farm stats panel (`Farm.stats`). Older games start their record now.
+    for (const farm of Object.values(s.farms) as Legacy[]) farm.stats ??= { years: {}, monthly: [] };
+    s.version = 22;
+  }
   // Commodities added in any version start empty.
   fillCommodities(s as GameState);
   return s as GameState;

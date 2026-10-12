@@ -10,12 +10,13 @@
 // weather and prices as before.
 import { CROP_PROTECTION_PER_HA, CROPS, SPREADS, type CropId } from './data';
 import { inWindow, type GameDate } from './calendar';
-import { addLime, addNitrogen, fertilityFactor, growFieldDay, harvestField, isDrought, limeFactor, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
+import { addLime, addNitrogen, effectiveHa, fertilityFactor, growFieldDay, harvestField, isDrought, limeFactor, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
 import { addMoney, areaPayment, contractorPerHa, formatMoney, landPrice, maxLoan, monthlyCharges, price, reduceLoan, startBudget } from './economy';
 import { buyField, leaseField, releaseField, settleFarm } from './commands';
 import { contractorWait, inputPerHa } from './work';
 import { farmNetWorth } from './finance';
 import { addHarvested } from './progress';
+import { recordHarvest } from './stats';
 import { fieldLabel, fieldsHa } from './query';
 import { farmRand } from './rng';
 import {
@@ -213,6 +214,7 @@ function finishWork(w: World, farm: NpcFarm, f: FieldState, job: RivalWork) {
   const ha = f.ha;
   // Sold straight off the field, less the contractor's bill; the straw is chopped back in.
   const h = harvestField(farm, f);
+  recordHarvest(w, farm, f.id, effectiveHa(farm, f), h);
   addMoney(w, farm, h.tonnes * price(w, CROPS[h.crop].product) * h.quality - contractorPerHa('harvest', h.crop) * ha, 'Crop sales');
   addHarvested(farm, h.tonnes);
 }

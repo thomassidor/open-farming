@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PROVIDERS, activeProvider, getToken, isUsable, saveProviderChoice, setToken } from '../../map/imagery/providers';
 import { useStore } from '../store';
+import { analyticsEnabled, setAnalyticsEnabled } from '../analytics';
 
 export function SettingsPanel() {
   const map = useStore((s) => s.map);
@@ -46,6 +47,7 @@ export function SettingsPanel() {
         </div>
       ))}
       <p className="muted small">Tokens are stored only in this browser.</p>
+      <Privacy />
       {import.meta.env.DEV && <DevMode />}
       <h3>Controls</h3>
       <ul className="muted small keys">
@@ -74,6 +76,30 @@ function DevMode() {
         </label>
         <div className="muted small">Learns the whole farm book for your farm in every game you open. Turning it off doesn’t forget what was learned.</div>
       </div>
+    </>
+  );
+}
+
+/** The usage-counts toggle: on unless turned off, remembered per browser. */
+function Privacy() {
+  const [shared, setShared] = useState(analyticsEnabled);
+  return (
+    <>
+      <h3>Privacy</h3>
+      <label>
+        <input
+          type="checkbox"
+          checked={shared}
+          onChange={(e) => {
+            setAnalyticsEnabled(e.target.checked);
+            setShared(e.target.checked);
+          }}
+        />{' '}
+        Share anonymous usage
+      </label>
+      <p className="muted small">
+        Counts which parts of the game are used, to help shape it. No cookies and nothing about you; sent to Aptabase in the EU.
+      </p>
     </>
   );
 }
