@@ -19,7 +19,7 @@ const AUTOSAVE_MS = 20_000;
 /**
  * Least real time between the re-renders the running clock asks for. At Very fast a game hour
  * passes every frame; re-rendering the HUD each time would be ~48 renders a second for numbers
- * nobody can read that fast. Player actions still re-render at once (`act`), and so does pausing.
+ * nobody can read that fast. Player actions still re-render at once (`send`), and so does pausing.
  */
 const UI_BUMP_MS = 110;
 const MAX_TICKS_PER_FRAME = 200;

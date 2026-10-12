@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { BUILDINGS, HONEY, SPECIES, type Species } from '../../sim/data';
-import { buyAnimals, moveHerd, sellAnimals } from '../../sim/commands';
 import { locationError } from '../../sim/rules';
 import { animalPrice, formatMoney } from '../../sim/economy';
 import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/animals';
@@ -56,7 +55,7 @@ function locations(g: GameState, region: Region | null, sp: Species) {
 export function AnimalsPanel() {
   const g = useGame();
   const region = useStore((s) => s.region);
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const [pickedSp, setSp] = useState<Species>('sheep');
   // Until sheep are learned, show the first species the farm can keep (if any).
   const sp = isUnlocked(g, 'species', pickedSp) ? pickedSp : ((Object.keys(SPECIES) as Species[]).find((x) => isUnlocked(g, 'species', x)) ?? pickedSp);
@@ -119,7 +118,7 @@ export function AnimalsPanel() {
               </option>
             ))}
           </select>
-          <PriceButton className="btn primary small" price={price * count} disabled={!chosen || count > space} onClick={() => chosen && act((s) => buyAnimals(s, sp, count, chosen.loc))}>
+          <PriceButton className="btn primary small" price={price * count} disabled={!chosen || count > space} onClick={() => chosen && send({ type: 'buyAnimals', species: sp, count, location: chosen.loc })}>
             Buy · {formatMoney(price * count)}
           </PriceButton>
           <span className="muted small">Room for {space}</span>
@@ -165,7 +164,7 @@ function wholeCount(v: string, max: number): number {
 }
 
 function HerdRow({ g, h, where, region }: { g: GameState; h: Herd; where: string; region: Region | null }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const [n, setN] = useState(Math.min(5, h.count));
   const targets = locations(g, region, h.species).filter((l) => locKey(l.loc) !== locKey(h.location));
   return (
@@ -177,14 +176,14 @@ function HerdRow({ g, h, where, region }: { g: GameState; h: Herd; where: string
       <LevelBar value={h.health} warnBelow={HERD_HEALTH_OK} label="Health" />
       <span className="inline">
         <input type="number" min={1} max={h.count} step={1} value={n} onChange={(e) => setN(wholeCount(e.target.value, h.count))} />
-        <button className="btn small" onClick={() => act((s) => sellAnimals(s, h.id, n))}>
+        <button className="btn small" onClick={() => send({ type: 'sellAnimals', herdId: h.id, count: n })}>
           Sell
         </button>
       </span>
       {targets.length === 0 ? (
         <span />
       ) : (
-        <select value="" onChange={(e) => e.target.value && act((s) => moveHerd(s, h.id, parseLoc(e.target.value)))}>
+        <select value="" onChange={(e) => e.target.value && send({ type: 'moveHerd', herdId: h.id, location: parseLoc(e.target.value) })}>
           <option value="">Move to…</option>
           {targets.map((t) => (
             <option key={locKey(t.loc)} value={locKey(t.loc)}>

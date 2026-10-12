@@ -14,3 +14,7 @@ Short records of choices that shape the code, newest last, so they aren't argued
 ## 2026-10 · World and farm state, separate random streams
 **Decision.** `GameState` is `{ world, farms }`. World randomness and each farm's randomness use separate generators.
 **Why.** One player's choices must not change another player's weather or luck, and a field must have exactly one owner.
+
+## 2026-10 · Geometry reaches `apply` through a context; the command log is kept outside the save
+**Decision.** `apply(s, farmId, cmd, ctx)` takes an `ApplyContext` (field facts, job trips, building placement, neighbour homes), defined in the sim and implemented from the region in `geo/context.ts`. The log of applied commands lives beside the game (`sim/replay.ts`, kept by the app), not in `GameState`.
+**Why.** `apply` must check placement and work out routes itself, because a remote sender can't be trusted, but the sim has no geometry and must not import `geo/`. Keeping the log out of the save keeps saves small; a replay record carries its own start state.

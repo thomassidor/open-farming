@@ -10,7 +10,6 @@ import {
   NODE_IDS,
   isLearned,
   learnBlocker,
-  learnNode,
   levelProgress,
   unlocksOf,
   type Branch,
@@ -233,7 +232,7 @@ function unlockPrice(kind: string, id: string): string | null {
 }
 
 function NodeDetail({ g, id }: { g: GameState; id: NodeId | 'basics' }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const n = id === 'basics' ? null : TREE[id];
   const def = n ?? BASICS;
   const blocker = n ? learnBlocker(g, n.id) : null;
@@ -266,7 +265,7 @@ function NodeDetail({ g, id }: { g: GameState; id: NodeId | 'basics' }) {
         </ul>
         {n && !learned && (
           <div className="learn-row">
-            <button className="btn primary small" disabled={!!blocker} onClick={() => act((s) => learnNode(s, n.id))}>
+            <button className="btn primary small" disabled={!!blocker} onClick={() => send({ type: 'learnNode', node: n.id })}>
               Learn · {n.cost} know-how
             </button>
             {blocker && <span className="warn small">{blocker}</span>}

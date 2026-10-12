@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import * as maplibregl from 'maplibre-gl';
 import { BUILDINGS, ECONOMY, MACHINES } from '../sim/data';
-import { demolishBuilding } from '../sim/commands';
 import { machineSlots, relocateCost } from '../sim/rules';
 import { formatMoney, storageCapacity, storageUsed } from '../sim/economy';
 import { herdsAt } from '../sim/animals';
@@ -151,7 +150,7 @@ function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
 
 /** What a building is and holds, with moving and demolishing. */
 function BuildingInfo({ g, id }: { g: GameState; id: string }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const [confirm, setConfirm] = useState(false);
   const b = g.buildings.find((x) => x.id === id);
   if (!b) return <p>This building is gone.</p>;
@@ -184,7 +183,7 @@ function BuildingInfo({ g, id }: { g: GameState; id: string }) {
       {confirm ? (
         <div className="btn-row">
           <button className="btn small danger" onClick={() => {
-              if (act((s) => demolishBuilding(s, b.id))) useStore.setState({ picked: null });
+              if (send({ type: 'demolishBuilding', buildingId: b.id })) useStore.setState({ picked: null });
             }}>
             Demolish · +{formatMoney(refund)}
           </button>
