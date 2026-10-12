@@ -1,6 +1,7 @@
 import { CROPS, SPECIES } from '../../sim/data';
 import { expectedYield } from '../../sim/crops';
 import { exposed } from '../../sim/protection';
+import { fieldLabel } from '../../sim/query';
 import type { FieldState, GameState } from '../../sim/state';
 import { MOW_FROM, SeasonStrip, grazersText, progressOf } from '../FieldPanel';
 import { useGame, useStore } from '../store';
@@ -65,7 +66,7 @@ function FieldRow({ g, f, on }: { g: GameState; f: FieldState; on: boolean }) {
     <li>
       <button className={`field-row ${on ? 'on' : ''}`} onClick={() => openField(f.id)}>
         <div className="field-row-head">
-          <strong>{f.id.replace(/^f/, '#')}</strong>
+          <strong>{fieldLabel(f.id)}</strong>
           <span className="muted small">
             {f.ha.toFixed(1)} ha · {f.id === g.homeFieldId ? 'home' : f.tenure === 'owned' ? 'owned' : 'leased'}
           </span>

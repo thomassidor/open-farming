@@ -4,6 +4,7 @@ import { buyAnimals, locationError, moveHerd, sellAnimals } from '../../sim/comm
 import { animalPrice, formatMoney } from '../../sim/economy';
 import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/animals';
 import { toDate } from '../../sim/calendar';
+import { fieldLabel as fieldNumber } from '../../sim/query';
 import { tuning } from '../../sim/state';
 import type { GameState, Herd } from '../../sim/state';
 import { useGame, useStore } from '../store';
@@ -27,7 +28,7 @@ const MAX_BUY: Partial<Record<Species, number>> = { hen: 2000 };
 type Loc = Herd['location'];
 const locKey = (l: Loc) => `${l.kind}:${l.id}`;
 const fieldLabel = (region: ReturnType<typeof useStore.getState>['region'], id: string) =>
-  `Field ${id.replace(/^f/, '#')} · ${region?.info.get(id)?.ha.toFixed(1)} ha`;
+  `Field ${fieldNumber(id)} · ${region?.info.get(id)?.ha.toFixed(1)} ha`;
 const parseLoc = (k: string): Loc => {
   const [kind, id] = k.split(':');
   return { kind: kind as Loc['kind'], id };

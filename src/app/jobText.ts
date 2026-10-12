@@ -3,6 +3,7 @@ import { CROPS } from '../sim/data';
 import { JOB_LABEL, jobActive } from '../sim/jobs';
 import { formatShortDate, isWorkHour, toDate } from '../sim/calendar';
 import { weatherBlock } from '../sim/weather';
+import { fieldLabel } from '../sim/query';
 import type { GameState, Job } from '../sim/state';
 
 /** "ploughing", "sowing spring barley", … */
@@ -12,7 +13,7 @@ export function jobWhat(job: Job): string {
 
 /** "field #31" */
 export function fieldName(fieldId: string): string {
-  return `field ${fieldId.replace(/^f/, '#')}`;
+  return `field ${fieldLabel(fieldId)}`;
 }
 
 /** Why a job's machines aren't moving right now. */

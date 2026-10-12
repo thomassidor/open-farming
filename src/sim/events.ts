@@ -1,13 +1,14 @@
 // Calm, occasional happenings: short-lived offers, small pleasant moments and, on Challenging
 // only, the odd setback. Rolled at most once a day from the game's own RNG, so they replay exactly.
 import { COMMODITIES, CROPS, SPECIES, type Commodity } from './data';
+import { DAY } from './calendar';
 import { addMoney, formatMoney } from './economy';
+import { fieldLabel } from './query';
 import { rand } from './rng';
 import { log, nextId, type GameState, type Offer } from './state';
 
 /** Chance of something happening on a given day: roughly once every five or six weeks. */
 export const EVENT_CHANCE = 0.025;
-const DAY = 24;
 
 type Happening = { weight: number; run: () => void } | null;
 
@@ -89,7 +90,7 @@ function happenings(s: GameState): Happening[] {
           run: () => {
             const f = pick(growing);
             f.health = Math.max(0.4, f.health - 0.15);
-            log(s, `A hailstorm swept across field ${f.id.replace(/^f/, '#')} and damaged the ${f.crop ? CROPS[f.crop].name.toLowerCase() : 'crop'}.`, 'warn', f.id);
+            log(s, `A hailstorm swept across field ${fieldLabel(f.id)} and damaged the ${f.crop ? CROPS[f.crop].name.toLowerCase() : 'crop'}.`, 'warn', f.id);
           },
         }
       : null,

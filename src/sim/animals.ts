@@ -17,6 +17,7 @@ import {
 import { SEASON_MONTHS, inMonths, monthName, type GameDate } from './calendar';
 import { addMoney, formatMoney, organicStatus, price } from './economy';
 import { addNitrogen, effectiveHa, flowerHa } from './crops';
+import { hiveCount } from './query';
 import { rand } from './rng';
 import { log, tuning, type GameState, type Herd } from './state';
 
@@ -26,6 +27,16 @@ export function herdsAt(s: GameState, kind: 'field' | 'building', id: string): H
 
 export function animalUnits(herds: Herd[]): number {
   return herds.reduce((a, h) => a + h.count * SPECIES[h.species].au, 0);
+}
+
+/**
+ * Join animals to a herd of the same species: `count` of them in `health`, with any calves at
+ * foot. The herd's health becomes the average over every animal.
+ */
+export function mergeIntoHerd(target: Herd, count: number, health: number, calves = 0) {
+  target.health = (target.health * target.count + health * count) / (target.count + count);
+  target.count += count;
+  if (calves) target.calves = (target.calves ?? 0) + calves;
 }
 
 /** How many more animals of this species fit at a location (soft cap for pastures). */
@@ -40,7 +51,7 @@ export function spaceFor(s: GameState, sp: Species, loc: Herd['location']): numb
   if (sp === 'bees') {
     // Hives need no fence and no grass, just room to stand apart.
     if (!f) return 0;
-    const hives = herdsAt(s, 'field', loc.id).reduce((a, h) => a + (h.species === 'bees' ? h.count : 0), 0);
+    const hives = hiveCount(herdsAt(s, 'field', loc.id));
     return Math.max(0, Math.floor(effectiveHa(s, f) * HONEY.hivesPerHa) - hives);
   }
   if (!f || !f.fenced) return 0;
@@ -102,7 +113,7 @@ function feed(s: GameState, kind: 'hay' | 'grain' | 'straw', tonnes: number): { 
 
 /** How well bees can forage today (0..1): flowers on the farm against the hives that share them. */
 export function forageToday(s: GameState): number {
-  const hives = s.herds.reduce((a, h) => a + (h.species === 'bees' ? h.count : 0), 0);
+  const hives = hiveCount(s.herds);
   if (!hives) return 0;
   // Two hives to a hectare in flower is plenty.
   return Math.min(1, (2 * flowerHa(s)) / hives);
