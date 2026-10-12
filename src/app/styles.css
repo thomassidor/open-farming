@@ -2920,3 +2920,242 @@ select {
     flex-wrap: wrap;
   }
 }
+
+/* ---------- crop plan ---------- */
+.plan-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+.plan-chip {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.plan-hint {
+  margin: 0 0 6px;
+}
+.plan-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.plan-scroll.dragging,
+.plan-scroll.dragging * {
+  cursor: grabbing;
+}
+.plan-grid {
+  position: relative;
+}
+.plan-row {
+  display: flex;
+  height: 30px;
+  border-bottom: 1px solid var(--paper-2);
+}
+.plan-row.pasture {
+  opacity: 0.6;
+}
+.plan-row.good .plan-track {
+  background: #f1f8e9;
+}
+.plan-row.bad .plan-track {
+  background: #fbe9e5;
+}
+.plan-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+  line-height: 30px;
+  white-space: nowrap;
+}
+.plan-label:hover {
+  background: var(--paper-2);
+}
+.plan-track {
+  position: relative;
+  flex: none;
+}
+.plan-axis {
+  height: 22px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.plan-axis .plan-label {
+  cursor: default;
+}
+.plan-axis .plan-track {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.plan-month {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 3px 0 0 4px;
+  border-left: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.plan-month.jan {
+  border-left: 2px solid var(--muted);
+  color: var(--ink);
+  font-weight: 700;
+}
+.plan-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 1;
+}
+.plan-window {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  background: rgba(92, 154, 60, 0.16);
+  border-left: 1px dashed rgba(92, 154, 60, 0.6);
+  border-right: 1px dashed rgba(92, 154, 60, 0.6);
+  pointer-events: none;
+}
+.plan-bar {
+  position: absolute;
+  top: 5px;
+  height: 20px;
+  border-radius: 5px;
+  overflow: hidden;
+  font-size: 11px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  user-select: none;
+  touch-action: none;
+}
+.plan-bar.planned {
+  cursor: grab;
+  opacity: 0.85;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.plan-bar.open {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.plan-bar.warn {
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+.plan-bar.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  opacity: 1;
+  z-index: 1;
+}
+.plan-grow,
+.plan-harvest {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+/* Hatched over the ripe colour; !important wins over the inline `background` that sets the colour. */
+.plan-harvest {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0 3px, transparent 3px 7px) !important;
+}
+.plan-bar-name {
+  position: relative;
+  padding: 0 6px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+.plan-rot {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  text-shadow: none;
+}
+.plan-rot.good {
+  background: #e3f1d6;
+  color: #2f6a1d;
+}
+.plan-rot.bad {
+  background: #fbe0d6;
+  color: #8c3a17;
+}
+.plan-bar.ghost {
+  background: rgba(92, 154, 60, 0.35);
+  box-shadow: inset 0 0 0 2px var(--green);
+  color: var(--ink);
+  padding: 0 6px;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.plan-bar.ghost.bad {
+  background: rgba(179, 58, 46, 0.2);
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.plan-ghost {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.plan-ghost.bad {
+  outline: 2px solid var(--danger);
+}
+.plan-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.plan-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plan-card-head .close {
+  margin-left: auto;
+}
+.plan-dates {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+}
+.plan-dates .good {
+  color: var(--green);
+}
+.plan-dates .warn {
+  color: var(--warn);
+}
+.plan-locked {
+  text-align: center;
+  padding: 24px 0;
+}

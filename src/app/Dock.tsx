@@ -1,4 +1,4 @@
-import { learnable } from '../sim/progress';
+import { hasPerk, learnable } from '../sim/progress';
 import { useGameSelector, useStore, type PanelId } from './store';
 
 const ITEMS: { id: PanelId; icon: string; label: string }[] = [
@@ -8,6 +8,7 @@ const ITEMS: { id: PanelId; icon: string; label: string }[] = [
   { id: 'animals', icon: '🐄', label: 'Animals' },
   { id: 'market', icon: '🌾', label: 'Market' },
   { id: 'finance', icon: '🏦', label: 'Finance' },
+  { id: 'plan', icon: '📅', label: 'Plan' },
   { id: 'progress', icon: '📖', label: 'Farm book' },
   { id: 'rivals', icon: '🏁', label: 'Neighbours' },
   { id: 'log', icon: '📜', label: 'Diary' },
@@ -19,9 +20,11 @@ export function Dock() {
   const racing = useStore((s) => !!s.game?.world.race);
   // A dot on the farm book while there is something to learn.
   const canLearn = useGameSelector(({ farm }) => learnable(farm).length > 0);
+  // The crop plan comes with the farm office.
+  const planner = useGameSelector(({ farm }) => hasPerk(farm, 'planner'));
   return (
     <nav className="dock">
-      {ITEMS.filter((i) => i.id !== 'rivals' || racing).map((i) => (
+      {ITEMS.filter((i) => (i.id !== 'rivals' || racing) && (i.id !== 'plan' || planner)).map((i) => (
         <button key={i.id} className={`dock-btn ${panel === i.id ? 'on' : ''}`} onClick={() => setPanel(i.id)}>
           <span className="dock-icon">
             {i.icon}

@@ -46,6 +46,7 @@ export function SettingsPanel() {
         </div>
       ))}
       <p className="muted small">Tokens are stored only in this browser.</p>
+      {import.meta.env.DEV && <DevMode />}
       <h3>Controls</h3>
       <ul className="muted small keys">
         <li>Click a field to select it; drag to pan; scroll to zoom</li>
@@ -55,6 +56,24 @@ export function SettingsPanel() {
       <p className="muted small">
         Fields © Landbrugsstyrelsen (Marker 2026) · Roads © OpenStreetMap contributors
       </p>
+    </>
+  );
+}
+
+/** Development builds only: learn the whole farm book, to try things that unlock late. */
+function DevMode() {
+  const on = useStore((s) => s.devMode);
+  const setDevMode = useStore((s) => s.setDevMode);
+  return (
+    <>
+      <h3>Development</h3>
+      <div className={`provider ${on ? 'on' : ''}`}>
+        <label>
+          <input type="checkbox" checked={on} onChange={(e) => setDevMode(e.target.checked)} />
+          <strong>Dev mode: everything unlocked</strong>
+        </label>
+        <div className="muted small">Learns the whole farm book for your farm in every game you open. Turning it off doesn’t forget what was learned.</div>
+      </div>
     </>
   );
 }

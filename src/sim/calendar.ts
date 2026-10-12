@@ -69,6 +69,11 @@ export function yearStartHour(year: number): number {
   return ((year - 1) * 365 - START_DAY) * 24;
 }
 
+/** The hour day `day` (1-365) of a game year starts. */
+export function dayHour(year: number, day: number): number {
+  return yearStartHour(year) + (day - 1) * DAY;
+}
+
 /** "Mar", or "Mar Y2" with the year. */
 export function formatMonth(index: number, withYear = false): string {
   const m = MONTHS_SHORT[index % 12];

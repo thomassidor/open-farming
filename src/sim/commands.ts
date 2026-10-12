@@ -10,6 +10,7 @@ import { goalEvent, rollGoals } from './goals';
 import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost, locationError, machinePrice, machineSlots, relocateCost } from './rules';
 import { lockedReason } from './progress';
 import { fieldLabel } from './query';
+import { dropFieldPlans } from './planning';
 import { log, nextId, ownerOf, type Farm, type FieldInfo, type FieldState, type GameState, type Herd, type World } from './state';
 
 // ---------- land ----------
@@ -31,6 +32,7 @@ function takeField(s: GameState, farm: Farm, info: FieldInfo, tenure: FieldState
 function dropField(s: GameState, farm: Farm, fieldId: string) {
   delete farm.fields[fieldId];
   if (farm.queue) farm.queue = farm.queue.filter((q) => q.fieldId !== fieldId);
+  dropFieldPlans(farm, fieldId);
   delete s.world.owners[fieldId];
 }
 
