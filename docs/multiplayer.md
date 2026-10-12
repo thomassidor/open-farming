@@ -60,19 +60,61 @@ Prices are the world's: every farm sells at the same `price(w, c)` (times its ow
 ### 4. Ids
 Field ids are the region's (`f12`). Everything a farm creates gets an id from `farm.nextId`, prefixed with the farm id (`p1-j7`), so ids are unique across farms without coordination. **Done (step 4)**; saves from before keep their old ids (`j7`), which can't clash with the prefixed ones.
 
-### 5. The host interface
+### 5. The host
 ```ts
-interface GameHost {
-  send(farmId: FarmId, cmd: Command): string | null | Promise<string | null>;
-  subscribe(listener: (s: Readonly<GameState>) => void): () => void;
-  setSpeed(speed: Speed): void;
+interface GameHost {                       // host/host.ts
+  readonly game: Readonly<GameState> | null;   // the latest copy, replaced by every update
+  open(game: { state } | { newGame: { regionId, seed, difficulty } }): Promise<void>;
+  close(): Promise<void>;
+  send(farmId: FarmId, cmd: Command): Promise<string | null>;
+  setSpeed(speed: number): void;           // an index into SPEEDS
+  subscribe(listener: (u: { game, full }) => void): () => void;
+  clockAt(nowMs): { frac, hoursPerSec };   // the clock carried on since the last update
+  snapshot(): Promise<GameState | null>;   // for saving
+  replay(): Promise<{ record, state } | null>;
+  debug(fn, arg?): Promise<unknown>;       // development only
+  dispose(): void;
 }
 ```
-- `LocalHost` runs the sim in the page (today's behaviour), `WorkerHost` in a Web Worker, `RemoteHost` talks to a host elsewhere.
-- The UI and the map only ever read the state they are given and send commands; they never hold the live, mutable state.
+- **`HostCore`** (`host/core.ts`) is the host itself, with no transport and no DOM: it owns the live `GameState`, the region's `ApplyContext`, the clock (speed, pause, real time × speed in steps capped at 0.25 s and 200 hours), the session's replay log, and turns changes into protocol messages. It runs unchanged in the page, in a worker and in Node (its tests do).
+- **`HostClient`** (`host/host.ts`) is the client half every transport shares: it keeps the read-only copy of the game up to date from the host's messages, answers requests, resyncs after a gap and carries the clock on between updates. A transport only moves messages: **`LocalHost`** (`host/local.ts`) calls the core directly, **`WorkerHost`** (`host/workerHost.ts`, `host/worker.ts`) posts them to a Web Worker. A `RemoteHost` will be a third.
+- The UI and the map never hold the live game: they read the store's `game` (the client's copy, frozen in development), send commands, and ask the host for snapshots to save.
+- **Who plays which farm** stays UI state (`me` in the store); the farm list is simply `game.farms`. A remote host will tell a joining client its farm id when it joins.
+- **Done (step 5).** The app uses a `WorkerHost` (one per region, made with the map in `app/hosting.ts`) and falls back to a `LocalHost` with `?host=local`, without module workers, or if the worker fails to start. The worker loads the region's baked JSON itself from a URL the page sends (see [decisions.md](decisions.md)).
 
-### 6. Time
-The host owns the clock. In multiplayer the speed is the host's choice, capped below Very fast; pausing pauses everyone. (Details to settle when networking lands.)
+### The host protocol
+All messages are plain JSON (`host/protocol.ts`, `PROTOCOL_VERSION = 1`), so the same messages cross a worker boundary today and a network later.
+
+Client → host:
+
+| Message | Answer |
+|---|---|
+| `{ t: 'open', id, game: { state } \| { newGame } }` | a `full` update, then `reply` |
+| `{ t: 'close', id }` | `full` with `game: null`, then `reply` |
+| `{ t: 'send', id, farmId, cmd }` | on success a `patch` at once, then `reply` with `value: null` or the refusal string |
+| `{ t: 'speed', speed }` | a `patch` with the new clock |
+| `{ t: 'resync' }` | a `full` update |
+| `{ t: 'snapshot', id }` | `reply` with a copy of the state |
+| `{ t: 'replay', id }` | `reply` with `{ record, state }` taken at the same moment |
+| `{ t: 'debug', id, fn, arg }` | `reply` with the result (development hosts only; `fn` is source text) |
+
+Host → client:
+- `{ t: 'full', v, seq, game, clock }`: the whole game (or `null`), on open, close and resync. `v` is the protocol version; a client refuses another.
+- `{ t: 'patch', seq, del, set, clock }`: what changed since `seq - 1`. `del` lists paths to remove, `set` pairs of path and new value, applied in that order. Paths go at most four levels deep (`['farms', 'p1', 'fields', 'f12']`) and only through objects, never into arrays, so a changed diary is sent whole but a changed field is sent alone. A patch may be empty and carry only the clock.
+- `{ t: 'reply', id, value? , error? }`: the answer to request `id`. `error` means the request failed, not that a command was refused.
+- `clock` is `{ hour, hoursPerSec, speed }`: `world.hour` plus the part of the next hour already run, the rate, and the speed asked for.
+
+**Ordering and resync.** Updates are numbered; a client that sees a gap stops applying patches and sends `resync`. A request's answer always comes after the update it caused, so when `send` resolves the change is already in the client's copy.
+
+**How patches are made.** The core's `Differ` remembers, per path, the JSON of what it last sent; each update serialises the state's leaves and sends those whose text changed (an object whose keys were reordered is sent whole, so the client's copy serialises exactly like the host's). The core sends an update after every step that ran a game hour or a command, so the client always knows the current hour and only carries the clock on within it.
+
+**Measured** (a five-year farm with 13 fields and three neighbours, 72 KB of JSON): a full snapshot costs about 1 ms to `structuredClone` in Chromium and 0.5 ms each way through `postMessage`, so the full state at 48 updates a second would be 3.5 MB/s. Patches at one per game hour average about 1 KB (2.5 KB at 2.4 hours per update), with the yearly roll-over up to 60 KB; a diff costs about 0.5 ms. In the browser smoke test at Very fast the worker sends 48 patches a second averaging about 270 bytes (13 KB/s), and applying them takes the page about 1–2 ms a second.
+
+### What a RemoteHost needs next
+- A transport: a `HostClient` subclass whose `post` sends `JSON.stringify(msg)` over a WebRTC data channel and whose `receive` is fed the parsed replies, and a host-side loop that runs `HostCore` for the hosting tab (or a Node process) and fans its messages out to every connection, answering each client's requests to that client only.
+- `minUpdateMs` (a `HostCore` option) raised to about 100 ms, so a remote client gets a few patches a second rather than one per game hour; it already carries the clock on between them.
+- A join message that gives the client its farm id (`me`) and a snapshot; host-side checks that a client sends only as its own farm; and the speed and pause rules (who may change them).
+- Optionally gzip of `full` messages for late joiners on slow links.
 
 ## Rules that follow (also in CLAUDE.md)
 - New player actions are new `Command` variants handled by `apply`, never direct calls from the UI.
@@ -85,5 +127,5 @@ The host owns the clock. In multiplayer the speed is the host's choice, capped b
 2. Commands as data, with `apply` and a command log. **Done.**
 3. Separate random streams. **Done.**
 4. World/farm split; computer neighbours become farms with an `npc` controller. **Done.** Still to do: draw other players' machines and animals on the map (only their fields and buildings are drawn), let neighbours do field work with real jobs and machines, and settle the market question above.
-5. `GameHost` with `LocalHost` and `WorkerHost`.
+5. `GameHost` with `LocalHost` and `WorkerHost`. **Done.**
 6. Networking: `RemoteHost` over WebRTC, lobby, join with a snapshot, speed and pause rules.

@@ -3,22 +3,26 @@
 Open Farming is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
 
 ```
-             ┌─────────────────────────── browser ───────────────────────────┐
-             │                                                                │
- public/     │  geo/region.ts ──► Region (fields, roads, buildings, …)        │
- data/       │        │                                                       │
- regions/ ───┼────────┤                                                       │
- *.json      │        ▼                                                       │
-             │  map/MapView.ts ◄──── app/loop.ts (requestAnimationFrame) ───┐ │
-             │   MapLibre layers       │ tickHour() × n  ──► sim/ (pure TS) │ │
-             │   traffic, night,       │ syncFarm() when the farm changes   │ │
-             │   animals, machines     │ frame() every frame                │ │
-             │        ▲                ▼                                    │ │
-             │        │          app/store.ts (Zustand: game, ui state) ◄───┘ │
-             │        │                ▲                                      │
-             │        └── callbacks ── app/*.tsx (React HUD, panels)          │
-             │                         save/persistence.ts ──► IndexedDB      │
-             └────────────────────────────────────────────────────────────────┘
+             ┌──────────────────────────────── browser ─────────────────────────────────┐
+             │                                                                           │
+ public/     │  geo/region.ts ──► Region ──► map/MapView.ts (MapLibre layers, traffic,   │
+ data/       │        │                       night, animals, machines)                 │
+ regions/ ───┤        │                              ▲ syncFarm / frame(game, frac)     │
+ *.json      │        │                              │                                  │
+             │        │      app/loop.ts (requestAnimationFrame: draw, light, toasts)   │
+             │        │                              ▲ pullGame()                       │
+             │        │      app/store.ts (Zustand: game copy, me, speed, ui state)     │
+             │        │        ▲ updates (full / patch)    │ send(cmd), setSpeed,       │
+             │        │        │                           ▼ snapshot()                 │
+             │        │      host/host.ts  GameHost (HostClient: read-only copy, clock) │
+             │        │        ▲          │   LocalHost (in page)  or  WorkerHost        │
+             │        │        │          ▼   ─────── postMessage (JSON) ───────         │
+             │        └──────► host/worker.ts ─► host/core.ts HostCore                  │
+             │   (worker fetches             live GameState, ApplyContext (geo/context),│
+             │    the same JSON)             clock: tickHour() × n ──► sim/ (pure TS)    │
+             │                                                                           │
+             │  app/*.tsx (React HUD, panels) ── save/persistence.ts ──► IndexedDB       │
+             └───────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Layers and their rules
@@ -28,8 +32,9 @@ Open Farming is a static single-page app with no backend. Everything runs in the
 | `src/sim/` | The game: state, time, crops, jobs, animals, weather, market, commands | **Pure TypeScript.** No DOM, React, MapLibre or `Math.random`. Deterministic given the seed. All randomness through `rng.ts`: the world's stream (`World.rng`: weather, market) and each farm's own (`Farm.rng`). |
 | `src/geo/` | Geometry: region loading, local metric projection, field driving routes, building placement, building density | No UI. May use turf. |
 | `src/assets/` | The asset registry: every sprite, roof, texture and marker, drawn in code or replaced by an image file | Used by both `map/` and `app/`, so the map and the UI show the same pictures. |
-| `src/map/` | Everything drawn on the map: imagery providers, MapLibre layers, ambient traffic, night lights, animal and machine animation | Reads `GameState`; never mutates it. Draws this browser's farm (`me`) in full and every other farm in its colour. Purely visual state (animal positions, cars) lives here and is **not saved**. |
-| `src/app/` | React UI, Zustand store, the game loop | UI changes the game only by sending a `Command` with `store.send()`; it never imports `sim/commands` or `sim/jobs`. |
+| `src/host/` | The game host: `HostCore` (the live game, the clock, commands, replay log, updates), the JSON protocol, the client half (`GameHost`/`HostClient`) and its transports (`LocalHost`, `WorkerHost` and the worker) | No UI, map, assets or storage. `core.ts` and `protocol.ts` also use no browser APIs and don't load regions, so they run in a page, a worker or Node. |
+| `src/map/` | Everything drawn on the map: imagery providers, MapLibre layers, ambient traffic, night lights, animal and machine animation | Reads the `GameState` copy it is given; never mutates it, and never talks to the host. Draws this browser's farm (`me`) in full and every other farm in its colour. Purely visual state (animal positions, cars) lives here and is **not saved**. |
+| `src/app/` | React UI, Zustand store, the animation loop, choosing the host | UI changes the game only by sending a `Command` with `store.send()`; it never imports `sim/commands`, `sim/jobs`, `sim/tick` or the host core. |
 | `src/save/` | IndexedDB saves, autosave, JSON export and import, migrations | |
 | `scripts/` | Node tooling (region baking) | Not shipped to the browser. |
 
@@ -59,39 +64,48 @@ A neighbour is a `Farm` like a player's, with empty machines, herds and building
 ### Startup (`App.tsx`)
 1. `loadRegion('village-a')` fetches `public/data/regions/village-a.json`, builds `region.info` (`FieldInfo` per field, including perimeter) and `region.feature` (GeoJSON per field id).
 2. `new MapView(container, region, activeProvider(), callbacks)` creates the map, registers every sprite and texture, and adds all sources and layers (`setup()`).
-3. When the map is ready, the store gets `{ region, map }` and `startLoop()` begins.
-4. `StartScreen` either creates a game with `newGame(regionId, Date.now() % 2 ** 31, difficulty)` (then the player picks a home field, which sends the `startFarm` command with the chosen neighbours and race target) or loads a save.
+3. Meanwhile `createHost(region)` (`app/hosting.ts`) starts the game host: a `WorkerHost`, whose worker fetches the same region JSON and builds its own `ApplyContext`, or a `LocalHost` (`?host=local`, or when a worker can't start).
+4. When both are ready, the store gets `{ region, map, host }` (`attachHost`), a save waiting for this region is opened on the host, and `startLoop()` begins.
+5. `StartScreen` either starts a game on the host with `store.newGame(difficulty)` (then the player picks a home field, which sends the `startFarm` command with the chosen neighbours and race target) or loads a save with `store.openGame(g)`.
+
+### The host and the copy of the game
+The live `GameState` exists only inside the host's `HostCore` (`host/core.ts`). It runs the clock: a timer (in the worker, or in the page for a `LocalHost`) calls `advance(dt)` about 60 times a second, which adds `dt × SPEEDS[speed]` game hours (once a player has a home field; capped at 0.25 s and 200 hours a step) and runs `tickHour` for each whole hour. After every step that ran an hour, and after every command, it sends the clients a patch of what changed with the clock (`hour` plus the fraction run, and the rate); opening, closing or a resync sends the whole game. The protocol is in [multiplayer.md](multiplayer.md#the-host-protocol).
+
+The page's `GameHost` (`HostClient`) applies those updates to its own copy, sharing unchanged parts with the copy before (so an unchanged farm keeps its identity) and freezing the new parts in development builds, so a UI that writes to the game fails loudly. A whole new game reaches the store at once (`game`, and `rev` is bumped); patches are taken into the store once a frame by the loop (`pullGame()`).
 
 ### Each animation frame (`app/loop.ts`)
-1. Accumulate `dt × SPEEDS[speed]` game hours; run `tickHour(g)` for each whole hour (capped at 200 per frame).
-2. If any tick ran, `store.bump()` makes React re-render (components read the game through `useGame()` or `useGameSelector()`, which give `{ s, w, farm, me }`: the state, the world and this browser's farm). While the clock runs this is throttled to about nine re-renders a second (`UI_BUMP_MS`); it flushes at once when the game pauses or the diary has news.
-3. If `visualKey(g, me)` changed (fields owned, crop textures, fences, buildings, on any farm), call `map.syncFarm(g, me)` to rebuild the farm GeoJSON.
-4. Work out the darkness from the sun (`sim/calendar.darkness`) and call `map.setDarkness()`.
-5. `map.frame(g, me, fracHour, animDt, dt)` moves this farm's machines along their routes, updates worked strips, steps its animals and the traffic.
-6. New entries in this farm's diary become toasts. Autosave every 20 s and when the tab is hidden.
+1. `pullGame()`: the host's latest copy becomes the store's `game`.
+2. `host.clockAt(now)` gives `frac`, how far into the current hour the clock is, carried on from the last update at the host's rate. It never passes the next hour (the host will send it) and never goes back within an hour, so machines move smoothly at Normal (an update every half second) and keep up at Very fast (one every game hour, about 48 a second).
+3. If a new copy arrived, `visualKey(g, me)` (fields owned, crop textures, fences, buildings, on any farm) decides whether `map.syncFarm(g, me)` rebuilds the farm GeoJSON, and the UI is marked for a re-render. `store.bump()` makes React re-render (components read the game through `useGame()` or `useGameSelector()`, which give `{ s, w, farm, me }`: the state, the world and this browser's farm). While the clock runs this is throttled to about nine re-renders a second (`UI_BUMP_MS`); it flushes at once when the game pauses or the diary has news.
+4. Work out the darkness from the sun (`sim/calendar.darkness`) at `hour + frac` and call `map.setDarkness()`, easing across jumps (a new game, a speed change).
+5. `map.frame(g, me, frac, animDt, dt)` moves this farm's machines along their routes, updates worked strips, steps its animals and the traffic.
+6. New entries in this farm's diary (compared by content, as each update brings a new copy) become toasts, reminders and celebration cards. Autosave every 20 s and when the tab is hidden, from `host.snapshot()`; while the tab is hidden the store asks the host to pause.
 
 ### Player actions
-Every player action is a `Command` (`sim/apply.ts`): plain JSON with ids and choices, such as `{ type: 'startJob', fieldId: 'f12', kind: 'plow', contractor: true }`, never derived data like prices, quotes or route plans. The UI calls `useStore.getState().send(cmd)`, which runs `apply(game, me, cmd, ctx)` for this browser's farm and logs the command for replays. `apply` accepts any player's farm (`p1`, `p2`, …), never a computer neighbour's. `apply` checks the command's shape, then the existing command function in `sim/commands.ts` or `sim/jobs.ts` checks the rules and changes the state, or returns a player-facing refusal, shown as a toast. On success `send` bumps the revision so the UI re-renders at once; a refused command changes nothing, so it doesn't.
+Every player action is a `Command` (`sim/apply.ts`): plain JSON with ids and choices, such as `{ type: 'startJob', fieldId: 'f12', kind: 'plow', contractor: true }`, never derived data like prices, quotes or route plans. The UI calls `useStore.getState().send(cmd)`, which sends it to the host as this browser's farm (`host.send(me, cmd)`) and resolves to whether it was done. The host runs `apply(game, farmId, cmd, ctx)` and logs it for replays. `apply` accepts any player's farm (`p1`, `p2`, …), never a computer neighbour's. `apply` checks the command's shape, then the existing command function in `sim/commands.ts` or `sim/jobs.ts` checks the rules and changes the state, or returns a player-facing refusal, shown as a toast. A command that was done reaches the page as a patch before its answer, so when `send` resolves the store already shows the change and the UI re-renders at once; a refused command changes nothing.
 
-**ApplyContext.** Some rules need the region's geometry, which the sim doesn't have: a field's facts (`FieldInfo`) for `startFarm`, `buyField` and `leaseField`; the road trip for `startJob` (`geo/dispatch`); whether a building fits for `placeBuilding` and `moveBuilding` (`geo/placement.validatePlacement`); and where neighbours settle for `startFarm` (`geo/rivals`). `apply` takes them from an `ApplyContext`, an interface defined in `sim/apply.ts` and implemented in `geo/context.ts` (`regionContext(region)`), which the store passes in. So the sim still never imports `geo/`, and the same check runs wherever a command comes from. Sim tests use `testContext(fields)` from `sim/testkit.ts`, whose made-up fields have no shapes.
+**ApplyContext.** Some rules need the region's geometry, which the sim doesn't have: a field's facts (`FieldInfo`) for `startFarm`, `buyField` and `leaseField`; the road trip for `startJob` (`geo/dispatch`); whether a building fits for `placeBuilding` and `moveBuilding` (`geo/placement.validatePlacement`); and where neighbours settle for `startFarm` (`geo/rivals`). `apply` takes them from an `ApplyContext`, an interface defined in `sim/apply.ts` and implemented in `geo/context.ts` (`regionContext(region)`), which the host's transport builds from the region and hands to `HostCore`. So the sim still never imports `geo/`, and the same check runs wherever a command comes from. Sim tests use `testContext(fields)` from `sim/testkit.ts`, whose made-up fields have no shapes.
 
-**Replays.** `send` appends each command that was done, as `{ hour, farmId, cmd }`, to a log for the current session, kept outside `GameState` (in `app/store.ts`) so saves don't grow. `sim/replay.ts` plays a start state plus that log again (`replay`, `replayAll`); dev builds can download the record for a bug report (see [development.md](development.md#in-the-browser)).
+**Replays.** The host appends each command that was done, as `{ hour, farmId, cmd }`, to a log for the current session, kept outside `GameState` (in `HostCore`) so saves don't grow; it starts afresh when a game is opened, and after a development `debug` change. `sim/replay.ts` plays a start state plus that log again (`replay`, `replayAll`); dev builds can download the record for a bug report (see [development.md](development.md#in-the-browser)).
 
-UI state that the map also shows goes through store actions, which keep the two in step: `selectField(id, fly?)`, `setPlacing(p)`, and `openGame(g)` / `closeGame()`, which share one reset of the per-game UI state (selection, panel, placement, popup, hover, celebration).
+**Saving.** Manual saves, export and autosave ask the host for a snapshot (`host.snapshot()`, a copy of the live game) and store `JSON.stringify` of it as before; loading restores and migrates the save in the page (`save/persistence.ts`) and opens it on the host.
+
+UI state that the map also shows goes through store actions, which keep the two in step: `selectField(id, fly?)`, `setPlacing(p)`, and `newGame(difficulty)` / `openGame(g)` / `closeGame()`, which share one reset of the per-game UI state (selection, panel, placement, popup, hover, celebration).
 
 ## Time model
 - 1 tick = 1 game hour. `World.hour` counts hours since **1 March, year 1, 00:00**. Every game year has 365 days laid out like 2027 (no 29 February), so sow windows fall on the same dates each year.
 - Daily logic runs at midnight: weather, market, crops, animals. Monthly logic runs on day 1: lease and interest bills.
 - Field work progresses hourly, but only from 6:00 to 20:00 and when the weather allows.
-- Speeds (`store.SPEEDS`) are 0, 0.5, 2, 8 and 48 game hours per real second.
+- Speeds (`SPEEDS` in `host/protocol.ts`, re-exported by the store) are 0, 0.5, 2, 8 and 48 game hours per real second. The host's clock runs at them; the page only asks.
 - Visual animation uses `animDt = dt × hoursPerSec / 2`, so things move at their natural pace at Normal speed and scale with game speed. Cars use `√(animDt·dt)`, so they don't become streaks at high speed.
 
 ## State ownership
 
 | State | Lives in | Saved |
 |---|---|---|
-| The world (clock, weather, market, field owners, race) and every farm (fields, jobs, machines, herds, buildings, money, books, diary, flags), neighbours included | `GameState` (`sim/state.ts`) | ✔ IndexedDB and export |
-| Which farm this browser plays (`me`), selected field, hover, open panel, placement mode, speed, toasts | Zustand store | ✘ |
+| The world (clock, weather, market, field owners, race) and every farm (fields, jobs, machines, herds, buildings, money, books, diary, flags), neighbours included | `GameState` (`sim/state.ts`), live in the host's `HostCore`; the page has a read-only copy | ✔ IndexedDB and export, from `host.snapshot()` |
+| The clock's fraction of an hour, the speed it runs at, this session's command log | `HostCore` | ✘ |
+| Which farm this browser plays (`me`), selected field, hover, open panel, placement mode, the speed asked for, toasts | Zustand store | ✘ |
 | Day/night toggle, imagery provider choice, imagery token | `localStorage` (per browser) | ✘, per browser |
 | Animal positions, herd anchors, cars, machine trips | `MapView` and its `Herds`, `Traffic` and `Machines` | ✘ (regenerated) |
 | Field and road routes | `Dispatch` (`geo/dispatch.ts`), one per region | ✘ (regenerated) |
@@ -112,13 +126,15 @@ UI state that the map also shows goes through store actions, which keep the two 
 | `sim/rivals.ts` | The computer neighbours' controller (farms with `controller.kind === 'npc'`) and the net-worth race over every farm; `geo/rivals.ts` places them. |
 | `sim/query.ts`, `sim/labels.ts` | Small read-only helpers (`farmHa`, `animalCount`, `hiveCount`, `fieldLabel`) and display-only words and icons (`stageLabel`, `offerText`, `WEATHER_ICON`, `JOB_LABEL`, `inBloom`, `jobWhat`, `fieldName`, `herdLabel`, `limeLabel`, `fertilityLabel`). |
 | `sim/advice.ts` | What the UI tells the player about a field, as pure functions: `progressOf` (the season strip and status line), `waitingReason`, `fieldReadiness`, `grazersText`, the spray and spread choices and `rotationNote`. Rules the UI shows belong here, not in components. |
+| `host/core.ts`, `host/protocol.ts` | `HostCore`: the live game, the clock, commands, the replay log and debug changes, sending full snapshots and patches. The protocol's messages, `SPEEDS`, the `Differ` (host side) and `applyPatch` (client side). |
+| `host/host.ts`, `host/local.ts`, `host/workerHost.ts`, `host/worker.ts` | `GameHost` and `HostClient` (the page's read-only copy, requests, resync, `clockAt`); `LocalHost` runs the core in the page, `WorkerHost` in a Web Worker (`worker.ts` loads the region and runs the core on a timer). `app/hosting.ts` chooses one. |
 | `save/persistence.ts` | IndexedDB slots, export and import; `restore()` validates and `migrate()` upgrades old saves. |
 | `map/MapView.ts` | The MapLibre wrapper: sources, `syncFarm`, `frame`, `destroy`. Layers are in `map/layers.ts`, hover, picking and the placement ghost in `map/interaction.ts`, animals in `map/animals.ts`, machines in `map/machines.ts`. See [map-rendering.md](map-rendering.md#modules-srcmap). |
 | `geo/local.ts`, `geo/polygon.ts` | Metres per degree and a local metric frame; point-in-polygon, segment-inside and ring area helpers. |
 | `geo/fieldLanes.ts` | Driving routes for field work, which stay inside the field. See [map-rendering.md](map-rendering.md). |
-| `app/store.ts` | Zustand store, `me` (the farm this browser plays, `p1` by default), speeds, `send()` and the session's command log (`replay()`), `selectField`, `setPlacing`, `openGame`/`closeGame`, toasts, day/night toggle; `gameView()`, `useGame()` and `useGameSelector(fn, isEqual?)`, which give `{ s, w, farm, me }`. Dev builds expose `window.__of`, `window.__ofsim` and `window.__ofreplay`. |
+| `app/store.ts` | Zustand store: `host`, `game` (the host's read-only copy), `me` (the farm this browser plays, `p1` by default), `speed` (passed on to the host), `send()` (async) and `replay()`, `attachHost`, `pullGame`, `selectField`, `setPlacing`, `newGame`/`openGame`/`closeGame`, toasts, day/night toggle; `gameView()`, `useGame()` and `useGameSelector(fn, isEqual?)`, which give `{ s, w, farm, me }`. Dev builds expose `window.__of`, `window.__ofsim` and `window.__ofreplay`. |
 | `app/ui.tsx`, `app/charts.tsx` | Shared UI parts: `PriceButton` and `Choice` (greyed out while the farm can't pay), `ConfirmButton` (asks once more before anything that can't be undone), `ShopTile`, `LevelBar`, `Section` and the asset pictures; the charts' scale, ticks, tips, bars and `Sparkline`. |
-| `app/saving.ts` | `trySave()`: saving from the UI with a calm toast when the browser refuses. |
+| `app/saving.ts` | `trySave(slot)` and `tryExport()`: saving the host's snapshot from the UI, with a calm toast when the browser refuses. |
 
 See also:
 - [simulation.md](simulation.md): game rules and balance.
