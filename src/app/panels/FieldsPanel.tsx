@@ -11,13 +11,6 @@ import { useGame, useStore } from '../store';
 import { TextureSwatch, t1 } from '../ui';
 import { patternId } from '../../assets';
 
-function openField(id: string) {
-  const st = useStore.getState();
-  st.map?.setSelected(id);
-  st.map?.flyToField(id);
-  useStore.setState({ selectedFieldId: id });
-}
-
 /** Every field the farm works, with where it is in its year. Fields that need you come first. */
 export function FieldsPanel() {
   const g = useGame();
@@ -55,7 +48,7 @@ function FieldRow({ g, f, ready, on }: { g: GameState; f: FieldState; ready: Rea
   const herds = herdsAt(g, 'field', f.id);
   return (
     <li>
-      <button className={`field-row ${on ? 'on' : ''}`} onClick={() => openField(f.id)}>
+      <button className={`field-row ${on ? 'on' : ''}`} onClick={() => useStore.getState().selectField(f.id, true)}>
         <div className="field-row-head">
           <strong>{fieldLabel(f.id)}</strong>
           <span className="muted small">

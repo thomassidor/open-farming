@@ -26,6 +26,13 @@ export interface Notice {
   fieldId?: string;
 }
 
+/** Placement mode: a new building, or moving the building with id `moving`. */
+export interface Placing {
+  type: BuildingType;
+  rotation: number;
+  moving?: string;
+}
+
 export interface Toast {
   id: number;
   msg: string;
@@ -51,7 +58,7 @@ interface Store {
   /** The map icon whose popup is open, and where it was. */
   picked: { pick: MapPick; at: [number, number] } | null;
   /** Placement mode: a new building, or moving the building with id `moving`. */
-  placing: { type: BuildingType; rotation: number; moving?: string } | null;
+  placing: Placing | null;
   panel: PanelId | null;
   toasts: Toast[];
   /** Reminders that stay on screen until the player deals with them. */
@@ -76,7 +83,16 @@ interface Store {
   chooseRegion(id: string): void;
   /** Play a loaded or imported game, switching the map to its region if need be. */
   openGame(g: GameState): void;
+  /** Leave the game for the title screen. Saving first is up to the caller. */
+  closeGame(): void;
+  /** Select a field (or none), on the map too; `fly` also moves the map to it. */
+  selectField(id: string | null, fly?: boolean): void;
+  /** Start, rotate or end placement mode, on the map too. */
+  setPlacing(p: Placing | null): void;
 }
+
+/** UI state that belongs to one game, cleared when a game is opened or closed. */
+const FRESH_UI = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null, celebration: null } as const;
 
 let toastId = 1;
 
@@ -173,9 +189,8 @@ export const useStore = create<Store>((set, get) => ({
   },
   openGame(g) {
     const st = get();
-    const fresh = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null, celebration: null };
     if (g.regionId === st.region?.id) {
-      set({ ...fresh, game: g, rev: st.rev + 1 });
+      set({ ...FRESH_UI, game: g, rev: st.rev + 1 });
       st.map?.setSelected(null);
       st.map?.setPlacement(null);
       if (g.homeFieldId) st.map?.flyToField(g.homeFieldId);
@@ -183,7 +198,24 @@ export const useStore = create<Store>((set, get) => ({
     }
     if (!REGIONS[g.regionId]) return st.toast('This save is from a place the game no longer knows.', 'error');
     // The map is rebuilt for the save's region; App hands over the game once it's ready.
-    set({ ...fresh, game: null, pendingGame: g, regionId: g.regionId });
+    set({ ...FRESH_UI, game: null, pendingGame: g, regionId: g.regionId });
+  },
+  closeGame() {
+    const st = get();
+    set({ ...FRESH_UI, game: null, rev: st.rev + 1 });
+    st.map?.setSelected(null);
+    st.map?.setPlacement(null);
+  },
+  selectField(id, fly = false) {
+    set({ selectedFieldId: id });
+    const map = get().map;
+    map?.setSelected(id);
+    if (id && fly) map?.flyToField(id);
+  },
+  setPlacing(p) {
+    set({ placing: p });
+    if (p) get().map?.setPlacement(p.type, p.rotation, p.moving);
+    else get().map?.setPlacement(null);
   },
 }));
 

@@ -156,9 +156,7 @@ function PickHome({ rivals, target }: { rivals: number; target: number }) {
     });
     if (!started) return;
     // Go straight to placing the farmhouse, aligned with the field.
-    const rotation = st.map?.fieldRotation(info.id) ?? 0;
-    useStore.setState({ placing: { type: 'farmhouse', rotation } });
-    st.map?.setPlacement('farmhouse', rotation);
+    st.setPlacing({ type: 'farmhouse', rotation: st.map?.fieldRotation(info.id) ?? 0 });
     st.map?.flyToField(info.id);
   };
 

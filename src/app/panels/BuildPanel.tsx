@@ -14,8 +14,8 @@ export function BuildPanel() {
   const place = (type: BuildingType) => {
     const st = useStore.getState();
     const rotation = g.homeFieldId ? st.map?.fieldRotation(g.homeFieldId) ?? 0 : 0;
-    useStore.setState({ placing: { type, rotation }, panel: null });
-    st.map?.setPlacement(type, rotation);
+    useStore.setState({ panel: null });
+    st.setPlacing({ type, rotation });
   };
 
   return (

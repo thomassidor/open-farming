@@ -31,10 +31,7 @@ export function FieldPanel() {
   if (!info) return null;
   const f = g.fields[id];
   const rival = f ? undefined : rivalOwner(g, id);
-  const close = () => {
-    useStore.getState().map?.setSelected(null);
-    useStore.setState({ selectedFieldId: null });
-  };
+  const close = () => useStore.getState().selectField(null);
 
   return (
     <aside className="side card field-panel">

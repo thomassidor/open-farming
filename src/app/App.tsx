@@ -37,9 +37,7 @@ export function App() {
         if (cancelled) return;
         view = new MapView(mapEl.current!, region, activeProvider(), {
           onFieldClick(id) {
-            const st = useStore.getState();
-            st.map?.setSelected(id);
-            useStore.setState({ selectedFieldId: id });
+            useStore.getState().selectField(id);
           },
           onFieldHover(id, x, y) {
             useStore.setState({ hover: id ? { id, x, y } : null });
@@ -47,10 +45,7 @@ export function App() {
           onPlace(type, fieldId, lon, lat, rotation, moving) {
             const st = useStore.getState();
             const ok = st.act((g) => (moving ? moveBuilding(g, moving, fieldId, lon, lat, rotation) : placeBuilding(g, type, fieldId, lon, lat, rotation)));
-            if (ok) {
-              useStore.setState({ placing: null });
-              st.map?.setPlacement(null);
-            }
+            if (ok) st.setPlacing(null);
           },
           onPlaceError(msg) {
             useStore.getState().toast(msg, 'error');
@@ -89,18 +84,11 @@ export function App() {
       }
       if (e.key === 'Escape') {
         if (st.picked) useStore.setState({ picked: null });
-        else if (st.placing) {
-          useStore.setState({ placing: null });
-          st.map?.setPlacement(null);
-        } else if (st.panel) useStore.setState({ panel: null });
-        else {
-          st.map?.setSelected(null);
-          useStore.setState({ selectedFieldId: null });
-        }
+        else if (st.placing) st.setPlacing(null);
+        else if (st.panel) useStore.setState({ panel: null });
+        else st.selectField(null);
       } else if ((e.key === 'r' || e.key === 'R') && st.placing) {
-        const placing = { ...st.placing, rotation: (st.placing.rotation + (e.shiftKey ? -15 : 15)) % 360 };
-        useStore.setState({ placing });
-        st.map?.setPlacement(placing.type, placing.rotation, placing.moving);
+        st.setPlacing({ ...st.placing, rotation: (st.placing.rotation + (e.shiftKey ? -15 : 15)) % 360 });
       } else if (e.key === ' ' && st.game?.homeFieldId) {
         e.preventDefault();
         if (st.speed === 0) useStore.setState({ speed: prevSpeed || 2 });
