@@ -16,6 +16,7 @@ import {
   moveBuilding,
   moveHerd,
   placeBuilding,
+  placeHives,
   plantHedge,
   releaseField,
   removeHedge,
@@ -31,11 +32,10 @@ import {
   takeLoan,
 } from './commands';
 import { buildWing, wingsOf, type Pose } from './farmstead';
-import { startJob } from './jobs';
+import { cancelQueuedJob, queueJob, startJob } from './jobs';
 import { learnNode } from './progress';
 import { MAX_RIVALS, addRivals, type RivalSeed } from './rivals';
-import type { JobOpts } from './work';
-import type { Farm, FarmId, FieldInfo, GameState, Herd, Trip, World } from './state';
+import type { Farm, FarmId, FieldInfo, GameState, Herd, JobOpts, Trip, World } from './state';
 
 /** Where animals go: a fenced field or a building, by id. */
 export type HerdLocation = Herd['location'];
@@ -53,6 +53,9 @@ export type Command =
   | { type: 'plantHedge'; fieldId: string }
   | { type: 'removeHedge'; fieldId: string }
   | { type: 'startJob'; fieldId: string; kind: JobKind; contractor: boolean; crop?: CropId | null; opts?: JobOpts }
+  /** Queue field work for the farm's own machines; it starts once they (and the field) are free. */
+  | { type: 'queueJob'; fieldId: string; kind: JobKind; crop?: CropId | null; opts?: JobOpts }
+  | { type: 'cancelQueuedJob'; queueId: string }
   | { type: 'setSowReminder'; fieldId: string; crop: CropId; on: boolean }
   | { type: 'buyMachine'; machine: MachineType }
   | { type: 'repairMachine'; machineId: string }
@@ -66,6 +69,8 @@ export type Command =
   | { type: 'buyAnimals'; species: Species; count: number; location: HerdLocation }
   | { type: 'sellAnimals'; herdId: string; count: number }
   | { type: 'moveHerd'; herdId: string; location: HerdLocation }
+  /** Set a field's beehives at lon/lat on it. */
+  | { type: 'placeHives'; herdId: string; lon: number; lat: number }
   /** Sell up to `tonnes` from storage. */
   | { type: 'sell'; commodity: Commodity; tonnes: number }
   | { type: 'acceptContract'; contractId: string }
@@ -106,6 +111,8 @@ export interface ApplyContext {
    * the farm's farmhouse when it is being moved, so neither it nor its wings are in the way.
    */
   wingRoom(farm: Readonly<Farm>, house: Pose, moving?: string): WingSide[];
+  /** Whether lon/lat lies inside the field (on its real outline). */
+  inField(fieldId: string, lon: number, lat: number): boolean;
   /** Homes and nearby prospects for `n` neighbours around a player's home field, fixed by the seed. */
   rivalSeeds(homeFieldId: string, n: number, seed: number): RivalSeed[];
 }
@@ -143,6 +150,10 @@ function wellFormed(c: Command): boolean {
       return isId(c.fieldId);
     case 'startJob':
       return isId(c.fieldId) && has(JOB_KINDS, c.kind) && typeof c.contractor === 'boolean' && (c.crop == null || has(CROPS, c.crop)) && isJobOpts(c.opts);
+    case 'queueJob':
+      return isId(c.fieldId) && has(JOB_KINDS, c.kind) && (c.crop == null || has(CROPS, c.crop)) && isJobOpts(c.opts);
+    case 'cancelQueuedJob':
+      return isId(c.queueId);
     case 'setSowReminder':
       return isId(c.fieldId) && has(CROPS, c.crop) && typeof c.on === 'boolean';
     case 'buyMachine':
@@ -164,6 +175,8 @@ function wellFormed(c: Command): boolean {
       return isId(c.herdId) && isNum(c.count);
     case 'moveHerd':
       return isId(c.herdId) && isLocation(c.location);
+    case 'placeHives':
+      return isId(c.herdId) && isNum(c.lon) && isNum(c.lat);
     case 'sell':
       return has(COMMODITIES, c.commodity) && isNum(c.tonnes);
     case 'acceptContract':
@@ -223,6 +236,14 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       const trip = ctx.planTrip(farm, cmd.fieldId, cmd.contractor);
       return startJob(w, farm, cmd.fieldId, cmd.kind, cmd.contractor, cmd.crop ?? null, trip, cmd.opts ?? {});
     }
+    case 'queueJob': {
+      if (!farm.fields[cmd.fieldId]) return 'You do not own this field.';
+      // The trip is worked out now: the sim has no roads to work it out when the job starts.
+      const trip = ctx.planTrip(farm, cmd.fieldId, false);
+      return queueJob(w, farm, cmd.fieldId, cmd.kind, cmd.crop ?? null, trip, cmd.opts ?? {});
+    }
+    case 'cancelQueuedJob':
+      return cancelQueuedJob(w, farm, cmd.queueId);
     case 'setSowReminder':
       return setSowReminder(farm, cmd.fieldId, cmd.crop, cmd.on);
     case 'buyMachine':
@@ -262,6 +283,11 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return sellAnimals(w, farm, cmd.herdId, cmd.count);
     case 'moveHerd':
       return moveHerd(w, farm, cmd.herdId, { kind: cmd.location.kind, id: cmd.location.id });
+    case 'placeHives': {
+      const h = farm.herds.find((x) => x.id === cmd.herdId);
+      if (h?.location.kind === 'field' && !ctx.inField(h.location.id, cmd.lon, cmd.lat)) return 'Set the hives down inside their field.';
+      return placeHives(w, farm, cmd.herdId, cmd.lon, cmd.lat);
+    }
     case 'sell':
       return sell(w, farm, cmd.commodity, cmd.tonnes);
     case 'acceptContract':

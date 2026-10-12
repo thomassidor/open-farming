@@ -1,5 +1,6 @@
 // Small shared UI bits.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { animalAsset, assetSize, assetUrl, buildingAsset, cropAsset, machineAsset } from '../assets';
 import type { BuildingType, CropId, MachineType, Species } from '../sim/data';
 import { formatMoney } from '../sim/economy';
@@ -138,21 +139,20 @@ export function ShopTile(props: {
   note?: string | null;
   on?: boolean;
   badge?: ReactNode;
+  /** A card shown on hover with more about it (see `HoverCard`). */
+  hover?: ReactNode;
   onClick: () => void;
 }) {
-  const { art, name, description, lockedBy, price, priceLabel, disabled, note, on, badge, onClick } = props;
+  const { art, name, description, lockedBy, price, priceLabel, disabled, note, on, badge, hover, onClick } = props;
   const short = useCantAfford(price);
-  if (lockedBy) {
-    return (
-      <button className="tile locked" onClick={openFarmBook} title="Open the farm book">
-        {art}
-        <strong>{name}</strong>
-        <span className="muted small">{description}</span>
-        <LockedNote node={lockedBy} />
-      </button>
-    );
-  }
-  return (
+  const tile = lockedBy ? (
+    <button className="tile locked" onClick={openFarmBook} title={hover ? undefined : 'Open the farm book'}>
+      {art}
+      <strong>{name}</strong>
+      <span className="muted small">{description}</span>
+      <LockedNote node={lockedBy} />
+    </button>
+  ) : (
     <button className={`tile ${on ? 'on' : ''}`} disabled={disabled || short} title={disabled && note ? note : undefined} onClick={onClick}>
       {art}
       <strong>{name}</strong>
@@ -160,6 +160,93 @@ export function ShopTile(props: {
       {disabled && note ? <span className="tile-note">{note}</span> : <span className="price">{priceLabel ?? (price ? formatMoney(price) : 'Free')}</span>}
       {badge}
     </button>
+  );
+  return hover ? <HoverCard card={hover}>{tile}</HoverCard> : tile;
+}
+
+/** How long the pointer rests on something before its hover card shows, in ms. */
+const HOVER_DELAY = 250;
+
+/**
+ * Shows `card` beside its child while the mouse rests on it or it has keyboard focus, and hides it
+ * on leave, blur or Esc. The card goes in a portal so the scrolling panel doesn't clip it, and is
+ * kept on screen. Touch has no hover, so nothing shows there: put the same help a tap away too.
+ */
+export function HoverCard({ card, children }: { card: ReactNode; children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [at, setAt] = useState<DOMRect | null>(null);
+  // The wrapper has no box of its own (`display: contents`), so measure what it wraps.
+  const anchor = () => ref.current?.firstElementChild?.getBoundingClientRect() ?? null;
+  const show = (delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setAt(anchor()), delay);
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setAt(null);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!at) return;
+    // Esc closes just the card, not the panel it is in as well.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      hide();
+    };
+    // Scrolling moves the anchor away from the card.
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('scroll', hide, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('scroll', hide, true);
+    };
+  }, [at]);
+  return (
+    <span
+      ref={ref}
+      className="hover-anchor"
+      onPointerEnter={(e) => e.pointerType === 'mouse' && show(HOVER_DELAY)}
+      onPointerLeave={hide}
+      onFocus={(e) => e.target.matches(':focus-visible') && show(0)}
+      onBlur={hide}
+    >
+      {children}
+      {at && createPortal(<PlacedCard at={at}>{card}</PlacedCard>, document.body)}
+    </span>
+  );
+}
+
+/** A hover card placed beside `at`: to the right if it fits, else to the left, else below; always on screen. */
+function PlacedCard({ at, children }: { at: DOMRect; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const gap = 10;
+    const margin = 8;
+    const { width: w, height: h } = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left: number;
+    let top = at.top;
+    if (at.right + gap + w <= vw - margin) left = at.right + gap;
+    else if (at.left - gap - w >= margin) left = at.left - gap - w;
+    else {
+      left = at.left;
+      top = at.bottom + gap;
+      if (top + h > vh - margin) top = at.top - gap - h;
+    }
+    left = Math.max(margin, Math.min(left, vw - margin - w));
+    top = Math.max(margin, Math.min(top, vh - margin - h));
+    setPos({ left, top });
+  }, [at]);
+  return (
+    <div ref={ref} className="hover-card" role="tooltip" style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: 'hidden' }}>
+      {children}
+    </div>
   );
 }
 

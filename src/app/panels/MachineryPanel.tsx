@@ -8,6 +8,7 @@ import { useGame, useStore } from '../store';
 import { AssetIcon, ConfirmButton, LevelBar, PriceButton, ShopTabs, ShopTile, TileArt, useFreshIds, useShopTab } from '../ui';
 import { TREE, unlockedBy } from '../../sim/progress';
 import { machineAsset } from '../../assets';
+import { QueueList } from '../fieldUi';
 import type { Machine } from '../../sim/state';
 
 function describe(t: MachineType) {
@@ -111,7 +112,13 @@ export function MachineryPanel() {
               );
             })}
           </ul>
-          <p className="muted small">Machines wear as they work: worn ones are slower and may break down, so service them now and then.</p>
+          {!!farm.queue?.length && (
+            <>
+              <h4>Queued work</h4>
+              <QueueList w={w} farm={farm} />
+            </>
+          )}
+          <p className="muted small">Queue work from a field’s pane while your machines are out; it starts by itself when they are free. Machines wear as they work: worn ones are slower and may break down, so service them now and then.</p>
         </>
       )}
     </>

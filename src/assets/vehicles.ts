@@ -151,37 +151,203 @@ export function car(body: string): Shape {
   };
 }
 
-/** Car glow sprite size in CSS px, at 0.5 m per px. */
-export const CAR_GLOW = { w: 28, h: 80, metresPerPx: 0.5 };
+/** Road traffic is drawn at this many CSS px per metre (a 4.5 m car is 20 px long). */
+export const TRAFFIC_PX_PER_M = 20 / 4.5;
+
+/** Windows and windscreens of road vehicles, seen from above. */
+const GLASS = '#2b3a44';
+
+/** A cab seen from above, `w` px wide at `x`, from `y` to `y + h`: windscreen, roof and mirrors. */
+function cab(g: Ctx, body: string, x: number, y: number, w: number, h: number) {
+  g.fillStyle = body;
+  roundRect(g, x, y, w, h, 1.6);
+  g.fillStyle = GLASS;
+  roundRect(g, x + 0.8, y + 1, w - 1.6, 2.2, 0.6); // windscreen
+  g.fillStyle = mix(body, '#ffffff', 0.2);
+  roundRect(g, x + 1, y + 3.8, w - 2, h - 4.8, 1); // roof
+  g.fillStyle = '#1e1e1e';
+  g.fillRect(x - 0.7, y + 2, 0.8, 1.6); // mirrors
+  g.fillRect(x + w - 0.1, y + 2, 0.8, 1.6);
+  g.fillStyle = '#fff6c8';
+  g.fillRect(x + 0.6, y + 0.3, 1.4, 0.8); // headlights
+  g.fillRect(x + w - 2, y + 0.3, 1.4, 0.8);
+}
+
+/** Ribs across a long roof, every `step` px from `y0` to `y1`. */
+function ribs(g: Ctx, colour: string, x: number, w: number, y0: number, y1: number, step: number) {
+  g.fillStyle = colour;
+  for (let y = y0; y < y1; y += step) g.fillRect(x, y, w, 0.5);
+}
+
+/** A delivery van (10×24 px, 5.4 m): a short bonnet, a long box roof and rear doors. */
+export function van(body: string): Shape {
+  return {
+    w: 10,
+    h: 24,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = body;
+      roundRect(g, 1, 1, 8, 22, 2);
+      noShadow(g);
+      g.fillStyle = GLASS;
+      roundRect(g, 1.8, 3.6, 6.4, 2.6, 0.8); // windscreen
+      g.fillStyle = mix(body, '#ffffff', 0.18);
+      roundRect(g, 1.8, 6.8, 6.4, 15.4, 1); // roof
+      ribs(g, mix(body, '#000000', 0.12), 2, 6, 9, 21.5, 2.4);
+      g.fillStyle = mix(body, '#000000', 0.3);
+      g.fillRect(4.9, 20.5, 0.3, 2.4); // rear doors' seam
+      g.fillStyle = '#1e1e1e';
+      g.fillRect(0.3, 5, 0.9, 1.4); // mirrors
+      g.fillRect(8.8, 5, 0.9, 1.4);
+      g.fillStyle = '#fff6c8';
+      g.fillRect(1.8, 1.3, 1.6, 0.9);
+      g.fillRect(6.6, 1.3, 1.6, 0.9);
+    },
+  };
+}
+
+/** A rigid lorry (12×40 px, 9 m): a cab and a box body. */
+export function lorry(cabColour: string, box: string): Shape {
+  return {
+    w: 12,
+    h: 40,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = box;
+      roundRect(g, 0.6, 10.5, 10.8, 28.8, 0.8);
+      g.fillStyle = cabColour;
+      roundRect(g, 1.2, 0.8, 9.6, 9, 1.6);
+      noShadow(g);
+      cab(g, cabColour, 1.2, 0.8, 9.6, 9);
+      ribs(g, mix(box, '#000000', 0.1), 1.2, 9.6, 13, 39, 3);
+    },
+  };
+}
+
+/** An articulated lorry (12×74 px, 16.5 m): a tractor unit and a long curtain-sided trailer. */
+export function articulated(cabColour: string, trailer: string): Shape {
+  return {
+    w: 12,
+    h: 74,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = trailer;
+      roundRect(g, 0.5, 12, 11, 61.4, 0.8);
+      g.fillStyle = cabColour;
+      roundRect(g, 1.2, 0.8, 9.6, 9.4, 1.6);
+      noShadow(g);
+      g.fillStyle = '#2a2a2a';
+      g.fillRect(2.5, 10, 7, 2.2); // chassis between cab and trailer
+      cab(g, cabColour, 1.2, 0.8, 9.6, 9.4);
+      ribs(g, mix(trailer, '#000000', 0.12), 1, 10, 15, 72.5, 3.2);
+      g.fillStyle = mix(trailer, '#ffffff', 0.25);
+      g.fillRect(0.5, 12, 11, 0.8); // the trailer's front edge catching the light
+    },
+  };
+}
+
+/** A milk tanker (12×44 px, 10 m): a cab and a polished steel tank with a walkway and hatches. */
+export function milkTanker(cabColour: string): Shape {
+  return {
+    w: 12,
+    h: 44,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = '#b8bdc2';
+      roundRect(g, 0.8, 11, 10.4, 32, 4.5);
+      g.fillStyle = cabColour;
+      roundRect(g, 1.2, 0.8, 9.6, 9, 1.6);
+      noShadow(g);
+      // The tank is round: light along its crown, darker to the sides.
+      const steel = g.createLinearGradient(0.8, 0, 11.2, 0);
+      steel.addColorStop(0, '#9aa0a6');
+      steel.addColorStop(0.45, '#f1f3f4');
+      steel.addColorStop(1, '#8d9399');
+      g.fillStyle = steel;
+      roundRect(g, 0.8, 11, 10.4, 32, 4.5);
+      g.fillStyle = '#6e747a';
+      g.fillRect(5.4, 13, 1.2, 28); // walkway
+      g.fillStyle = '#c9cdd1';
+      for (const y of [16, 27, 38]) circle(g, 6, y, 1.6); // hatches
+      cab(g, cabColour, 1.2, 0.8, 9.6, 9);
+    },
+  };
+}
+
+/** A regional bus (12×54 px, 12 m): a long roof with hatches, an air-conditioning unit and glass all round. */
+export function bus(body: string): Shape {
+  return {
+    w: 12,
+    h: 54,
+    draw(g) {
+      shadow(g);
+      g.fillStyle = body;
+      roundRect(g, 0.6, 0.6, 10.8, 52.8, 2.2);
+      noShadow(g);
+      g.fillStyle = GLASS;
+      roundRect(g, 1.2, 1.2, 9.6, 3, 1); // windscreen
+      g.fillRect(0.6, 6, 0.7, 44); // side windows
+      g.fillRect(10.7, 6, 0.7, 44);
+      roundRect(g, 2, 51.2, 8, 1.6, 0.6); // rear window
+      g.fillStyle = mix(body, '#ffffff', 0.35);
+      roundRect(g, 1.6, 5, 8.8, 45.5, 1.2); // roof
+      g.fillStyle = '#b9bec2';
+      roundRect(g, 2.8, 17, 6.4, 9, 1); // air conditioning
+      g.fillStyle = '#9ba1a6';
+      for (let x = 3.6; x < 9; x += 1.6) g.fillRect(x, 18, 0.6, 7);
+      g.fillStyle = mix(body, '#000000', 0.2);
+      g.fillRect(3.5, 8, 5, 3.2); // roof hatches
+      g.fillRect(3.5, 34, 5, 3.2);
+      g.fillStyle = '#fff6c8';
+      g.fillRect(1.6, 0.9, 1.6, 0.8);
+      g.fillRect(8.8, 0.9, 1.6, 0.8);
+    },
+  };
+}
+
+/** Light sprites are drawn at 0.5 m per px (2 px per metre); `w` is 14 m across. */
+export const CAR_GLOW = { w: 28, metresPerPx: 0.5 };
+
+/** The glow sprite's height in CSS px for a vehicle `lengthM` long: the beams and the vehicle, centred. */
+export const glowHeight = (lengthM: number) => Math.round(2 * lengthM + 71);
 
 /**
- * Night: headlight beams ahead of a car and tail lights behind it, centred on the car.
- * Drawn at 2 px per metre: 14 m wide, 40 m long, with the car in the middle.
+ * Night: headlight beams ahead of a vehicle `lengthM` long and tail lights behind it, centred on
+ * the vehicle. Drawn at 2 px per metre: 14 m wide, the beams reaching about 17 m ahead.
  */
-export function carGlow(g: Ctx) {
-  const mid = CAR_GLOW.h / 2; // car centre; the car runs from mid-4.5 to mid+4.5
-  const beam = g.createLinearGradient(0, mid - 5, 0, 2);
-  beam.addColorStop(0, 'rgba(255,246,210,0.38)');
-  beam.addColorStop(1, 'rgba(255,246,210,0)');
-  g.fillStyle = beam;
-  g.beginPath();
-  g.moveTo(14 - 2, mid - 4.5);
-  g.lineTo(14 + 2, mid - 4.5);
-  g.lineTo(14 + 12, 2);
-  g.lineTo(14 - 12, 2);
-  g.closePath();
-  g.fill();
-  const spot = (x: number, y: number, rgb: string, r: number) => {
-    const rg = g.createRadialGradient(x, y, 0, x, y, r);
-    rg.addColorStop(0, `rgba(${rgb},0.95)`);
-    rg.addColorStop(1, `rgba(${rgb},0)`);
-    g.fillStyle = rg;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
+export function vehicleGlow(lengthM: number): Shape {
+  const h = glowHeight(lengthM);
+  return {
+    w: CAR_GLOW.w,
+    h,
+    draw(g) {
+      const mid = h / 2;
+      const front = mid - lengthM, back = mid + lengthM; // half the length, at 2 px per metre
+      const beam = g.createLinearGradient(0, front - 0.5, 0, 2);
+      beam.addColorStop(0, 'rgba(255,246,210,0.38)');
+      beam.addColorStop(1, 'rgba(255,246,210,0)');
+      g.fillStyle = beam;
+      g.beginPath();
+      g.moveTo(14 - 2, front);
+      g.lineTo(14 + 2, front);
+      g.lineTo(14 + 12, 2);
+      g.lineTo(14 - 12, 2);
+      g.closePath();
+      g.fill();
+      const spot = (x: number, y: number, rgb: string, r: number) => {
+        const rg = g.createRadialGradient(x, y, 0, x, y, r);
+        rg.addColorStop(0, `rgba(${rgb},0.95)`);
+        rg.addColorStop(1, `rgba(${rgb},0)`);
+        g.fillStyle = rg;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      };
+      const half = lengthM > 6 ? 2.6 : 2; // lorries and buses are wider
+      spot(14 - half, front, '255,250,225', 2.2);
+      spot(14 + half, front, '255,250,225', 2.2);
+      spot(14 - half, back, '255,40,30', 2.2);
+      spot(14 + half, back, '255,40,30', 2.2);
+    },
   };
-  spot(12, mid - 4.5, '255,250,225', 2.2);
-  spot(16, mid - 4.5, '255,250,225', 2.2);
-  spot(12, mid + 4.5, '255,40,30', 2.2);
-  spot(16, mid + 4.5, '255,40,30', 2.2);
 }
 
 // ---------------- implements (drawbar at the top, trailing behind a tractor) ----------------

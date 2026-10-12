@@ -1,10 +1,11 @@
-// Ambient traffic: cars wander the real road network. Purely visual; nothing here touches the sim.
+// Ambient traffic: cars, vans, lorries and buses wander the real road network. Purely visual;
+// nothing here touches the sim.
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import { buildingDensity } from '../geo/density';
 import { metresPerDeg, type XY } from '../geo/local';
 import { PUBLIC_ROADS, type PublicRoad } from '../geo/roadKinds';
 import { buildGraph, type GraphEdge } from '../geo/roads';
-import { CAR_BODIES } from '../assets/palette';
+import { ROAD_VEHICLES, type RoadVehicle } from '../assets';
 
 type Edge = GraphEdge<PublicRoad>;
 
@@ -35,7 +36,27 @@ const SMOOTH_TURN = 2.5;
 const EDGE_MARGIN = 40; // metres from the edge of the road data counts as "leaving the map"
 /** Share of new cars that start a local trip from a town street rather than driving in from the map edge. */
 const LOCAL_TRIPS = 0.6;
-export const CAR_COLORS = CAR_BODIES.length;
+
+/**
+ * The mix of traffic: each kind's share of new trips, how its pace compares with a car's, and
+ * whether it starts and ends local trips on town streets (lorries and buses come from further off).
+ */
+const MIX: { kind: RoadVehicle; share: number; pace: number; local: boolean }[] = [
+  { kind: 'car', share: 0.74, pace: 1, local: true },
+  { kind: 'van', share: 0.12, pace: 0.97, local: true },
+  { kind: 'lorry', share: 0.05, pace: 0.85, local: false },
+  { kind: 'articulated', share: 0.04, pace: 0.82, local: false },
+  { kind: 'tanker', share: 0.02, pace: 0.85, local: false },
+  { kind: 'bus', share: 0.03, pace: 0.8, local: false },
+];
+
+/** A kind of vehicle for a new trip; `local` trips (from a town street) only bring cars and vans. */
+function pickKind(local: boolean): (typeof MIX)[number] {
+  const options = local ? MIX.filter((m) => m.local) : MIX;
+  let r = Math.random() * options.reduce((t, m) => t + m.share, 0);
+  for (const m of options) if ((r -= m.share) <= 0) return m;
+  return options[0];
+}
 
 /** Share of the maximum traffic on the road at each hour of the day. */
 function trafficLevel(hour: number): number {
@@ -104,10 +125,12 @@ export class Traffic {
     });
   }
 
-  private newCar(from: number, edge: Edge, t = 0): Car {
-    const pace = 0.9 + Math.random() * 0.2;
-    const icon = `car-${Math.floor(Math.random() * CAR_COLORS)}`;
-    const feature: Feature<Point> = { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { icon, bearing: 0 } };
+  private newCar(from: number, edge: Edge, t = 0, local = false): Car {
+    const kind = pickKind(local);
+    const pace = kind.pace * (0.9 + Math.random() * 0.2);
+    const { icons, glow } = ROAD_VEHICLES[kind.kind];
+    const icon = icons[Math.floor(Math.random() * icons.length)];
+    const feature: Feature<Point> = { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { icon, glow, bearing: 0 } };
     const car: Car = { from, to: edge.to, edge, t, pace, pos: [0, 0], bearing: 0, feature };
     const lane = this.lane(car);
     car.pos = lane.pos;
@@ -155,7 +178,7 @@ export class Traffic {
   private arrive(): Car | null {
     if (this.homes.length && (Math.random() < LOCAL_TRIPS || !this.gates.length)) {
       let r = Math.random() * this.homesTotal;
-      for (const h of this.homes) if ((r -= this.town[h]) <= 0) return this.newCar(h, this.adj[h][0]);
+      for (const h of this.homes) if ((r -= this.town[h]) <= 0) return this.newCar(h, this.adj[h][0], 0, true);
     }
     if (!this.gates.length) return this.scatter();
     const g = this.gates[Math.floor(Math.random() * this.gates.length)];

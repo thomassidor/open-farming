@@ -97,6 +97,11 @@ function migrate(s: Legacy): GameState {
     }
     s.version = 18;
   }
+  if (s.version < 19) {
+    // Version 19: a queue of field work for the farm's own machines (`Farm.queue`), and beehives set
+    // at a spot (`Herd.spot`). Both are optional, so older saves need nothing filled in.
+    s.version = 19;
+  }
   // Commodities added in any version start empty.
   fillCommodities(s as GameState);
   return s as GameState;

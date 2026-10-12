@@ -84,4 +84,18 @@ describe('apply', () => {
     expect(apply(s, PLAYER, cmd, CTX)).toBeNull();
     expect(s.farms.p1.fields[PASTURE.id].tenure).toBe('owned');
   });
+
+  it('sets beehives down only inside their field, and forgets the spot when they move', () => {
+    const s = started();
+    expect(apply(s, PLAYER, { type: 'buyAnimals', species: 'bees', count: 4, location: { kind: 'field', id: 'f1' } }, CTX)).toBeNull();
+    const h = s.farms.p1.herds[0];
+    const outside: ApplyContext = { ...CTX, inField: () => false };
+    expect(apply(s, PLAYER, { type: 'placeHives', herdId: h.id, lon: 9.94, lat: 55.255 }, outside)).toMatch(/inside/);
+    expect(h.spot).toBeUndefined();
+    expect(apply(s, PLAYER, { type: 'placeHives', herdId: h.id, lon: 9.94, lat: 55.255 }, CTX)).toBeNull();
+    expect(s.farms.p1.herds[0].spot).toEqual([9.94, 55.255]);
+    expect(apply(s, PLAYER, { type: 'buyField', fieldId: 'f2' }, CTX)).toBeNull();
+    expect(apply(s, PLAYER, { type: 'moveHerd', herdId: h.id, location: { kind: 'field', id: 'f2' } }, CTX)).toBeNull();
+    expect(s.farms.p1.herds[0].spot).toBeUndefined();
+  });
 });

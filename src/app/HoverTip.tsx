@@ -7,7 +7,7 @@ import { useStore } from './store';
 export function HoverTip() {
   const hover = useStore((s) => s.hover);
   const region = useStore((s) => s.region);
-  const placing = useStore((s) => s.placing);
+  const placing = useStore((s) => s.placing || s.placingHives);
   useStore((s) => s.rev);
   const { game: g, me } = useStore.getState();
   if (!hover || !region || placing) return null;

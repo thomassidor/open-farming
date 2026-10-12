@@ -9,6 +9,7 @@ import { jobStint } from '../sim/work';
 import type { MapPick } from '../map/MapView';
 import { dispatchFor } from '../geo/dispatch';
 import { gameView, useStore, type GameView } from './store';
+import { setDownHives } from './PlacementBar';
 import { waitingReason } from '../sim/advice';
 import { fieldName, herdLabel, jobWhat } from '../sim/labels';
 import { AssetIcon, PriceButton } from './ui';
@@ -134,14 +135,21 @@ function PickInfo({ g, pick }: { g: GameView; pick: MapPick }) {
             {herdLabel(h.species, h.count)}
           </Head>
           <p>
-            Grazing {fieldName(h.location.id)} · health {Math.round(h.health * 100)}%
+            {h.species === 'bees' ? 'On' : 'Grazing'} {fieldName(h.location.id)} · health {Math.round(h.health * 100)}%
           </p>
-          <button className="btn small" onClick={() => {
-              useStore.setState({ picked: null });
-              useStore.getState().setPanel('animals');
-            }}>
-            Manage animals…
-          </button>
+          <div className="btn-row">
+            {h.species === 'bees' && (
+              <button className="btn small" onClick={() => setDownHives(h.id)}>
+                Move hives
+              </button>
+            )}
+            <button className="btn small" onClick={() => {
+                useStore.setState({ picked: null });
+                useStore.getState().setPanel('animals');
+              }}>
+              Manage animals…
+            </button>
+          </div>
         </>
       );
     }

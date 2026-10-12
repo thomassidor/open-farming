@@ -1,13 +1,17 @@
 // Mouse interaction on the map: hovering and clicking fields, picking icons, and the
 // building placement preview ("ghost"). Reads the farm; changes nothing but map styling.
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl';
-import type { Feature, FeatureCollection, Point } from 'geojson';
+import type { Feature, FeatureCollection, Point, Polygon } from 'geojson';
 import { BUILDINGS, WING_SIDES, type BuildingType, type WingSide } from '../sim/data';
 import type { Building } from '../sim/state';
 import { courtyardFootprint, footprint, validatePlacement, validateWing, wingFootprint, wingRoom, yardOutline } from '../geo/placement';
 import { layDriveway } from '../geo/farmstead';
 import { dispatchFor } from '../geo/dispatch';
 import type { Region } from '../geo/region';
+import { hiveSpots } from '../geo/hives';
+import { metresPerDeg } from '../geo/local';
+import { insideRings } from '../geo/polygon';
+import { mpp } from './scale';
 
 export interface MapCallbacks {
   onFieldClick(fieldId: string | null): void;
@@ -19,9 +23,22 @@ export interface MapCallbacks {
    */
   onPlace(type: BuildingType, fieldId: string, lon: number, lat: number, rotation: number, moving: string | null): void;
   onPlaceError(msg: string): void;
+  /** A spot inside their field was chosen for the beehives being set down (`apply` checks it again). */
+  onPlaceHives(lon: number, lat: number): void;
   /** A map icon was clicked (a machine, animal, waiting badge or yard sign), or null for empty ground. */
   onPick(pick: MapPick | null, at: [number, number]): void;
 }
+
+/** Beehives being set down: their field, its shape as farmed (round the farmstead) and how many hives. */
+export interface HivePlacement {
+  fieldId: string;
+  field: Feature<Polygon>;
+  count: number;
+}
+
+/** Side of a hive in the placement preview: a little larger than the sprite, and never under a few pixels when zoomed out. */
+const HIVE_GHOST_M = 2;
+const HIVE_GHOST_PX = 5;
 
 /** What a clickable map icon stands for. Stored flat in feature properties, so MapLibre can carry it. */
 export type MapPick =
@@ -60,6 +77,8 @@ function toPick(p: Record<string, any>): MapPick {
 export class Interaction {
   private hovered: number | null = null;
   private placing: { type: BuildingType; rotation: number; moving: string | null } | null = null;
+  /** Setting beehives down: their field, its shape as farmed (round the farmstead), and how many hives. */
+  private hives: HivePlacement | null = null;
   private lastMouse: [number, number] | null = null;
   /** Only owned land can be built on, so the ghost mustn't go green on leased fields. */
   private ownedIds: string[] = [];
@@ -95,7 +114,7 @@ export class Interaction {
     const onClick = (e: MapMouseEvent) => this.handleClick(e);
     const onMove = (e: MapMouseEvent) => {
       this.lastMouse = [e.lngLat.lng, e.lngLat.lat];
-      if (this.placing) this.updateGhost();
+      if (this.placing || this.hives) this.updateGhost();
       else m.getCanvas().style.cursor = this.pickAt(e.point) ? 'pointer' : '';
     };
     m.on('mousemove', 'fields-hit', onFieldMove);
@@ -135,6 +154,13 @@ export class Interaction {
     this.updateGhost();
   }
 
+  /** Enter the mode for setting beehives down on their field; null leaves it. */
+  setHivePlacement(h: HivePlacement | null) {
+    this.hives = h;
+    this.map.getCanvas().style.cursor = h || this.placing ? 'crosshair' : '';
+    this.updateGhost();
+  }
+
   /** The topmost clickable icon near a screen point. */
   pickAt(pt: { x: number; y: number }): { pick: MapPick; at: [number, number] } | null {
     const box: [[number, number], [number, number]] = [
@@ -149,6 +175,12 @@ export class Interaction {
   }
 
   private handleClick(e: MapMouseEvent) {
+    if (this.hives) {
+      const [lon, lat] = [e.lngLat.lng, e.lngLat.lat];
+      if (this.inHiveField(lon, lat)) this.cb.onPlaceHives(lon, lat);
+      else this.cb.onPlaceError('Set the hives down inside their field.');
+      return;
+    }
     if (this.placing) {
       const [lon, lat] = [e.lngLat.lng, e.lngLat.lat];
       const v = this.validate(lon, lat);
@@ -196,9 +228,36 @@ export class Interaction {
     return validatePlacement(this.region, fields, others, p.type, lon, lat, p.rotation, wings);
   }
 
+  /** Whether a spot lies inside the field the hives are being set down on (its real outline, as `apply` checks). */
+  private inHiveField(lon: number, lat: number): boolean {
+    const f = this.hives && this.region.feature.get(this.hives.fieldId);
+    return !!f && insideRings([lon, lat], f.geometry.coordinates);
+  }
+
+  /** The hives as they would stand round the pointer: green squares, or one red one off their field. */
+  private hiveGhost(lon: number, lat: number): Feature[] {
+    const h = this.hives!;
+    const ok = this.inHiveField(lon, lat);
+    const spots = ok ? hiveSpots(h.field, [lon, lat], h.count) : [[lon, lat] as [number, number]];
+    const [kx, ky] = metresPerDeg(lat);
+    const r = Math.max(HIVE_GHOST_M, HIVE_GHOST_PX * mpp(this.map.getZoom(), lat)) / 2;
+    return spots.map(([x, y]) => ({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[[x - r / kx, y - r / ky], [x + r / kx, y - r / ky], [x + r / kx, y + r / ky], [x - r / kx, y + r / ky], [x - r / kx, y - r / ky]]],
+      },
+      properties: { ok },
+    }));
+  }
+
   private updateGhost() {
     const src = this.map.getSource('ghost') as GeoJSONSource | undefined;
     if (!src) return;
+    if (this.hives && this.lastMouse) {
+      src.setData({ type: 'FeatureCollection', features: this.hiveGhost(...this.lastMouse) });
+      return;
+    }
     if (!this.placing || !this.lastMouse) {
       src.setData(EMPTY);
       return;

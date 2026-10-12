@@ -1,15 +1,15 @@
 // Field work and machines: ordering jobs, driving out, working hours, straw, drying, wear and contractors.
 import { describe, expect, it } from 'vitest';
 import { newGame } from './state';
-import { buyMachine, placeBuilding, repairMachine, startFarm } from './commands';
-import { startJob } from './jobs';
+import { buyField, buyMachine, placeBuilding, releaseField, repairMachine, startFarm } from './commands';
+import { cancelQueuedJob, queueJob, startJob } from './jobs';
 import { contractorWait, jobPhase, jobStint, jobWorking, quoteJob } from './work';
 import { tickHour, tickHours } from './tick';
 import { canWork, nextMoisture } from './weather';
 import { repairCost, resaleValue } from './economy';
 import { toDate } from './calendar';
 import { DIFFICULTY, ECONOMY, WET_SOIL } from './data';
-import { HOME, debtFree, farm, runUntil } from './testkit';
+import { HOME, PASTURE, debtFree, farm, runUntil } from './testkit';
 
 describe('field work', () => {
   it('own machines need the right implement and a tractor', () => {
@@ -169,5 +169,74 @@ describe('machinery', () => {
     expect(job.startAfter).toBeGreaterThan(s.world.hour + 20);
     tickHours(s, 20);
     expect(job.progress).toBe(0);
+  });
+});
+
+describe('the job queue', () => {
+  /** A farm with one tractor, a plough and a seed drill, and a second field. */
+  function equipped() {
+    const s = farm();
+    const p1 = s.farms.p1;
+    p1.money = 5_000_000;
+    for (const m of ['tractorSmall', 'plow', 'seeder'] as const) expect(buyMachine(s.world, p1, m)).toBeNull();
+    expect(buyField(s, p1, PASTURE)).toBeNull();
+    p1.fields.f2.status = 'stubble';
+    return s;
+  }
+
+  it('only queues work the farm has the machines for', () => {
+    const s = farm();
+    expect(queueJob(s.world, s.farms.p1, 'f1', 'plow')).toMatch(/plough/i);
+    expect(s.farms.p1.queue ?? []).toHaveLength(0);
+  });
+
+  it('starts queued work once the tractor is free, and pays only then', () => {
+    const s = equipped();
+    const p1 = s.farms.p1;
+    expect(startJob(s.world, p1, 'f1', 'plow', false)).toBeNull();
+    expect(quoteJob(s.world, p1, p1.fields.f2, 'plow', false)).toMatchObject({ available: false, busy: true });
+    const money = p1.money;
+    expect(queueJob(s.world, p1, 'f2', 'plow')).toBeNull();
+    expect(queueJob(s.world, p1, 'f2', 'plow')).toMatch(/already/i);
+    expect(p1.money).toBe(money);
+    runUntil(s, () => !!p1.fields.f2.jobId, 10);
+    expect(p1.fields.f1.status).toBe('plowed');
+    expect(p1.queue).toHaveLength(0);
+    expect(p1.money).toBeLessThan(money);
+    runUntil(s, () => p1.fields.f2.status === 'plowed', 10);
+  });
+
+  it('sows a field after the ploughing queued before it, in order', () => {
+    const s = equipped();
+    const p1 = s.farms.p1;
+    expect(startJob(s.world, p1, 'f2', 'plow', false)).toBeNull(); // the tractor is out
+    expect(queueJob(s.world, p1, 'f1', 'plow')).toBeNull();
+    // Sowing on f1 can't start before f1 is ploughed, even when the tractor comes back.
+    expect(queueJob(s.world, p1, 'f1', 'sow', 'oats')).toBeNull();
+    runUntil(s, () => p1.fields.f1.jobId !== null && p1.jobs[p1.fields.f1.jobId].kind === 'plow', 10);
+    runUntil(s, () => p1.fields.f1.status === 'growing' || (p1.fields.f1.jobId !== null && p1.jobs[p1.fields.f1.jobId].kind === 'sow'), 10);
+    expect(p1.queue).toHaveLength(0);
+  });
+
+  it('calls off work that can no longer be done, and forgets fields given up', () => {
+    const s = equipped();
+    const p1 = s.farms.p1;
+    expect(startJob(s.world, p1, 'f1', 'plow', false)).toBeNull();
+    expect(queueJob(s.world, p1, 'f1', 'plow')).toBeNull(); // behind the ploughing: checked when it starts
+    expect(queueJob(s.world, p1, 'f2', 'plow')).toBeNull();
+    expect(releaseField(s, p1, 'f2')).toBeNull();
+    expect(p1.queue!.map((q) => q.fieldId)).toEqual(['f1']);
+    runUntil(s, () => !p1.queue!.length, 10);
+    expect(p1.log.some((e) => /called off: Already ploughed/.test(e.msg))).toBe(true);
+  });
+
+  it('can be cancelled', () => {
+    const s = equipped();
+    const p1 = s.farms.p1;
+    expect(startJob(s.world, p1, 'f1', 'plow', false)).toBeNull();
+    expect(queueJob(s.world, p1, 'f2', 'plow')).toBeNull();
+    expect(cancelQueuedJob(s.world, p1, p1.queue![0].id)).toBeNull();
+    expect(p1.queue).toHaveLength(0);
+    expect(cancelQueuedJob(s.world, p1, 'nope')).toMatch(/no longer/);
   });
 });

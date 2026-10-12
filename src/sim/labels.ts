@@ -17,7 +17,7 @@ export const JOB_LABEL: Record<JobKind, string> = {
 };
 
 /** "ploughing", "sowing spring barley", … */
-export function jobWhat(job: Job): string {
+export function jobWhat(job: Pick<Job, 'kind' | 'crop'>): string {
   return `${JOB_LABEL[job.kind].toLowerCase()}ing${job.kind === 'sow' && job.crop ? ` ${CROPS[job.crop].name.toLowerCase()}` : ''}`;
 }
 

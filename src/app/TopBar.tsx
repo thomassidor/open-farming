@@ -75,12 +75,13 @@ export function TopBar() {
 }
 
 const MENU: { panel: PanelId; icon: string; label: string }[] = [
+  { panel: 'encyclopedia', icon: '📚', label: 'Encyclopedia' },
   { panel: 'saves', icon: '💾', label: 'Saves' },
   { panel: 'settings', icon: '⚙️', label: 'Settings' },
   { panel: 'about', icon: 'ℹ️', label: 'About & what’s new' },
 ];
 
-/** The game menu: saves, settings and about, behind a single button at the end of the bar. */
+/** The game menu: the encyclopedia, saves, settings and about, behind a single button at the end of the bar. */
 function GameMenu() {
   const panel = useStore((s) => s.panel);
   const [open, setOpen] = useState(false);

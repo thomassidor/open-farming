@@ -1,11 +1,12 @@
 // Animals on their pastures: purely visual, so they wander with Math.random and are never saved.
 // Cows and beef cattle graze as a herd around a shared spot that drifts across the field;
-// other species wander alone, and beehives stand still in rows.
+// other species wander alone, and beehives stand still in rows where the player set them.
 import type { Feature, Point, Polygon } from 'geojson';
 import type { Herd } from '../sim/state';
 import { metresPerDeg, type XY } from '../geo/local';
 import { insideRings, segmentInside } from '../geo/polygon';
 import { randomPointIn } from '../geo/placement';
+import { defaultHiveCentre, hiveSpots } from '../geo/hives';
 import { assetMetresPerPx } from '../assets';
 
 interface Agent {
@@ -47,6 +48,8 @@ export interface AgentGroup {
   agents: Agent[];
   /** Set for species that keep together (cows). */
   herding: Herding | null;
+  /** Hives: what they were laid out for (spot, count and field shape), so they are laid out again when it changes. */
+  layout?: { spot: string; n: number; geo: Feature<Polygon> };
 }
 
 /** Species that graze as a herd rather than scattering over the field. */
@@ -54,10 +57,7 @@ const HERDS: Partial<Record<Herd['species'], true>> = { cow: true, beef: true };
 /** Species that never move: beehives stand in a tidy row, a few metres apart. */
 const STILL: Partial<Record<Herd['species'], true>> = { bees: true };
 /** At most this many sprites per herd: enough to read as a herd without crowding the frame. */
-const MAX_SPRITES = 60;
-/** Metres between hives, and hives per row. */
-const HIVE_GAP = 3;
-const HIVES_PER_ROW = 6;
+export const MAX_SPRITES = 60;
 const ANCHOR_SPEED = 0.9; // m per animation second; slower than walking so the herd keeps up
 const WALK_SPEED = 3;
 const PERSONAL_SPACE = 3; // m between cows
@@ -163,16 +163,19 @@ export class Herds {
       group = { agents: [], herding: HERDS[h.species] ? { anchor: a, target: a, wait: rnd() * 20, heading: [0, 1] } : null };
       this.groups.set(key, group);
     }
+    if (STILL[h.species]) {
+      // Hives in rows round their spot, all facing south to the sun, never outside the field.
+      const l = group.layout;
+      const spot = String(h.spot); // by value: each update from the host brings a fresh copy of a changed herd
+      if (!l || l.spot !== spot || l.n !== n || l.geo !== pa.geo) {
+        const centre = h.spot ?? defaultHiveCentre(pa.geo, h.id);
+        group.agents = hiveSpots(pa.geo, centre, n).map((p) => agent(h, p, Infinity, 0, 1));
+        group.layout = { spot, n, geo: pa.geo };
+      }
+      return group;
+    }
     const list = group.agents;
     const hd = group.herding;
-    if (STILL[h.species] && !list.length) {
-      // Hives in rows from one spot, all facing south to the sun.
-      const a = randomPointIn(pa.geo, rnd);
-      for (let i = 0; i < n; i++) {
-        const p: XY = [a[0] + ((i % HIVES_PER_ROW) * HIVE_GAP) / pa.kx, a[1] - (Math.floor(i / HIVES_PER_ROW) * HIVE_GAP) / pa.ky];
-        list.push(agent(h, p, Infinity, 0, 1));
-      }
-    }
     while (list.length < n) {
       const p = hd ? (this.nearAnchor(hd, pa, herdRadius(n) * 1.5, list) ?? randomPointIn(pa.geo, rnd)) : randomPointIn(pa.geo, rnd);
       const bearing = hd ? (Math.atan2(hd.heading[0], hd.heading[1]) * 180) / Math.PI + (rnd() - 0.5) * 60 : rnd() * 360;

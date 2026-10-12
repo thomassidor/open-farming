@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -109,6 +109,29 @@ export interface Job {
   workUntil?: number;
 }
 
+/** Extra choices for some jobs: what to spread or spray, and whether to bale the straw behind the combine. */
+export interface JobOpts {
+  source?: SpreadSource;
+  product?: SprayProduct;
+  bale?: boolean;
+}
+
+/**
+ * Field work waiting for the farm's own machines, or for the field to be free (sowing after the
+ * ploughing). It starts by itself as soon as it can; see `startQueued` in `jobs.ts`.
+ */
+export interface QueuedJob {
+  id: string;
+  fieldId: string;
+  kind: JobKind;
+  crop: CropId | null;
+  opts: JobOpts;
+  /** The road trip, worked out when queued (the sim has no roads to work it out when the job starts). */
+  trip: Trip | null;
+  /** The game hour it was queued in. */
+  hour: number;
+}
+
 export interface Machine {
   id: string;
   type: MachineType;
@@ -132,6 +155,8 @@ export interface Herd {
   calves?: number;
   /** Beehives: how well the bees have foraged this summer (0..1), for the August honey. */
   forage?: number;
+  /** Beehives: where on their field the player set them (lon, lat), or unset to let them stand anywhere. */
+  spot?: [number, number];
 }
 
 export interface Building {
@@ -308,6 +333,8 @@ export interface Farm {
   homeFieldId: string | null;
   fields: Record<string, FieldState>;
   jobs: Record<string, Job>;
+  /** Field work waiting for the farm's own machines, oldest first. Missing in saves before version 19. */
+  queue?: QueuedJob[];
   machines: Machine[];
   herds: Herd[];
   buildings: Building[];

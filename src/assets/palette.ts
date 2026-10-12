@@ -28,3 +28,15 @@ export const HIRE_HARVESTER_COLOUR = '#d0a21e';
 
 /** Body colours for ambient traffic; index matches the `car-<i>` assets. */
 export const CAR_BODIES = ['#d8dadc', '#2c2f33', '#a3242a', '#2d5d9f', '#8c9399', '#f1f1ee'];
+
+/** Delivery vans: white and silver mostly. */
+export const VAN_BODIES = ['#f4f4f1', '#c9cdd0', '#f4f4f1', '#2b4b7a'];
+/** Lorries and articulated lorries: [cab, box or trailer]. */
+export const LORRY_COLOURS: [string, string][] = [
+  ['#f1f1ee', '#e6e7e3'],
+  ['#b3262c', '#d9dbdc'],
+  ['#2d5d9f', '#f1f1ee'],
+  ['#2c2f33', '#4d6b4f'],
+];
+/** Regional buses are yellow. */
+export const BUS_BODY = '#efc11b';

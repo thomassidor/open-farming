@@ -18,7 +18,7 @@ import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
 import { OUTSIDE_DIM, outsideMask } from './outside';
 import { farmLights, houseLights, setDarkness, streetLamps } from './night';
-import { Herds } from './animals';
+import { Herds, MAX_SPRITES } from './animals';
 import { Machines } from './machines';
 import { Interaction, type MapCallbacks } from './interaction';
 import { SPRITE_LAYERS, addLayers } from './layers';
@@ -217,6 +217,12 @@ export class MapView {
     this.interaction.setPlacement(type, rotation, moving);
   }
 
+  /** Enter the mode for setting down herd `herdId`'s beehives (this browser's farm); null leaves it. */
+  setHivePlacement(herd: { herdId: string; fieldId: string; count: number } | null) {
+    const field = herd && carvedField(this.region, this.dispatch.net, herd.fieldId, this.herdFarm)?.main;
+    this.interaction.setHivePlacement(herd && field ? { fieldId: herd.fieldId, field, count: Math.min(herd.count, MAX_SPRITES) } : null);
+  }
+
   /** Show where a wing on `side` of the farmhouse would go (from the Build panel); null clears it. */
   previewWing(side: WingSide | null) {
     this.interaction.previewWing(side);
@@ -377,7 +383,8 @@ export class MapView {
 
   /** Everything the moving layers depend on while the game is paused (sizes follow the zoom by themselves). */
   private stillFrameKey(s: GameState, farm: Farm, fracHour: number): string {
-    const herds = farm.herds.map((h) => `${h.id}@${h.location.id}:${h.count}`).join(',');
+    // Hives set down somewhere new move even while paused.
+    const herds = farm.herds.map((h) => `${h.id}@${h.location.id}:${h.count}:${h.spot ?? ''}`).join(',');
     return `${s.world.hour}|${fracHour}|${this.machines.stillKey(farm)}|${herds}`;
   }
 }

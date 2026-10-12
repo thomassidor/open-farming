@@ -62,6 +62,10 @@ export function App() {
             const st = useStore.getState();
             void st.send(moving ? { type: 'moveBuilding', buildingId: moving, fieldId, lon, lat, rotation } : { type: 'placeBuilding', building: type, fieldId, lon, lat, rotation }).then((ok) => ok && useStore.getState().setPlacing(null));
           },
+          onPlaceHives(lon, lat) {
+            const herdId = useStore.getState().placingHives;
+            if (herdId) void useStore.getState().send({ type: 'placeHives', herdId, lon, lat }).then((ok) => ok && useStore.getState().setPlacingHives(null));
+          },
           onPlaceError(msg) {
             useStore.getState().toast(msg, 'error');
           },
@@ -109,6 +113,7 @@ export function App() {
       if (e.key === 'Escape') {
         if (st.picked) useStore.setState({ picked: null });
         else if (st.placing) st.setPlacing(null);
+        else if (st.placingHives) st.setPlacingHives(null);
         else if (st.panel) useStore.setState({ panel: null });
         else st.selectField(null);
       } else if ((e.key === 'r' || e.key === 'R') && st.placing) {

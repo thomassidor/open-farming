@@ -3,14 +3,14 @@
 // so the field panel and the fields list agree, and the rules can be tested without the UI.
 import { CROPS, GRASS, LIME, SPRAYS, SPREADS, type CropId, type SprayProduct, type SpreadSource } from './data';
 import { BREAK_CROP_BONUS, rotationFactor } from './crops';
-import { jobActive, jobStint, jobWorking, manureNeeded } from './work';
+import { jobActive, jobStint, jobWorking, manureNeeded, quoteJob } from './work';
 import { grazersOn, isWinterGrazing, stocking, waterShare, winterExposed } from './animals';
 import { organicStatus } from './economy';
 import { sprayBlocker } from './protection';
 import { weatherBlock } from './weather';
 import { WORK_END, formatShortDate, isWorkHour, toDate } from './calendar';
 import { JOB_LABEL, herdLabel, jobWhat, stageLabel } from './labels';
-import { tuning, type Farm, type FieldState, type Job, type World } from './state';
+import { tuning, type Farm, type FieldState, type Job, type QueuedJob, type World } from './state';
 
 export type StepState = 'done' | 'now' | 'todo';
 
@@ -177,4 +177,15 @@ export function rotationNote(w: World, f: FieldState, crop: CropId): { text: str
   const prev = [...f.history].reverse().find((c) => !CROPS[c].cover);
   if (r >= BREAK_CROP_BONUS - 0.005) return { text: `${pct} harvest: a good break after ${CROPS[prev!].name.toLowerCase()}`, good: true };
   return { text: `${pct} harvest: ${CROPS[crop].family === 'cereal' ? 'cereal' : CROPS[crop].name.toLowerCase()} after ${CROPS[prev!].name.toLowerCase()} tires the soil`, good: false };
+}
+
+/** Why queued work hasn't started yet: other work on its field first, or busy machines. */
+export function queuedReason(w: World, farm: Farm, q: QueuedJob): string {
+  const f = farm.fields[q.fieldId];
+  if (!f) return '';
+  if (f.jobId && farm.jobs[f.jobId]) return `After the ${jobWhat(farm.jobs[f.jobId])} here.`;
+  const before = farm.queue?.find((o) => o.fieldId === q.fieldId);
+  if (before && before !== q) return `After the ${jobWhat(before)} queued here.`;
+  const quote = quoteJob(w, farm, f, q.kind, false, q.crop, q.opts);
+  return quote.available ? 'Setting off within the hour.' : `${quote.reason} Starts when it is free.`;
 }

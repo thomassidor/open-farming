@@ -15,7 +15,6 @@ import {
   type CropId,
   type JobKind,
   type MachineType,
-  type SprayProduct,
 } from './data';
 import { isWorkHour, toDate } from './calendar';
 import { contractorPerHa } from './economy';
@@ -24,14 +23,9 @@ import { hoeBlocker, sprayBlocker } from './protection';
 import { canWork } from './weather';
 import { lockedReason } from './progress';
 import { herdsAt } from './animals';
-import { tuning, type Farm, type FieldState, type Job, type Machine, type SpreadSource, type World } from './state';
+import { tuning, type Farm, type FieldState, type Job, type JobOpts, type Machine, type World } from './state';
 
-/** Extra choices for some jobs: what to spread or spray, and whether to bale the straw behind the combine. */
-export interface JobOpts {
-  source?: SpreadSource;
-  product?: SprayProduct;
-  bale?: boolean;
-}
+export type { JobOpts } from './state';
 
 /** What goes on the field with a job and is bought for it: seed, fertiliser, lime or spray, per hectare. */
 export function inputPerHa(kind: JobKind, crop: CropId | null | undefined, opts: JobOpts): number {
@@ -125,12 +119,30 @@ export interface JobQuote {
   waitHours?: number;
   available: boolean;
   reason?: string;
+  /** Own machines: the farm has them all, but some are out working, so the job can be queued. */
+  busy?: boolean;
   machineIds: string[];
 }
 
 /** The implement (or self-propelled machine) a job on this field needs: for a harvest, the crop decides. */
 function jobMachine(f: FieldState, kind: JobKind): MachineType {
   return implementFor(kind, kind === 'harvest' ? (f.crop ?? undefined) : undefined);
+}
+
+/**
+ * Why the farm can't do this job with its own machines however long it waits (it lacks the
+ * implement, a tractor, or a baler and a second tractor for it), or null if it has them all.
+ */
+export function missingCrew(farm: Farm, f: FieldState, kind: JobKind, opts: JobOpts = {}): string | null {
+  const implType = jobMachine(f, kind);
+  const impl = MACHINES[implType];
+  if (!farm.machines.some((m) => m.type === implType)) return `You need a ${impl.name.toLowerCase()}.`;
+  const bale = kind === 'harvest' && !!opts.bale && leavesStraw(f.crop);
+  if (bale && !farm.machines.some((m) => m.type === 'baler')) return 'You need a baler to bale straw.';
+  const tractors = (impl.needsTractor ? 1 : 0) + (bale ? 1 : 0);
+  const owned = farm.machines.filter((m) => MACHINES[m.type].tractor).length;
+  if (owned < tractors) return tractors > 1 ? 'You need a second tractor for the baler.' : 'You need a tractor.';
+  return null;
 }
 
 /** Price and duration for doing a job with own machines or a contractor. */
@@ -146,19 +158,14 @@ export function quoteJob(w: World, farm: Farm, f: FieldState, kind: JobKind, con
     const waitHours = contractorWait(w, kind, toDate(w.hour).dayOfYear);
     return { machine: implType, cost: Math.round(perHa * ha + seed), hours: ha / impl.capacity, waitHours, available: true, machineIds: [] };
   }
+  const missing = missingCrew(farm, f, kind, opts);
   const m = freeMachine(farm, implType);
-  if (!m) {
-    const owned = farm.machines.some((x) => x.type === implType);
-    return { machine: implType, cost: 0, hours: 0, available: false, reason: owned ? `Your ${impl.name.toLowerCase()} is busy.` : `You need a ${impl.name.toLowerCase()}.`, machineIds: [] };
-  }
+  if (!m) return { machine: implType, cost: 0, hours: 0, available: false, reason: missing ?? `Your ${impl.name.toLowerCase()} is busy.`, busy: !missing, machineIds: [] };
   let mult = 1;
   const ids = [m.id];
   if (impl.needsTractor) {
     const t = bestFreeTractor(farm);
-    if (!t) {
-      const owned = farm.machines.some((x) => MACHINES[x.type].tractor);
-      return { machine: implType, cost: 0, hours: 0, available: false, reason: owned ? 'All tractors are busy.' : 'You need a tractor.', machineIds: [] };
-    }
+    if (!t) return { machine: implType, cost: 0, hours: 0, available: false, reason: missing ?? 'All tractors are busy.', busy: !missing, machineIds: [] };
     mult = MACHINES[t.type].capacity;
     ids.push(t.id);
   }
@@ -167,8 +174,8 @@ export function quoteJob(w: World, farm: Farm, f: FieldState, kind: JobKind, con
     const b = freeMachine(farm, 'baler');
     const t = bestFreeTractor(farm);
     if (!b || !t) {
-      const reason = !b ? (farm.machines.some((x) => x.type === 'baler') ? 'Your baler is busy.' : 'You need a baler to bale straw.') : 'You need a free tractor for the baler.';
-      return { machine: implType, cost: 0, hours: 0, available: false, reason, machineIds: [] };
+      const reason = missing ?? (!b ? 'Your baler is busy.' : 'You need a free tractor for the baler.');
+      return { machine: implType, cost: 0, hours: 0, available: false, reason, busy: !missing, machineIds: [] };
     }
     ids.push(b.id, t.id);
   }
