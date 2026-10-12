@@ -12,14 +12,17 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import * as turf from '@turf/turf';
 import type { Feature, FeatureCollection, Polygon, LineString } from 'geojson';
-import { REGIONS } from '../src/geo/regions';
+import { REGIONS, circleBbox, insideCircle } from '../src/geo/regions';
 import { roadKind } from '../src/geo/roadKinds';
 import { hash2 } from '../src/geo/hash';
 
 const regionId = process.argv[2] ?? 'village-a';
 const region = REGIONS[regionId];
 if (!region) throw new Error(`Unknown region ${regionId}`);
-const [w, s, e, n] = region.bbox;
+/** OSM reaches a little past the circle, so roads and woods run along the outer edge of border fields. */
+const OSM_MARGIN_M = 600;
+const [w, s, e, n] = circleBbox(region.center, region.radiusM);
+const [ow, os, oe, on] = circleBbox(region.center, region.radiusM, OSM_MARGIN_M);
 
 const MARKER_LAYER = 'Marker:Marker_2026';
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
@@ -73,31 +76,28 @@ async function fetchFields(): Promise<Feature<Polygon>[]> {
     `&bbox=${s},${w},${n},${e},urn:ogc:def:crs:EPSG::4326`;
   console.log('Fetching fields…');
   const fc: FeatureCollection = await fetchJson(url);
-  const box = turf.bboxPolygon(region.bbox);
   const out: Feature<Polygon>[] = [];
   let i = 0;
   for (const f of fc.features) {
-    for (const poly of polygonsOf(f)) {
-      const clipped = turf.intersect(turf.featureCollection([poly, box]));
-      if (!clipped) continue;
-      for (const p of polygonsOf(clipped)) {
-        const simple = turf.simplify(p, { tolerance: 0.000008, highQuality: true });
-        const ha = turf.area(simple) / 10_000;
-        if (ha < 0.3) continue; // skip slivers
-        const [cx, cy] = turf.centroid(simple).geometry.coordinates;
-        const soil = Math.round((0.45 + 0.55 * soilNoise(cx, cy)) * 100) / 100;
-        out.push({
-          type: 'Feature',
-          id: i,
-          geometry: roundCoords(simple.geometry),
-          properties: {
-            id: `f${i++}`,
-            ha: Math.round(ha * 100) / 100,
-            soil,
-            realCrop: (f.properties as any)?.Afgroede ?? '',
-          },
-        });
-      }
+    for (const p of polygonsOf(f)) {
+      const simple = turf.simplify(p, { tolerance: 0.000008, highQuality: true });
+      const ha = turf.area(simple) / 10_000;
+      if (ha < 0.3) continue; // skip slivers
+      // Whole fields only: a field is in when a point inside it lies in the circle; it is never cut.
+      if (!insideCircle(region.center, region.radiusM, turf.pointOnFeature(simple).geometry.coordinates)) continue;
+      const [cx, cy] = turf.centroid(simple).geometry.coordinates;
+      const soil = Math.round((0.45 + 0.55 * soilNoise(cx, cy)) * 100) / 100;
+      out.push({
+        type: 'Feature',
+        id: i,
+        geometry: roundCoords(simple.geometry),
+        properties: {
+          id: `f${i++}`,
+          ha: Math.round(ha * 100) / 100,
+          soil,
+          realCrop: (f.properties as any)?.Afgroede ?? '',
+        },
+      });
     }
   }
   console.log(`  ${out.length} fields`);
@@ -113,11 +113,11 @@ function roundCoords<T extends Polygon | LineString>(g: T): T {
 async function fetchOsm() {
   const q = `[out:json][timeout:90];
 (
-  way["highway"](${s},${w},${n},${e});
-  way["building"](${s},${w},${n},${e});
-  way["natural"="water"](${s},${w},${n},${e});
-  way["landuse"="forest"](${s},${w},${n},${e});
-  way["natural"="wood"](${s},${w},${n},${e});
+  way["highway"](${os},${ow},${on},${oe});
+  way["building"](${os},${ow},${on},${oe});
+  way["natural"="water"](${os},${ow},${on},${oe});
+  way["landuse"="forest"](${os},${ow},${on},${oe});
+  way["natural"="wood"](${os},${ow},${on},${oe});
 );
 out geom;`;
   console.log('Fetching OSM…');
@@ -133,6 +133,8 @@ out geom;`;
   for (const el of data.elements) {
     if (el.type !== 'way' || !el.geometry) continue;
     const coords = el.geometry.map((p: any) => [p.lon, p.lat]);
+    // Only what reaches the round map, not the corners of the query box.
+    if (!coords.some((c: number[]) => insideCircle(region.center, region.radiusM + OSM_MARGIN_M, c))) continue;
     const t = el.tags ?? {};
     const closed = coords.length > 3 && coords[0][0] === coords.at(-1)[0] && coords[0][1] === coords.at(-1)[1];
     if (t.highway) {
@@ -161,8 +163,10 @@ const osm = await fetchOsm();
 const out = {
   id: regionId,
   name: region.name,
-  bbox: region.bbox,
+  // The circle's square, grown to take in the border fields that reach past it.
+  bbox: turf.bbox(turf.featureCollection([turf.bboxPolygon([w, s, e, n]), ...fields])),
   center: region.center,
+  radiusM: region.radiusM,
   generated: new Date().toISOString(),
   attribution: 'Marker © Landbrugsstyrelsen · © OpenStreetMap contributors',
   fields: turf.featureCollection(fields),

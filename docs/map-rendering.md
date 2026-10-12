@@ -38,6 +38,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `bg` | n/a | Background colour shown while tiles load. |
 | `imagery` | `imagery` (raster) | From the active provider. Replaced by `setImagery()`. |
 | `roads` | `roads` | Region roads (subtle). |
+| `outside` | `outside` | The land beyond the round region, dimmed: a world polygon with the circle and its border fields cut out (`outsideMask`, `map/outside.ts`), so the dim never cuts a field. Opacity 0.35 in play, 0.6 while choosing a home field (`MapView.setPicking`). |
 | `fields-hit` | `fields` | Near-invisible fill used for hover and click picking. Feature-state `hover`, `selected`, `owned`, `tenure`. |
 | `farm-fill` | `farm` | Owned fields: `fill-pattern` from `directedPattern(patternId(field), dir)` (crop and stage texture, rows along the field). |
 | `work` | `work` | The strip a machine has worked so far. |

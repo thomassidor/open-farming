@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatShortDate } from '../../sim/calendar';
 import { formatMoney } from '../../sim/economy';
-import { AUTOSAVE, deleteSave, importSave, listSaves, loadGame, type SaveMeta } from '../../save/persistence';
+import { AUTOSAVE, deleteSave, importSave, listSaves, loadGame, opensOnThisMap, type SaveMeta } from '../../save/persistence';
 import type { GameState } from '../../sim/state';
 import { LOAD_FAILED, trySave, tryExport } from '../saving';
 import { useGame, useStore } from '../store';
@@ -43,16 +43,22 @@ export function SavesPanel() {
               {formatShortDate(s.hour)} · {formatMoney(s.money)}
             </span>
             <span className="inline">
-              <button
-                className="btn small"
-                onClick={async () => {
-                  const loaded = await loadGame(s.slot);
-                  if (loaded) use(loaded);
-                  else toast(LOAD_FAILED, 'error');
-                }}
-              >
-                Load
-              </button>
+              {opensOnThisMap(s) ? (
+                <button
+                  className="btn small"
+                  onClick={async () => {
+                    const loaded = await loadGame(s.slot);
+                    if (loaded) use(loaded);
+                    else toast(LOAD_FAILED, 'error');
+                  }}
+                >
+                  Load
+                </button>
+              ) : (
+                <span className="muted small" title="Made on an older map of the area; it can no longer be opened.">
+                  Older map
+                </span>
+              )}
               {s.slot !== AUTOSAVE && (
                 <ConfirmButton
                   confirm="Sure? Delete it"

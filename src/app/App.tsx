@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadRegion } from '../geo/region';
-import { REGIONS } from '../geo/regions';
 import { MapView } from '../map/MapView';
 import { activeProvider } from '../map/imagery/providers';
 import { useStore } from './store';
@@ -120,8 +119,8 @@ export function App() {
     <div className="app">
       <div ref={mapEl} className="map" />
       {error && <div className="fatal">Could not start: {error}</div>}
-      {!region && !error && <div className="loading">Loading the fields of {REGIONS[regionId]?.name ?? regionId}…</div>}
-      {region && !hasGame && <StartScreen />}
+      {/* The start screen also covers loading a place's map, so the choices made on it survive switching places. */}
+      {!hasGame && !error && <StartScreen />}
       {region && hasGame && (
         <>
           <TopBar />

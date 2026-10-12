@@ -102,7 +102,8 @@ export function startLoop(): () => void {
       }
     }
     const [lon, lat] = st.region?.center ?? [9.94, 55.255];
-    const cycle = st.dayNight && hoursPerSec < MAX_DAYNIGHT_HOURS_PER_SEC;
+    // Daylight while choosing a home field (the game begins at dawn), easing into the hour once it's chosen.
+    const cycle = st.dayNight && hoursPerSec < MAX_DAYNIGHT_HOURS_PER_SEC && !!g.farms[me]?.homeFieldId;
     const target = cycle ? darkness(g.world.hour + frac, lat, lon) : 0;
     // Follow the clock exactly, but ease across jumps (toggle, very fast speed, new or loaded game).
     if (`${cycle}` !== lightMode || host.epoch !== lastLightEpoch) {

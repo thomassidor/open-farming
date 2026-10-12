@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {

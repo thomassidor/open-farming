@@ -20,7 +20,7 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 ### Unit tests (`*.test.ts`, colocated)
 - `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), `apply` (commands' shape checks and the context), `farms` (two players side by side: isolation, the shared world, one owner per field), `replay` (a game played through commands equals the replay of its log), `streams` (the farm's choices leave the weather and market alone), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`, `testContext()`) are in `sim/testkit.ts`.
 - `sim/determinism.test.ts`: the [determinism golden test](#determinism-golden-test).
-- `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), every migration, and the frozen old saves in `save/fixtures/`.
+- `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), and that the frozen old saves in `save/fixtures/` (made on the square maps) are refused.
 - `sim/calendar.test.ts`: the sun's height and sunset times against real Roskilde values.
 - `geo/fieldLanes.test.ts`: route coverage and direction, and that routes on concave fields and fields with holes stay inside.
 - `geo/context.test.ts`: commands checked against a real region (placement, trips, neighbours).
@@ -147,7 +147,7 @@ See [data.md](data.md#adding-a-new-region).
 Add the field to `Tuning` and both entries of `DIFFICULTY` in `sim/data/difficulty.ts`, then read it with `tuning(s)`. Keep "Relaxed" forgiving.
 
 ### Change the save format
-Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/persistence.ts` so old saves keep loading. New optional fields are easiest to handle with `??=` defaults in `migrate`. Keep steps to plain values; anything that needs the game's current rules goes in `backfill`, which runs on the fully upgraded save. Add a frozen fixture to `save/fixtures/` when the shape changes a lot.
+Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/persistence.ts` so old saves keep loading. New optional fields are easiest to handle with `??=` defaults in `migrate`. Keep steps to plain values; anything that needs the game's current rules goes in `backfill`, which runs on the fully upgraded save. Add a frozen fixture to `save/fixtures/` when the shape changes a lot. (Re-baking a region is the exception: its field ids change, so older saves are refused instead; see [data.md](data.md#adding-a-new-region).)
 
 ## Gotchas (learned the hard way)
 - **MapLibre's worker:** MapLibre finds its worker relative to its own module URL, which breaks under bundling. It is imported with `?url` and set through `maplibregl.setWorkerUrl(workerUrl)` at the top of `MapView.ts`. Without that, no vector layers render ("Worker failed to load").

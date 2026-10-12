@@ -3,18 +3,20 @@
 The game loads one static file per region. Nothing is fetched from public APIs while you play, apart from imagery tiles.
 
 ```
-public/data/regions/<region-id>.json   (~2.5 MB for Village A)
+public/data/regions/<region-id>.json   (~3.2 MB for Village A)
 ```
 
 ## Regions
 
+Each region is round: a circle of `REGION_RADIUS_M` (3.45 km, about 37 km², 50% more land than the 5 × 5 km boxes the game started with) around its `center`. A field belongs to the region when a point inside it lies in the circle, and then it keeps its whole shape, so border fields reach up to a few hundred metres past the edge. On the map the land beyond is dimmed ([map-rendering.md](map-rendering.md#layer-order-bottom-to-top)).
+
 | Id | Place | Fields | Notes |
 |---|---|---|---|
-| `village-a` | Village A, Zealand | 360 | The original map and the default. |
-| `village-b` | Village B, by the fjord | 303 | The box sits east of the town, over the farmland towards the next village. It still holds much of the town (about 10,000 buildings). |
-| `toroe-huse` | Torø Huse (Thorøhuse), south of Assens, Funen | 208 | The box is shifted inland from the coast, so it includes the south of Assens. |
-| `village-c` | Village C, Thy | 456 | Many small fields, and few buildings. |
-| `oesterlars` | Østerlars, Bornholm | 341 | |
+| `village-a` | Village A, Zealand | 461 | The original map and the default. |
+| `village-b` | Village B, by the fjord | 420 | The circle sits east of the town, over the farmland towards the next village. It still holds much of the town (about 17,000 buildings, so it's the largest file at 6.5 MB). |
+| `toroe-huse` | Torø Huse (Thorøhuse), south of Assens, Funen | 291 | The centre is near the coast, so a good part of the circle is sea; it includes the south of Assens. |
+| `village-c` | Village C, Thy | 609 | Many small fields, and few buildings. |
+| `oesterlars` | Østerlars, Bornholm | 459 | |
 
 The start screen offers every region in `REGIONS`, and the browser remembers the last choice (`open-farming:region` in `localStorage`). A save keeps its `regionId`. Loading one from another region rebuilds the map for that region first (`store.openGame`). The day/night cycle uses each region's longitude, so sunset on Bornholm is about 12 minutes earlier than in Thy.
 
@@ -22,12 +24,13 @@ The start screen offers every region in `REGIONS`, and the browser remembers the
 
 | Key | Content |
 |---|---|
-| `id`, `name`, `bbox` `[w,s,e,n]`, `center`, `attribution`, `generated` | Metadata |
+| `id`, `name`, `center`, `radiusM`, `attribution`, `generated` | Metadata |
+| `bbox` `[w,s,e,n]` | Around everything kept: the circle and the border fields that reach past it. Traffic, lamps, contractor yards and the map's bounds use it. |
 | `fields` | `FeatureCollection<Polygon, { id: 'f<n>', ha, soil, realCrop }>`. The feature `id` is the number `n`, which MapLibre feature-state needs (`numericId('f12') === 12`). |
 | `roads` | `FeatureCollection<LineString, { kind: 'major'\|'minor'\|'track'\|'path', name }>` |
 | `buildings`, `water`, `woods` | `FeatureCollection<Polygon>` |
 
-For Village A that's 360 fields (43 with holes), 1,685 roads and 6,681 buildings.
+For Village A that's 461 fields (53 with holes), 2,188 roads and 7,928 buildings.
 
 ## Sources
 
@@ -42,20 +45,20 @@ For Village A that's 360 fields (43 with holes), 1,685 roads and 6,681 buildings
 ```bash
 npm run fetch-region -- village-a
 ```
-1. Read the region definition from `src/geo/regions.ts` (`bbox`, `center`).
-2. Fetch the fields from the WFS within the bbox, clip them to the bbox, simplify them (tolerance 8e-6°, high quality), drop anything under 0.3 ha, and round coordinates to 1e-7.
-3. Fetch OSM ways from Overpass and sort them into buildings, water, woods and roads. Road kinds (`roadKind()` in `src/geo/roadKinds.ts`, which also defines `PUBLIC_ROADS` and `DRIVABLE` for traffic, lamps and machine routing):
+1. Read the region definition from `src/geo/regions.ts` (`center`, `radiusM`).
+2. Fetch the fields from the WFS within the circle's square (`circleBbox`); the service returns whole fields. Simplify each polygon (tolerance 8e-6°, high quality), drop anything under 0.3 ha, keep it whole if its `turf.pointOnFeature` lies in the circle (`insideCircle`), and round coordinates to 1e-7. Fields are never cut.
+3. Fetch OSM ways from Overpass within the square grown by `OSM_MARGIN_M` (600 m), keep the ways that reach the circle grown by the same margin (so roads run along the outer edge of border fields), and sort them into buildings, water, woods and roads. Road kinds (`roadKind()` in `src/geo/roadKinds.ts`, which also defines `PUBLIC_ROADS` and `DRIVABLE` for traffic, lamps and machine routing):
    - `major`: motorway, trunk, primary and secondary.
    - `minor`: tertiary, unclassified, residential and living street.
    - `track`: track and service.
    - `path`: everything else.
-4. Write the JSON file.
+4. Write the JSON file, with `radiusM` and the `bbox` of the circle and the kept fields.
 
 ### Adding a new region
-1. Add an entry to `REGIONS` in `src/geo/regions.ts` (keep the bbox around 5 × 5 km; larger areas mean larger files and more traffic and lights).
+1. Add an entry to `REGIONS` in `src/geo/regions.ts` (with `radiusM: REGION_RADIUS_M`; larger areas mean larger files and more traffic and lights).
 2. Run `npm run fetch-region -- <id>` and commit `public/data/regions/<id>.json`. Overpass sometimes answers 504 when busy; the script retries, so just run it again if it gives up.
-3. That's it: the start screen lists it, and `geo/regions.test.ts` checks the baked file. For coastal places, shift the box inland so it covers farmland rather than sea.
-4. Saves store their `regionId`; a save only makes sense in its own region. Don't rename a region id once saves exist.
+3. That's it: the start screen lists it, and `geo/regions.test.ts` checks the baked file. For coastal places, move the centre inland so the circle covers farmland rather than sea.
+4. Saves store their `regionId`; a save only makes sense in its own region. Don't rename a region id once saves exist. Re-baking a region renumbers its fields, so saves made on the old bake no longer fit it: bump `SAVE_VERSION` and refuse the older saves (as version 17 did for the round maps; see [decisions.md](decisions.md)).
 
 ## Privacy
 Field geometry is public. Owner identifiers in the source data are **never** written to the region file. Keep it that way if you extend the script.
