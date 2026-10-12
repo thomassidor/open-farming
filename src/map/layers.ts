@@ -62,8 +62,8 @@ export function addLayers(m: MLMap, lat: number) {
     paint: {
       'line-color': ['get', 'color'],
       'line-opacity': 0.92,
-      // Pixel width is computed per frame from the strip's width in metres.
-      'line-width': ['get', 'px'],
+      // The strip's true width: `w` metres, whatever the zoom.
+      'line-width': metresExpr(lat, ['get', 'w']) as any,
     },
   });
   m.addLayer({

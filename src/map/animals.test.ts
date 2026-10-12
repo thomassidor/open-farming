@@ -23,9 +23,6 @@ const U: Feature<Polygon> = {
   },
 };
 const fields = (id: string) => (id === 'f1' || id === 'f2' ? U : undefined);
-/** Metres a point lies outside the pasture (0 inside). */
-const outside = (p: number[]) =>
-  turf.booleanPointInPolygon(p, U) ? 0 : Math.min(...U.geometry.coordinates.map((r) => turf.pointToLineDistance(p, turf.lineString(r), { units: 'meters' })));
 const herd = (id: string, species: Herd['species'], count: number, field = 'f1'): Herd => ({ id, species, count, health: 1, location: { kind: 'field', id: field }, birthAcc: 0 });
 
 describe('Herds', () => {
@@ -33,11 +30,10 @@ describe('Herds', () => {
     const herds = new Herds(fields);
     const list = [herd('h1', 'cow', 40), herd('h2', 'sheep', 25)];
     for (let i = 0; i < 1500; i++) {
-      const feats = herds.step(list, 0.4); // Very fast at 60 fps
+      const feats = herds.step(list, i % 7 ? 0.4 : 6); // Very fast at 60 fps, and the odd slow frame
       if (i % 50) continue;
       expect(feats).toHaveLength(65);
-      // Walks are checked every 1.5 m, so a corner can be cut by a fraction of a metre.
-      for (const f of feats) expect(outside(f.geometry.coordinates), `frame ${i}`).toBeLessThan(0.8);
+      for (const f of feats) expect(turf.booleanPointInPolygon(f.geometry.coordinates, U), `frame ${i}`).toBe(true);
     }
   });
 
@@ -48,6 +44,16 @@ describe('Herds', () => {
     const { agents, herding } = herds.groups.get('h1@f1')!;
     const far = agents.filter((a) => turf.distance(a.pos, herding!.anchor, { units: 'meters' }) > 120);
     expect(far.length).toBeLessThan(agents.length / 4);
+  });
+
+  it('clamps a long frame, so animals never jump', () => {
+    const herds = new Herds(fields);
+    const list = [herd('h1', 'cow', 20), herd('h2', 'sheep', 20)];
+    for (let i = 0; i < 50; i++) herds.step(list, 0.3);
+    const before = herds.step(list, 0).map((f) => [...f.geometry.coordinates]);
+    const after = herds.step(list, 600).map((f) => f.geometry.coordinates);
+    const moved = Math.max(...after.map((p, i) => turf.distance(before[i], p, { units: 'meters' })));
+    expect(moved).toBeLessThan(3); // stragglers hurry at 4.5 m/s, for half a second at most
   });
 
   it('leaves beehives where they stand and caps sprites per herd', () => {

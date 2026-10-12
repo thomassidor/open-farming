@@ -20,7 +20,6 @@ import { Herds } from './animals';
 import { Machines } from './machines';
 import { Interaction, type MapCallbacks } from './interaction';
 import { SPRITE_LAYERS, addLayers } from './layers';
-import { mpp } from './scale';
 
 export type { MapCallbacks, MapPick } from './interaction';
 
@@ -47,6 +46,8 @@ export class MapView {
   private rowDirs = new Map<string, number>();
   /** What the moving layers last showed while paused, so a still frame isn't re-sent. */
   private stillKey = '';
+  /** The traffic version last sent to its source. */
+  private trafficSent = -1;
   private traffic: Traffic;
   private herds: Herds;
   private machines: Machines;
@@ -104,6 +105,7 @@ export class MapView {
     this.machines.clear();
     this.rowDirs.clear();
     this.setupDone = false;
+    this.stillKey = '';
     this.map.remove();
   }
 
@@ -268,31 +270,34 @@ export class MapView {
    * `animDt` is elapsed time scaled by game speed (0 while paused); `dt` is real elapsed seconds.
    */
   frame(s: GameState, fracHour: number, animDt: number, dt: number) {
-    const m = this.map;
+    if (!this.setupDone) return; // the sources don't exist yet
     // Paused and nothing changed: the moving layers already show this frame.
     if (animDt === 0) {
-      const key = this.stillFrameKey(s, fracHour, m.getZoom());
+      const key = this.stillFrameKey(s, fracHour);
       if (key === this.stillKey) return;
-      this.stillKey = this.setupDone ? key : ''; // sources may not exist yet
+      this.stillKey = key;
     } else this.stillKey = '';
 
-    const mach = this.machines.step(s, fracHour, 1 / mpp(m.getZoom(), this.region.center[1]));
+    const mach = this.machines.step(s, fracHour);
     const animals = this.herds.step(s.herds, animDt);
     // Cars speed up with the game, but gently: at full speed they would just be streaks.
     if (animDt > 0) this.traffic.step(Math.sqrt(animDt * dt), (s.hour + fracHour) % 24);
-    this.setData('traffic', this.traffic.features());
+    if (this.trafficSent !== this.traffic.version) {
+      this.trafficSent = this.traffic.version;
+      this.setData('traffic', this.traffic.features());
+    }
     this.setData('entities', mach.entities.concat(animals));
-    this.setData('work', mach.work);
-    this.setData('markers', mach.markers);
+    if (mach.work) this.setData('work', mach.work);
+    if (mach.markers) this.setData('markers', mach.markers);
   }
 
   private setData(source: string, features: Feature[]) {
     (this.map.getSource(source) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
   }
 
-  /** Everything the moving layers depend on while the game is paused. */
-  private stillFrameKey(s: GameState, fracHour: number, zoom: number): string {
+  /** Everything the moving layers depend on while the game is paused (sizes follow the zoom by themselves). */
+  private stillFrameKey(s: GameState, fracHour: number): string {
     const herds = s.herds.map((h) => `${h.id}@${h.location.id}:${h.count}`).join(',');
-    return `${s.hour}|${fracHour}|${zoom}|${this.machines.stillKey(s)}|${herds}`;
+    return `${s.hour}|${fracHour}|${this.machines.stillKey(s)}|${herds}`;
   }
 }
