@@ -4,18 +4,22 @@
 ```bash
 npm install
 npm run dev          # http://localhost:5173
-npm test             # Vitest: sim, calendar/sun and route tests
+npm test             # Vitest: sim (including the determinism golden test), calendar/sun and route tests
+npm run lint         # ESLint: layer boundaries and the sim's determinism rules
+npm run cycles       # import-cycle check over src (dpdm)
+npm run check        # tsc --noEmit + lint + test + cycles: run before you finish
 npm run build        # tsc --noEmit + vite build → dist/ (static, host anywhere; base is './')
 npm run preview      # serve dist/ on :4173
 ```
 Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKEN` for the Danish orthophotos. Without it, the game falls back to Esri imagery.
 
-**Toolchain:** Vite 8 (rolldown), TypeScript 7 (strict, bundler resolution), React 19, Zustand 5, MapLibre GL 6, turf 7, idb-keyval and Vitest 5. The project is ESM only (`"type": "module"`).
+**Toolchain:** Vite 8 (rolldown), TypeScript 7 (strict, bundler resolution), React 19, Zustand 5, MapLibre GL 6, turf 7, idb-keyval and Vitest 5; ESLint 10 and dpdm for checks. The project is ESM only (`"type": "module"`).
 
 ## Testing
 
 ### Unit tests (`*.test.ts`, colocated)
 - `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`) are in `sim/testkit.ts`.
+- `sim/determinism.test.ts`: the [determinism golden test](#determinism-golden-test).
 - `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), every migration, and the frozen old saves in `save/fixtures/`.
 - `sim/calendar.test.ts`: the sun's height and sunset times against real Roskilde values.
 - `geo/fieldLanes.test.ts`: route coverage and direction, and that routes on concave fields and fields with holes stay inside.
@@ -24,6 +28,18 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 - `app/charts.test.ts`: the chart scale, gridlines and axis labels.
 
 Write sim tests against `newGame` and `tickHours`, the way `farm()` in `sim/testkit.ts` does. They run a simulated year in milliseconds.
+
+### Determinism golden test
+`sim/determinism.test.ts` plays a scripted three-year game on both difficulties (fixed seed, synthetic fields, neighbours on; it buys and leases land, buys machines and five species of animals, works fields with its own machines and with contractors, sells, signs and delivers contracts, and borrows and repays). It hashes the whole `JSON.stringify(state)` (FNV-1a) every 60 game days and compares the hashes with `sim/determinism.golden.json`. It also checks that two runs in one process agree and that a JSON round-trip mid-game (a save and load) ends in the same state.
+
+A changed hash means the game now behaves differently for the same seed and commands:
+- **Expected** after a deliberate change to rules, balance numbers or the state's shape. Regenerate the hashes, check the other tests still pass, and say so in the commit message:
+  ```bash
+  UPDATE_GOLDEN=1 npx vitest run src/sim/determinism.test.ts
+  ```
+- **A red flag** after a refactor that shouldn't change behaviour, such as reordering `rand()` calls, iterating over keys in a different order or changing a save step. Find the cause before regenerating.
+
+The multiplayer plan relies on this: a seed plus an ordered list of commands must replay a game exactly ([multiplayer.md](multiplayer.md)).
 
 ### In the browser
 Dev builds expose hooks (see `app/store.ts`):
@@ -44,11 +60,19 @@ __of.setState({ game: g, rev: 1, speed: 2 });
 
 Headless checks have been done with `playwright-core` driving the locally installed Edge (`channel: 'msedge'`, `--use-angle=swiftshader`). It isn't a project dependency. Take screenshots at a fixed game hour, because the day/night cycle darkens evening shots.
 
+### Lint, cycles and CI
+- `npm run lint` runs ESLint with a small rule set in `eslint.config.js` about the project's rules, not style:
+  - `src/sim`: no `Math.random`, `Date.now`, `new Date()`, `performance`, `window`, `document`, `localStorage` or other browser globals, and no imports from React, MapLibre, idb-keyval, zustand, `app/`, `map/`, `assets/` or `save/` (tests may import `save/` for round-trips).
+  - `src/geo`: no imports from React, MapLibre, `app/` or `map/`.
+  - `src/map`: no imports of `sim/commands` or `sim/tick`, nor of `startJob`/`hourlyJobs` from `sim/jobs` (the read-only job helpers are fine).
+  - `src/assets`: no imports from `app/` or `map/`.
+- ESLint parses TypeScript with Babel (`@babel/eslint-parser`), and import cycles are found with dpdm (`npm run cycles`). typescript-eslint and madge need TypeScript's JS API, which TypeScript 7 doesn't ship; switch to them once they support it if type-aware rules are wanted.
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request, on Node 22: `npm ci`, `tsc --noEmit`, lint, tests, the cycle check and the build.
+
 ### Before you finish a change
-1. `npx tsc --noEmit` passes.
-2. `npm test` passes.
-3. For anything visual, load it in the browser, check the console is clean, and look at a screenshot.
-4. `npm run build` for larger changes.
+1. `npm run check` passes (type check, lint, tests and cycles).
+2. For anything visual, load it in the browser, check the console is clean, and look at a screenshot.
+3. `npm run build` for larger changes.
 
 ## Recipes
 
@@ -116,7 +140,6 @@ Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/per
 - No new runtime dependencies without a good reason. The whole game is a static site.
 
 ## Ideas and known gaps
-- Region picker; only Kirke Hyllinge is baked.
 - Cars don't queue or avoid each other.
 - Ambient sound was planned but isn't implemented.
 - The Dataforsyningen imagery path hasn't been tested with a real token.
