@@ -61,7 +61,7 @@ export interface FieldState {
   weeds: number;
   pests: number;
   disease: number;
-  /** Share of this crop's yield lost to them so far (0..`MAX_DAMAGE`); spraying stops it growing, but can't win it back. */
+  /** Share of this crop's yield lost to them so far (0..`PRESSURE.maxDamage`); spraying stops it growing, but can't win it back. */
   damage: number;
   jobId: string | null;
 }
@@ -107,7 +107,7 @@ export interface Machine {
   jobId: string | null;
   /** Working hours so far. */
   hours: number;
-  /** 1 when new; wear makes worn machines slower, and below 0.3 they may break down. */
+  /** 1 when new; wear makes worn machines slower, and below `WEAR.breakdownBelow` they may break down. */
   condition: number;
 }
 

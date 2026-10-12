@@ -19,6 +19,20 @@ export type MachineType =
 /** A repair costs this share of the machine's price for each unit of condition restored. */
 export const REPAIR_SHARE = 0.2;
 
+/** How machines wear: slower as they wear, and liable to break down when worn out. */
+export const WEAR = {
+  /** Below this condition a working machine may break down (hourly chance: the difficulty's `breakdownChance`). */
+  breakdownBelow: 0.3,
+  /** A breakdown stops the job for this many hours, plus up to `repairHoursExtra` more. */
+  repairHours: 6,
+  repairHoursExtra: 18,
+  /** The mechanic's call-out, as a share of the machine's price. */
+  callOut: 0.02,
+  /** Work speed is `min(1, slowest + perCondition × condition)`: full down to condition 0.5, 60% when worn out. */
+  slowest: 0.6,
+  perCondition: 0.8,
+};
+
 export interface MachineDef {
   type: MachineType;
   name: string;

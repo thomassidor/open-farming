@@ -72,6 +72,26 @@ export interface CropDef {
 /** Families that break a cereal rotation: roots, oilseeds, pulses and grass leave the soil in good heart. */
 export const BREAK_FAMILIES: ReadonlySet<CropFamily> = new Set<CropFamily>(['oilseed', 'pulse', 'ley', 'root']);
 
+/** Grass and clover: biomass (`growth`) thresholds for mowing and grazing, and what ploughing it in gives. */
+export const GRASS = {
+  /** Grass is long enough to mow from this growth. */
+  mowFrom: 0.35,
+  /** Growth left standing after a cut. */
+  afterMowing: 0.08,
+  /** Animals only graze it down while it is longer than this. */
+  grazeAbove: 0.08,
+  /** Growth eaten per day by a fully stocked pasture (`PASTURE_AU_PER_HA`). */
+  grazePerDay: 0.02,
+  /** Nitrogen given back when grass is ploughed in. */
+  plowedInN: 0.1,
+};
+
+/** A ripe crop left standing: after `spoilAfterDays` it loses health daily, down to `spoiltHealth`. */
+export const RIPE = { spoilAfterDays: 21, spoilPerDay: 0.012, spoiltHealth: 0.35 };
+
+/** Yield multipliers set at sowing: out of the crop's sowing window, and drilled without ploughing. */
+export const SOWING = { outOfSeason: 0.55, unploughed: 0.85 };
+
 /** Weeds, insect pests and fungal disease on a growing crop, each 0..1. */
 export interface Pressure {
   weeds: number;

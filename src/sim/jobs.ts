@@ -11,6 +11,8 @@ import {
   SPRAYS,
   SPREADS,
   SPREAD_UNTIL_GROWTH,
+  GRASS,
+  WEAR,
   QUALITY,
   implementFor,
   type CropId,
@@ -100,7 +102,7 @@ export function jobBlocker(s: GameState, f: FieldState, kind: JobKind, crop?: Cr
       return f.status === 'ripe' ? null : 'Nothing ripe to harvest.';
     case 'mow':
       if (f.status !== 'grass') return 'Only grass can be mown.';
-      return f.growth < 0.35 ? 'The grass is too short to mow.' : null;
+      return f.growth < GRASS.mowFrom ? 'The grass is too short to mow.' : null;
     case 'spread':
       if (f.status === 'ripe') return 'Harvest the crop first.';
       if (f.status === 'growing' && f.growth >= SPREAD_UNTIL_GROWTH) return 'The crop is too far grown to spread on.';
@@ -128,7 +130,7 @@ function bestFreeTractor(s: GameState): Machine | undefined {
 
 /** Worn machines work slower: full speed down to condition 0.5, then down to 60% when worn out. */
 export function conditionSpeed(condition: number): number {
-  return Math.min(1, 0.6 + 0.8 * condition);
+  return Math.min(1, WEAR.slowest + WEAR.perCondition * condition);
 }
 
 /**
@@ -359,10 +361,10 @@ function wear(s: GameState, job: Job, work: number, hour: number) {
     if (!m) continue;
     m.hours += work;
     m.condition = Math.max(0, m.condition - t.wearRate * work);
-    if (m.condition < 0.3 && job.progress < 1 && rand(s) < t.breakdownChance * work) {
-      const repair = 6 + Math.floor(rand(s) * 18);
+    if (m.condition < WEAR.breakdownBelow && job.progress < 1 && rand(s) < t.breakdownChance * work) {
+      const repair = WEAR.repairHours + Math.floor(rand(s) * WEAR.repairHoursExtra);
       job.brokenUntil = hour + 1 + repair;
-      addMoney(s, -Math.round(MACHINES[m.type].price * 0.02), 'Repairs');
+      addMoney(s, -Math.round(MACHINES[m.type].price * WEAR.callOut), 'Repairs');
       log(s, `Your ${MACHINES[m.type].name.toLowerCase()} broke down. A mechanic is on the way; repair it in the Machinery panel to stop it happening again.`, 'warn', job.fieldId);
       return;
     }

@@ -56,6 +56,8 @@ const STYLE: Record<Temper, Style> = {
   steady: { reserve: 350_000, leaseAbove: 200_000, borrows: false, expandChance: 0.3, fertiliseBelow: 0.8, crops: [...ARABLE, 'fieldBeans'], harvestDelay: [12, 48] },
   bold: { reserve: 150_000, leaseAbove: 60_000, borrows: true, expandChance: 0.45, fertiliseBelow: 0.6, crops: [...ARABLE, 'potatoes', 'sugarBeet'], harvestDelay: [0, 24] },
 };
+/** Borrowing to cover a shortfall leaves this much cash in hand. */
+const SHORTFALL_CUSHION = 50_000;
 /** Neighbours lime a field when its lime falls below this. */
 const LIME_BELOW = 0.45;
 
@@ -238,7 +240,7 @@ function borrow(r: Rival, amount: number) {
 /** Cover a shortfall with the bank, then by giving up land; pay the loan back when flush. */
 function settleDebts(s: GameState, r: Rival) {
   const reserve = STYLE[r.temper].reserve;
-  if (r.money < 0) borrow(r, 50_000 - r.money);
+  if (r.money < 0) borrow(r, SHORTFALL_CUSHION - r.money);
   if (r.money < 0) shed(s, r);
   else if (r.loan > 0 && r.money > 2 * reserve) {
     const pay = Math.min(r.loan, r.money - 1.5 * reserve);

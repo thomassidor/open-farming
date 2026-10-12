@@ -1,21 +1,12 @@
 // Weeds, insect pests and fungal disease on growing crops, and what the farmer can do about them.
 // Kept gentle: an untreated crop loses roughly 5–15% on Relaxed. Only the player's fields are
 // touched, so the neighbours' random streams stay exactly as they were.
-import { CROPS, HOEING, SPRAYS, type CropId, type Pressure, type SprayProduct } from './data';
+import { CROPS, HOEING, PRESSURE, SPRAYS, type CropId, type Pressure, type SprayProduct } from './data';
 import type { GameDate } from './calendar';
 import { growthFactor } from './crops';
 import { organicStatus } from './economy';
 import { rand } from './rng';
 import { log, tuning, type FieldState, type GameState } from './state';
-
-/** Yield lost per day for each unit of pressure load, before the difficulty multiplier. */
-const DAMAGE_PER_DAY = 0.002;
-/** How fast weeds multiply as the crop grows: e^(2.8 × 0.5) ≈ 4× by canopy closure. */
-const WEED_SPREAD = 2.8;
-/** The most an untreated crop can lose. */
-export const MAX_DAMAGE = 0.6;
-/** Pressure above this is worth a warning, once, as it is crossed. */
-const WARN_AT = 0.3;
 
 /** How prone a crop is to one kind of pressure (1 = average). */
 export function sensitivity(crop: CropId, kind: keyof Pressure): number {
@@ -29,7 +20,18 @@ export function exposed(f: FieldState): boolean {
 
 /** How much the pressure on a field weighs on the crop: disease worst. */
 export function pressureLoad(f: FieldState): number {
-  return 0.6 * (f.weeds ?? 0) + 0.6 * (f.pests ?? 0) + 0.7 * (f.disease ?? 0);
+  const k = PRESSURE.load;
+  return k.weeds * (f.weeds ?? 0) + k.pests * (f.pests ?? 0) + k.disease * (f.disease ?? 0);
+}
+
+/** The worst of a field's weeds, pests and disease. */
+export function worstPressure(f: FieldState): number {
+  return Math.max(f.weeds, f.pests, f.disease);
+}
+
+/** True if weeds, pests or disease are getting a hold on a crop and are worth treating. */
+export function needsCare(f: FieldState): boolean {
+  return exposed(f) && worstPressure(f) >= PRESSURE.careAt;
 }
 
 /** Share of the farm under wildflowers; their insects keep pests down. */
@@ -56,9 +58,10 @@ export function seedWeeds(s: GameState, f: FieldState, crop: CropId) {
   if (CROPS[crop].cover || CROPS[crop].perennial) return;
   const past = f.history.filter((h) => !CROPS[h].cover);
   const prev = past[past.length - 1];
-  let w = 0.1 * (f.status === 'plowed' ? 1 : 1.8);
-  if (prev && CROPS[prev].family === CROPS[crop].family) w += 0.1;
-  if (organicStatus(s) !== 'none') w += 0.05;
+  const p = PRESSURE.weeds;
+  let w = p.base * (f.status === 'plowed' ? 1 : p.unploughed);
+  if (prev && CROPS[prev].family === CROPS[crop].family) w += p.sameFamily;
+  if (organicStatus(s) !== 'none') w += p.organic;
   f.weeds = Math.min(1, w * sensitivity(crop, 'weeds'));
   f.pests = 0;
   f.disease = 0;
@@ -99,23 +102,25 @@ export function dailyPressure(s: GameState, d: GameDate) {
     // field sprayed or hoed early stays clean.
     const pace = growthFactor(d.month, w.temp, w.dryDays);
     const grew = pace / CROPS[crop].growDays;
-    if (f.growth < 0.5) f.weeds = Math.min(1, f.weeds * (1 + WEED_SPREAD * grew));
+    if (f.growth < PRESSURE.weeds.untilGrowth) f.weeds = Math.min(1, f.weeds * (1 + PRESSURE.weeds.spread * grew));
 
     // Insects: an outbreak in a warm early summer, which then builds until it cools off.
-    const warm = w.temp >= 12 && d.month >= 5 && d.month <= 7;
+    const pests = PRESSURE.pests;
+    const warm = w.temp >= pests.warmFrom && d.month >= 5 && d.month <= 7;
     if (f.pests === 0) {
-      if (warm && rand(s) < 0.006 * sensitivity(crop, 'pests') * (1 - reduction)) f.pests = 0.2;
-    } else f.pests = Math.min(1, Math.max(0, f.pests + (warm ? 0.01 : -0.01)));
+      if (warm && rand(s) < pests.chance * sensitivity(crop, 'pests') * (1 - reduction)) f.pests = pests.outbreak;
+    } else f.pests = Math.min(1, Math.max(0, f.pests + (warm ? pests.change : -pests.change)));
 
     // Disease: spores spread on damp, mild days and stall in a dry spell.
-    const damp = w.soilMoisture > 0.6 && w.temp >= 10 && d.month >= 5 && d.month <= 8;
+    const disease = PRESSURE.disease;
+    const damp = w.soilMoisture > disease.dampAbove && w.temp >= disease.mildFrom && d.month >= 5 && d.month <= 8;
     if (f.disease === 0) {
-      if (damp && rand(s) < 0.03 * sensitivity(crop, 'disease')) f.disease = 0.1;
-    } else if (damp) f.disease = Math.min(1, f.disease + 0.008 * sensitivity(crop, 'disease'));
-    else if (w.dryDays > 3) f.disease = Math.max(0, f.disease - 0.005);
+      if (damp && rand(s) < disease.chance * sensitivity(crop, 'disease')) f.disease = disease.outbreak;
+    } else if (damp) f.disease = Math.min(1, f.disease + disease.spread * sensitivity(crop, 'disease'));
+    else if (w.dryDays > disease.dryDays) f.disease = Math.max(0, f.disease - disease.fade);
 
     // Weeds and pests only do harm while things grow, so winter costs little.
-    f.damage = Math.min(MAX_DAMAGE, f.damage + DAMAGE_PER_DAY * t.pestDamage * pressureLoad(f) * pace);
+    f.damage = Math.min(PRESSURE.maxDamage, f.damage + PRESSURE.damagePerDay * t.pestDamage * pressureLoad(f) * pace);
     warn(s, f, before);
   }
 }
@@ -125,9 +130,9 @@ function warn(s: GameState, f: FieldState, before: Pressure) {
   const crop = f.crop!;
   const name = CROPS[crop].name.toLowerCase();
   const field = f.id.replace(/^f/, '#');
-  if (before.weeds < WARN_AT && f.weeds >= WARN_AT) log(s, `Weeds are coming up in the ${name} on field ${field}. Spray or hoe them while the crop is small.`, 'warn', f.id);
-  if (before.pests < WARN_AT && f.pests >= WARN_AT) log(s, `There are ${pestName(crop)} in the ${name} on field ${field}.`, 'warn', f.id);
-  if (before.disease < WARN_AT && f.disease >= WARN_AT) log(s, `${capital(diseaseName(crop))} is spreading in the ${name} on field ${field}.`, 'warn', f.id);
+  if (before.weeds < PRESSURE.careAt && f.weeds >= PRESSURE.careAt) log(s, `Weeds are coming up in the ${name} on field ${field}. Spray or hoe them while the crop is small.`, 'warn', f.id);
+  if (before.pests < PRESSURE.careAt && f.pests >= PRESSURE.careAt) log(s, `There are ${pestName(crop)} in the ${name} on field ${field}.`, 'warn', f.id);
+  if (before.disease < PRESSURE.careAt && f.disease >= PRESSURE.careAt) log(s, `${capital(diseaseName(crop))} is spreading in the ${name} on field ${field}.`, 'warn', f.id);
 }
 
 function capital(x: string) {

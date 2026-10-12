@@ -23,7 +23,7 @@ export interface Tuning {
   stormLodging: number;
   /** Machine condition lost per working hour. */
   wearRate: number;
-  /** Chance per working hour that a worn machine (condition below 0.3) breaks down. */
+  /** Chance per working hour that a worn machine (condition below `WEAR.breakdownBelow`) breaks down. */
   breakdownChance: number;
   /** Longest wait, in hours, for a contractor at the height of the season. */
   contractorPeakWait: number;

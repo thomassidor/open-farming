@@ -1,4 +1,4 @@
-import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, CROPS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
+import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
 import { inWindow, type GameDate } from './calendar';
 import { log, tuning, type FieldState, type GameState } from './state';
 
@@ -177,8 +177,8 @@ export function growFieldDay(s: GameState, f: FieldState, d: GameDate, drought: 
     }
   } else if (f.status === 'ripe') {
     f.ripeDays++;
-    if (f.ripeDays > 21) f.health = Math.max(0.35, f.health - 0.012);
-    if (f.ripeDays === 22) return 'spoiling';
+    if (f.ripeDays > RIPE.spoilAfterDays) f.health = Math.max(RIPE.spoiltHealth, f.health - RIPE.spoilPerDay);
+    if (f.ripeDays === RIPE.spoilAfterDays + 1) return 'spoiling';
   } else if (f.status === 'grass') {
     const g = grassRegrowth(s, f, d);
     f.growth = Math.min(1, f.growth + g);
@@ -221,7 +221,7 @@ export function weatherHit(s: GameState, f: FieldState): 'frost' | 'storm' | nul
 /** Ploughing finished: grass or a catch crop is turned in and gives back its nitrogen. Returns what was turned in. */
 export function plowField(f: FieldState): CropId | null {
   const turnedIn = f.crop && (f.status === 'grass' || f.status === 'growing') ? f.crop : null;
-  if (turnedIn === 'grass') addNitrogen(f, 0.1);
+  if (turnedIn === 'grass') addNitrogen(f, GRASS.plowedInN);
   if (turnedIn && CROPS[turnedIn].cover) addNitrogen(f, CATCH_CROP_N * f.growth);
   if (turnedIn) pushHistory(f, turnedIn);
   f.status = 'plowed';
@@ -242,7 +242,7 @@ export function clearPressure(f: FieldState) {
 /** Set when sowing is ordered: out-of-season or unploughed sowing yields less, and so does a poor rotation. */
 export function prepareSowing(s: GameState, f: FieldState, crop: CropId, dayOfYear: number) {
   const inSeason = inWindow(dayOfYear, CROPS[crop].sowWindow);
-  f.sowFactor = (inSeason ? 1 : 0.55) * (f.status === 'plowed' ? 1 : 0.85);
+  f.sowFactor = (inSeason ? 1 : SOWING.outOfSeason) * (f.status === 'plowed' ? 1 : SOWING.unploughed);
   f.rotation = rotationFactor(f.history, crop, tuning(s).rotationPenalty);
 }
 
@@ -292,7 +292,7 @@ export function harvestField(s: GameState, f: FieldState, how: { mow?: boolean; 
   addNitrogen(f, -c.nUse);
   if (!how.mow && leavesStraw(c.id) && !how.bale) addNitrogen(f, STRAW_CHOPPED_N); // chopped straw goes back into the soil
   if (how.mow) {
-    f.growth = 0.08;
+    f.growth = GRASS.afterMowing;
     f.sowFactor = 1; // a poor sowing only thins the first cut
   } else clearHarvest(f, c.id);
   return { crop: c.id, tonnes, quality, straw };
