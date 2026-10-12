@@ -4,7 +4,7 @@ import { CROPS, SPECIES, type CropId, type Species } from './data';
 import { isBreakCrop } from './crops';
 import { addMoney, formatMoney } from './economy';
 import { yearResult } from './finance';
-import { rand } from './rng';
+import { farmRand } from './rng';
 import { earnKnowHow, hasPerk, isUnlocked } from './progress';
 import { animalCount, farmHa } from './query';
 import { log, nextId, type GameState, type Goal } from './state';
@@ -57,7 +57,7 @@ export function rollGoals(s: GameState) {
   const pool = [...KINDS];
   s.goals = [];
   while (s.goals.length < 3 && pool.length) {
-    const kind = pool.splice(Math.floor(rand(s) * pool.length), 1)[0];
+    const kind = pool.splice(Math.floor(farmRand(s) * pool.length), 1)[0];
     const g = makeGoal(s, kind);
     if (g) s.goals.push({ ...g, id: nextId(s, 'g'), progress: 0, done: false });
   }

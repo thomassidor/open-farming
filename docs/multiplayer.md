@@ -51,6 +51,7 @@ interface GameState {
 - `world.rng`: weather, market, region-wide events. Nothing a farm does may draw from it.
 - `farm.rng`: anything about that farm (breakdowns, births, its event offers, goals, contracts).
 - So one player's choices never change another player's luck, and adding or removing a farm doesn't change the weather.
+- **Done (step 3)** for the player's farm, before the state split: `GameState.rng` is the world stream and `GameState.farmRng` the player farm's (seeded with `streamSeed(seed, 'p1')`, save version 15); neighbours already had `Rival.rng`. Step 4 moves `farmRng` into `farm.rng`. The classification of every draw is in [simulation.md](simulation.md#determinism).
 
 ### 4. Ids
 Field ids are the region's (`f12`). Everything a farm creates gets an id from `farm.nextId`, prefixed with the farm id (`p1-j7`), so ids are unique across farms without coordination.
@@ -78,7 +79,7 @@ The host owns the clock. In multiplayer the speed is the host's choice, capped b
 ## Roadmap
 1. Guard rails: CI, lint rules for the layer boundaries, a committed determinism test.
 2. Commands as data, with `apply` and a command log. **Done.**
-3. Separate random streams.
+3. Separate random streams. **Done.**
 4. World/farm split; computer neighbours become farms with an `npc` controller.
 5. `GameHost` with `LocalHost` and `WorkerHost`.
 6. Networking: `RemoteHost` over WebRTC, lobby, join with a snapshot, speed and pause rules.

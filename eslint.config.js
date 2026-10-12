@@ -56,6 +56,32 @@ export default [
     },
   },
   {
+    // Random streams (sim/rng.ts): what happens to the player's farm draws from its own stream,
+    // so it can never change the world's weather and market rolls, and the world never draws from the farm's.
+    files: ['src/sim/{animals,contracts,events,goals,jobs,protection}.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: './rng', importNames: ['rand', 'randn'], message: 'This is about the player farm: draw from its own stream with farmRand(s).' }],
+          patterns: [...simImports, ...layers(['save'], SIM_MSG)],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/sim/{weather,economy}.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: './rng', importNames: ['farmRand'], message: 'Weather and market belong to the world: use rand(s)/randn(s) on the world stream.' }],
+          patterns: [...simImports, ...layers(['save'], SIM_MSG)],
+        },
+      ],
+    },
+  },
+  {
     // Tests may use the save format to check round-trips.
     files: ['src/sim/**/*.test.ts', 'src/sim/testkit.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: simImports }] },

@@ -23,7 +23,7 @@ import { goalEvent } from './goals';
 import { addHarvested } from './progress';
 import { JOB_LABEL } from './labels';
 import { fieldLabel } from './query';
-import { rand } from './rng';
+import { farmRand } from './rng';
 import { inputPerHa, jobBlocker, jobStint, manureNeeded, quoteJob, type JobOpts } from './work';
 import { log, nextId, tuning, type GameState, type Job, type Trip } from './state';
 
@@ -203,8 +203,8 @@ function wear(s: GameState, job: Job, work: number, hour: number) {
     if (!m) continue;
     m.hours += work;
     m.condition = Math.max(0, m.condition - t.wearRate * work);
-    if (m.condition < WEAR.breakdownBelow && job.progress < 1 && rand(s) < t.breakdownChance * work) {
-      const repair = WEAR.repairHours + Math.floor(rand(s) * WEAR.repairHoursExtra);
+    if (m.condition < WEAR.breakdownBelow && job.progress < 1 && farmRand(s) < t.breakdownChance * work) {
+      const repair = WEAR.repairHours + Math.floor(farmRand(s) * WEAR.repairHoursExtra);
       job.brokenUntil = hour + 1 + repair;
       addMoney(s, -Math.round(MACHINES[m.type].price * WEAR.callOut), 'Repairs');
       log(s, `Your ${MACHINES[m.type].name.toLowerCase()} broke down. A mechanic is on the way; repair it in the Machinery panel to stop it happening again.`, 'warn', job.fieldId);

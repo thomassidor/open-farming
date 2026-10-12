@@ -4,7 +4,7 @@ import { COMMODITIES, CROPS, type Commodity } from './data';
 import { DAY } from './calendar';
 import { addMoney, formatMoney, organicFactor, price } from './economy';
 import { farmHa } from './query';
-import { rand } from './rng';
+import { farmRand } from './rng';
 import { log, nextId, tuning, type Contract, type GameState } from './state';
 
 /** Days from offer to deadline: spring offers are due 1 December, autumn offers 1 May. */
@@ -30,11 +30,11 @@ export function offerContracts(s: GameState, deliverInDays: number) {
   s.contracts = s.contracts.filter((c) => c.accepted);
   const ha = Math.max(5, farmHa(s));
   const pool = [...CANDIDATES];
-  const n = 2 + (rand(s) < 0.5 ? 1 : 0);
+  const n = 2 + (farmRand(s) < 0.5 ? 1 : 0);
   for (let i = 0; i < n && pool.length; i++) {
-    const commodity = pool.splice(Math.floor(rand(s) * pool.length), 1)[0];
-    const tonnes = Math.max(10, Math.round((ha * typicalYield(commodity) * (0.15 + 0.25 * rand(s))) / 10) * 10);
-    const pricePerT = Math.round(price(s, commodity) * organicFactor(s, commodity) * (1.05 + 0.1 * rand(s)));
+    const commodity = pool.splice(Math.floor(farmRand(s) * pool.length), 1)[0];
+    const tonnes = Math.max(10, Math.round((ha * typicalYield(commodity) * (0.15 + 0.25 * farmRand(s))) / 10) * 10);
+    const pricePerT = Math.round(price(s, commodity) * organicFactor(s, commodity) * (1.05 + 0.1 * farmRand(s)));
     s.contracts.push({
       id: nextId(s, 'c'),
       commodity,

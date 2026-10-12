@@ -3,13 +3,11 @@ import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, type Build
 import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
 import { herdsAt, mergeIntoHerd, spaceFor } from './animals';
-import { rollWeather } from './weather';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
 import { fieldPrice, locationError, machinePrice, machineSlots, relocateCost } from './rules';
 import { lockedReason } from './progress';
 import { log, nextId, rivalOwner, type FieldInfo, type GameState, type Herd } from './state';
-import { toDate } from './calendar';
 
 /**
  * Begin a new farm: the savings and the bank's start loan buy the home field, and what is left is
@@ -26,7 +24,6 @@ export function startFarm(s: GameState, home: FieldInfo): string | null {
   s.startLoanLeft = ECONOMY.startLoan;
   addMoney(s, ECONOMY.startLoan, 'Loan');
   addMoney(s, -price, 'Home field');
-  rollWeather(s, toDate(s.hour).month);
   log(s, 'Welcome to your new farm! Place your farmhouse on your field to get started.', 'good');
   offerContracts(s, CONTRACT_DUE.spring);
   rollGoals(s);

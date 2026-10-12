@@ -2,7 +2,8 @@
 // save files in fixtures/ written the way those versions wrote them.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { SAVE_VERSION, newGame, type GameState } from '../sim/state';
+import { PLAYER, SAVE_VERSION, newGame, type GameState } from '../sim/state';
+import { streamSeed } from '../sim/rng';
 import { COMMODITIES, type Commodity } from '../sim/data';
 import { makeField } from '../sim/fields';
 import { startJob } from '../sim/jobs';
@@ -169,11 +170,30 @@ describe('frozen old saves', () => {
     expect(s.fields.f1).toMatchObject({ crop: 'winterWheat', history: ['springBarley', 'winterRapeseed'], weeds: 0, damage: 0 });
     expect(s.fields.f1.lime).toBeCloseTo(0.55 + 0.4 * 0.75);
     expect(s.rivals[0].fields.f100.lime).toBeCloseTo(0.55 + 0.4 * 0.5);
+    expect(s.farmRng).toBe(streamSeed(424242, PLAYER));
 
     // It plays on deterministically from where it was saved.
     const t = deserialize(fixture('save-v13.json'));
     tickHours(s, 24 * 5);
     tickHours(t, 24 * 5);
+    expectCurrentShape(s);
+    expect(serialize(t)).toBe(serialize(s));
+  });
+
+  it('opens a version 14 save, giving the farm its own random stream from the seed', () => {
+    const raw = JSON.parse(fixture('save-v14.json'));
+    const s = deserialize(fixture('save-v14.json'));
+    expectCurrentShape(s);
+    expect(s).toMatchObject({ regionId: 'toroe-huse', difficulty: 'hard', seed: 31337 });
+    // The world's stream carries on untouched; the farm's starts where a new game's would.
+    expect(s.rng).toBe(raw.rng);
+    expect(s.farmRng).toBe(streamSeed(31337, PLAYER));
+    expect(s.rivals[0].rng).toBe(raw.rivals[0].rng);
+    expect(s.herds[0]).toMatchObject({ species: 'sheep', count: 6 });
+
+    const t = deserialize(fixture('save-v14.json'));
+    tickHours(s, 24 * 60);
+    tickHours(t, 24 * 60);
     expectCurrentShape(s);
     expect(serialize(t)).toBe(serialize(s));
   });

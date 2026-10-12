@@ -1,10 +1,11 @@
 // Calm, occasional happenings: short-lived offers, small pleasant moments and, on Challenging
-// only, the odd setback. Rolled at most once a day from the game's own RNG, so they replay exactly.
+// only, the odd setback. Rolled at most once a day from the farm's own random stream, so they
+// replay exactly and never touch the weather or the market.
 import { COMMODITIES, CROPS, SPECIES, type Commodity } from './data';
 import { DAY } from './calendar';
 import { addMoney, formatMoney } from './economy';
 import { fieldLabel } from './query';
-import { rand } from './rng';
+import { farmRand } from './rng';
 import { log, nextId, type GameState, type Offer } from './state';
 
 /** Chance of something happening on a given day: roughly once every five or six weeks. */
@@ -15,10 +16,10 @@ type Happening = { weight: number; run: () => void } | null;
 /** Once a day: maybe something happens. */
 export function dailyEvents(s: GameState) {
   s.offers = (s.offers ?? []).filter((o) => o.until > s.hour);
-  if (!s.homeFieldId || rand(s) >= EVENT_CHANCE) return;
+  if (!s.homeFieldId || farmRand(s) >= EVENT_CHANCE) return;
   const options = happenings(s).filter((h): h is NonNullable<Happening> => !!h);
   const total = options.reduce((a, h) => a + h.weight, 0);
-  let r = rand(s) * total;
+  let r = farmRand(s) * total;
   for (const h of options) {
     r -= h.weight;
     if (r <= 0) return h.run();
@@ -36,7 +37,7 @@ function happenings(s: GameState): Happening[] {
   const herds = s.herds.filter((h) => h.count > 0);
   const growing = Object.values(s.fields).filter((f) => f.status === 'growing' && f.crop && f.growth > 0.3);
   const stored = (Object.keys(s.storage) as Commodity[]).filter((c) => s.storage[c] >= 5);
-  const pick = <T,>(xs: T[]): T => xs[Math.floor(rand(s) * xs.length)];
+  const pick = <T,>(xs: T[]): T => xs[Math.floor(farmRand(s) * xs.length)];
   // Animals behind a fence (beehives have none), and hens out on a field with no henhouse to shut them in.
   const fenced = herds.filter((h) => h.location.kind === 'field' && h.species !== 'bees');
   const foxPrey = fenced.filter((h) => h.species === 'hen' && h.count > 1 && !s.buildings.some((b) => b.fieldId === h.location.id && b.type === 'henhouse'));
@@ -68,7 +69,7 @@ function happenings(s: GameState): Happening[] {
       ? {
           weight: 2,
           run: () => {
-            const visitors = 40 + Math.floor(rand(s) * 120);
+            const visitors = 40 + Math.floor(farmRand(s) * 120);
             const income = visitors * 75;
             addMoney(s, income, 'Farm visits');
             log(s, `Open farm day! ${visitors} visitors came to see your animals and bought ${formatMoney(income)} of coffee and cake.`, 'good');
@@ -111,7 +112,7 @@ function happenings(s: GameState): Happening[] {
           weight: 1,
           run: () => {
             const h = pick(foxPrey);
-            const lost = Math.min(h.count - 1, Math.max(1, Math.round(h.count * (0.02 + 0.03 * rand(s)))));
+            const lost = Math.min(h.count - 1, Math.max(1, Math.round(h.count * (0.02 + 0.03 * farmRand(s)))));
             h.count -= lost;
             log(s, `A fox got in among the free-range hens one night and took ${lost}. A henhouse on the field would keep them safe.`, 'warn', h.location.id);
           },
