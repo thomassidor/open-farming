@@ -1,16 +1,12 @@
 // Ambient traffic: cars wander the real road network. Purely visual; nothing here touches the sim.
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import { buildingDensity } from '../geo/density';
+import { metresPerDeg, type XY } from '../geo/local';
+import { PUBLIC_ROADS, type PublicRoad } from '../geo/roadKinds';
+import { buildGraph, type GraphEdge } from '../geo/roads';
 import { CAR_BODIES } from '../assets/palette';
 
-type XY = [number, number];
-
-interface Edge {
-  to: number;
-  kind: 'major' | 'minor';
-  /** Length in metres. */
-  len: number;
-}
+type Edge = GraphEdge<PublicRoad>;
 
 interface Car {
   from: number;
@@ -27,9 +23,9 @@ interface Car {
 }
 
 /** Cruising speeds in m/s (about 80 and 50 km/h). */
-const SPEED = { major: 22, minor: 14 };
+const SPEED: Record<PublicRoad, number> = { major: 22, minor: 14 };
 /** Busier roads attract more turning traffic. */
-const PREFER = { major: 4, minor: 1 };
+const PREFER: Record<PublicRoad, number> = { major: 4, minor: 1 };
 const KEEP_RIGHT = 1.8; // metres from the centre line; Denmark drives on the right
 /** Metres of driving over which the drawn position catches up with the lane (rounds off corners). */
 const SMOOTH_POS = 3;
@@ -48,8 +44,8 @@ function trafficLevel(hour: number): number {
 }
 
 export class Traffic {
-  private nodes: XY[] = [];
-  private adj: Edge[][] = [];
+  private nodes: XY[];
+  private adj: Edge[][];
   /** Nodes at the edge of the region, where cars enter and leave. */
   private gates: number[] = [];
   private isGate = new Set<number>();
@@ -63,7 +59,7 @@ export class Traffic {
   private spawnTotal = 0;
   private cars: Car[] = [];
   private kx: number;
-  private readonly ky = 110_540;
+  private ky: number;
   private seeded = false;
 
   constructor(
@@ -73,33 +69,11 @@ export class Traffic {
     private maxCars = 180,
   ) {
     const [w, s, e, n] = bbox;
-    this.kx = Math.cos((((s + n) / 2) * Math.PI) / 180) * 111_320;
-    const index = new Map<string, number>();
-    const node = (c: number[]) => {
-      const k = `${c[0]},${c[1]}`;
-      let i = index.get(k);
-      if (i === undefined) {
-        i = this.nodes.length;
-        index.set(k, i);
-        this.nodes.push([c[0], c[1]]);
-        this.adj.push([]);
-      }
-      return i;
-    };
-    for (const f of roads.features) {
-      const kind = f.properties.kind;
-      if (kind !== 'major' && kind !== 'minor') continue;
-      const cs = f.geometry.coordinates;
-      for (let i = 1; i < cs.length; i++) {
-        const a = node(cs[i - 1]), b = node(cs[i]);
-        if (a === b) continue;
-        const len = this.dist(this.nodes[a], this.nodes[b]);
-        const ab: Edge = { to: b, kind, len };
-        this.adj[a].push(ab);
-        this.adj[b].push({ to: a, kind, len });
-        this.spawnEdges.push({ from: a, edge: ab, w: 0 });
-      }
-    }
+    [this.kx, this.ky] = metresPerDeg((s + n) / 2);
+    const graph = buildGraph(roads, PUBLIC_ROADS, this.kx, this.ky);
+    this.nodes = graph.nodes;
+    this.adj = graph.adj;
+    this.spawnEdges = graph.segments.map((sg) => ({ ...sg, w: 0 }));
 
     // How built-up is the area around each road point?
     const density = buildingDensity(buildings, bbox);
@@ -121,10 +95,6 @@ export class Traffic {
         this.homesTotal += this.town[i];
       }
     });
-  }
-
-  private dist(a: XY, b: XY) {
-    return Math.hypot((b[0] - a[0]) * this.kx, (b[1] - a[1]) * this.ky);
   }
 
   private newCar(from: number, edge: Edge, t = 0): Car {
