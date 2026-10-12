@@ -1186,6 +1186,46 @@ select {
   padding: 8px 12px;
   white-space: nowrap;
 }
+/* Loading a place's fields: a badge on the map, in the middle of the part the start sheet leaves free. */
+.map-loading {
+  position: absolute;
+  top: 50%;
+  left: calc((100% + 432px) / 2);
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+  pointer-events: none;
+}
+.map-loading::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: map-loading-spin 0.9s linear infinite;
+}
+@keyframes map-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 720px) {
+  .map-loading {
+    top: auto;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
 .fatal {
   position: absolute;
   top: 50%;

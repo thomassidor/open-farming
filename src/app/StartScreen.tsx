@@ -69,8 +69,6 @@ function Brand() {
 
 /** The title menu: carry on, start afresh or open a saved farm. */
 function Menu({ onNew }: { onNew: () => void }) {
-  const ready = useStore((s) => s.region?.id === s.regionId && !!s.host);
-  const regionId = useStore((s) => s.regionId);
   const [saves, setSaves] = useState<SaveMeta[] | null>(null);
 
   useEffect(() => {
@@ -99,7 +97,7 @@ function Menu({ onNew }: { onNew: () => void }) {
       <p className="start-lead">Choose a field, fence it in, sow crops, raise animals and grow your farm one hectare at a time.</p>
       <div className="start-actions">
         {auto && (
-          <button className="btn primary big" disabled={!ready} onClick={() => load(AUTOSAVE)}>
+          <button className="btn primary big" onClick={() => load(AUTOSAVE)}>
             Continue farming
             <small>
               {placeName(auto)} · {formatShortDate(auto.hour)} · {formatMoney(auto.money)} · {auto.fields} field{auto.fields === 1 ? '' : 's'}
@@ -115,7 +113,7 @@ function Menu({ onNew }: { onNew: () => void }) {
         <section className="start-saves">
           <h3>Saved farms</h3>
           {named.map((s) => (
-            <button key={s.slot} className="start-save" disabled={!ready || !opensOnThisMap(s)} onClick={() => load(s.slot)}>
+            <button key={s.slot} className="start-save" disabled={!opensOnThisMap(s)} onClick={() => load(s.slot)}>
               <strong>{s.slot}</strong>
               <span className="muted small">
                 {placeName(s)} · {opensOnThisMap(s) ? `${formatShortDate(s.hour)} · ${formatMoney(s.money)}` : CANT_OPEN[cantOpen(s.version)!].short}
@@ -125,7 +123,7 @@ function Menu({ onNew }: { onNew: () => void }) {
         </section>
       )}
       <footer className="start-foot">
-        {ready ? <span /> : <span className="muted small">Loading the fields of {REGIONS[regionId]?.name ?? regionId}…</span>}
+        <span />
         <label className="link">
           Import a save file…
           <input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
@@ -193,13 +191,13 @@ function NewFarm({ setup, onChange, onBack }: { setup: Setup; onChange: (s: Setu
         </p>
         <button
           className="btn primary big"
-          disabled={!ready || starting}
+          disabled={starting}
           onClick={() => {
             setStarting(true);
             void useStore.getState().newGame(difficulty).finally(() => setStarting(false));
           }}
         >
-          {ready ? 'Choose your home field →' : `Loading ${REGIONS[regionId]?.name ?? regionId}…`}
+          {starting && !ready ? `Loading ${REGIONS[regionId]?.name ?? regionId}…` : 'Choose your home field →'}
         </button>
       </footer>
     </>

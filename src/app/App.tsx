@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadRegion } from '../geo/region';
 import { MapView } from '../map/MapView';
+import { TitleMap } from '../map/TitleMap';
+import { DEFAULT_REGION, REGIONS } from '../geo/regions';
 import { activeProvider } from '../map/imagery/providers';
 import { useStore } from './store';
 import { startLoop } from './loop';
@@ -20,14 +22,27 @@ import { Celebration } from './Celebration';
 
 export function App() {
   const mapEl = useRef<HTMLDivElement>(null);
+  const titleEl = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const hasGame = useStore((s) => !!s.game?.farms[s.me]?.homeFieldId);
   const region = useStore((s) => s.region);
   const regionId = useStore((s) => s.regionId);
+  const regionNeeded = useStore((s) => s.regionNeeded);
   const selectedFieldId = useStore((s) => s.selectedFieldId);
 
-  // The map belongs to one region: choosing another place, or loading a save from one, rebuilds it.
+  // Until a region's fields are loaded, the start screen shows just its aerial imagery.
+  const loaded = !!region;
   useEffect(() => {
+    if (loaded || !titleEl.current) return;
+    const place = REGIONS[regionId] ?? REGIONS[DEFAULT_REGION];
+    const title = new TitleMap(titleEl.current, place, activeProvider());
+    return () => title.destroy();
+  }, [regionId, loaded]);
+
+  // The map belongs to one region: choosing another place, or loading a save from one, rebuilds it.
+  // Its fields and the game host load only once they are needed (`regionNeeded`).
+  useEffect(() => {
+    if (!regionNeeded) return;
     let stop: (() => void) | undefined;
     let view: MapView | undefined;
     let host: GameHost | undefined;
@@ -76,7 +91,7 @@ export function App() {
       host?.dispose();
       useStore.setState({ region: null, map: null });
     };
-  }, [regionId]);
+  }, [regionId, regionNeeded]);
 
   // Keyboard: Esc cancels placement/selection, R rotates, space pauses, N toggles the day/night cycle.
   useEffect(() => {
@@ -118,6 +133,12 @@ export function App() {
   return (
     <div className="app">
       <div ref={mapEl} className="map" />
+      {!region && <div ref={titleEl} className="map" />}
+      {regionNeeded && !region && !error && (
+        <div className="map-loading" role="status">
+          Loading the fields of {REGIONS[regionId]?.name ?? regionId}…
+        </div>
+      )}
       {error && <div className="fatal">Could not start: {error}</div>}
       {/* The start screen also covers loading a place's map, so the choices made on it survive switching places. */}
       {!hasGame && !error && <StartScreen />}
