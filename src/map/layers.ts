@@ -5,7 +5,11 @@ import { PUBLIC_ROADS } from '../geo/roadKinds';
 import { BUILDING_PX_PER_M, CAR_GLOW, RIVAL_COLOURS } from '../assets';
 import { addNightLayers } from './night';
 import { OUTSIDE_DIM } from './outside';
-import { CAR_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
+import { CAR_BOOST, HEDGE_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
+import { HEDGE } from '../sim/data';
+
+/** How wide a grown shelterbelt is drawn: the strip it takes, in metres. */
+const HEDGE_WIDTH_M = HEDGE.width;
 
 /** Layers of sprites that dim at night. */
 export const SPRITE_LAYERS = ['traffic', 'entities'];
@@ -116,6 +120,23 @@ export function addLayers(m: MLMap, lat: number) {
         0.8,
       ],
     },
+  });
+  // Shelterbelts: a dark band of hedge with a lighter, broken crown on top, wider as it grows.
+  const hedgeWidth = (share: number) => metresExpr(lat, ['*', share * HEDGE_WIDTH_M, ['+', 0.35, ['*', 0.65, ['get', 'g']]]], HEDGE_BOOST, 1) as any;
+  m.addLayer({
+    id: 'hedges',
+    type: 'line',
+    source: 'hedges',
+    layout: { 'line-join': 'round' },
+    paint: { 'line-color': '#2f4f24', 'line-width': hedgeWidth(1), 'line-opacity': ['+', 0.55, ['*', 0.45, ['get', 'g']]] },
+  });
+  m.addLayer({
+    id: 'hedges-crown',
+    type: 'line',
+    source: 'hedges',
+    // Round dots along the band read as bushes.
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#5f8a3e', 'line-width': hedgeWidth(0.7), 'line-dasharray': [0.01, 1.4], 'line-opacity': ['*', 0.9, ['get', 'g']] },
   });
   m.addLayer({
     id: 'fences-casing',

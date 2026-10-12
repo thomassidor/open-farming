@@ -39,6 +39,7 @@ function setup(difficulty: Difficulty): GameState {
   ok({ type: 'buildWing', wing: 'farmShop', side: 'right' });
   ok({ type: 'buyField', fieldId: PASTURE.id });
   ok({ type: 'buyField', fieldId: BOUGHT.id });
+  ok({ type: 'plantHedge', fieldId: BOUGHT.id });
   ok({ type: 'leaseField', fieldId: LEASED.id });
   ok({ type: 'buildFence', fieldId: 'f2' });
   place('trough', 'f2', 11.885, 55.702);

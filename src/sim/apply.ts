@@ -16,7 +16,9 @@ import {
   moveBuilding,
   moveHerd,
   placeBuilding,
+  plantHedge,
   releaseField,
+  removeHedge,
   repairMachine,
   repayLoan,
   sell,
@@ -47,6 +49,9 @@ export type Command =
   /** Sell an owned field or hand back a leased one. */
   | { type: 'releaseField'; fieldId: string }
   | { type: 'buildFence'; fieldId: string }
+  /** Plant a shelterbelt round a field, or grub one out. */
+  | { type: 'plantHedge'; fieldId: string }
+  | { type: 'removeHedge'; fieldId: string }
   | { type: 'startJob'; fieldId: string; kind: JobKind; contractor: boolean; crop?: CropId | null; opts?: JobOpts }
   | { type: 'setSowReminder'; fieldId: string; crop: CropId; on: boolean }
   | { type: 'buyMachine'; machine: MachineType }
@@ -128,6 +133,8 @@ function wellFormed(c: Command): boolean {
     case 'leaseField':
     case 'releaseField':
     case 'buildFence':
+    case 'plantHedge':
+    case 'removeHedge':
       return isId(c.fieldId);
     case 'startJob':
       return isId(c.fieldId) && has(JOB_KINDS, c.kind) && typeof c.contractor === 'boolean' && (c.crop == null || has(CROPS, c.crop)) && isJobOpts(c.opts);
@@ -202,6 +209,10 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return releaseField(s, farm, cmd.fieldId);
     case 'buildFence':
       return buildFence(w, farm, cmd.fieldId);
+    case 'plantHedge':
+      return plantHedge(w, farm, cmd.fieldId);
+    case 'removeHedge':
+      return removeHedge(w, farm, cmd.fieldId);
     case 'startJob': {
       if (!farm.fields[cmd.fieldId]) return 'You do not own this field.';
       const trip = ctx.planTrip(farm, cmd.fieldId, cmd.contractor);

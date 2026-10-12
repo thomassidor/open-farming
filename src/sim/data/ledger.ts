@@ -32,6 +32,7 @@ export const CATEGORY_GROUPS = {
   Repairs: { kind: 'cost', group: 'Upkeep' },
   Fencing: { kind: 'cost', group: 'Upkeep' },
   Wages: { kind: 'cost', group: 'Upkeep' },
+  Hedges: { kind: 'cost', group: 'Upkeep' },
   Lease: { kind: 'cost', group: 'Rent & interest' },
   Interest: { kind: 'cost', group: 'Rent & interest' },
   'Contract penalties': { kind: 'cost', group: 'Penalties' },

@@ -1,10 +1,12 @@
 // Read-only rules for player actions: what something costs today and whether it may be done.
 // Commands check these before changing anything, and the UI shows the same answers.
-import { BUILDINGS, ECONOMY, MACHINES, SPECIES, type BuildingType, type MachineType, type Species } from './data';
+import { BUILDINGS, ECONOMY, HEDGE, MACHINES, SPECIES, type BuildingType, type MachineType, type Species } from './data';
 import { waterCapacity } from './animals';
 import { landPrice } from './economy';
+import { SEASON_MONTHS, inMonths, toDate } from './calendar';
+import { lockedReason } from './progress';
 import { landDiscount, machineDiscount } from './offers';
-import type { Farm, FieldInfo, Herd, World } from './state';
+import type { Farm, FieldInfo, FieldState, Herd, World } from './state';
 
 /** What buying a field costs today, with any discount from a retiring neighbour. */
 export function fieldPrice(w: World, farm: Farm, info: FieldInfo): number {
@@ -42,5 +44,25 @@ export function locationError(farm: Farm, sp: Species, loc: Herd['location']): s
   const b = farm.buildings.find((x) => x.id === loc.id);
   if (!b) return 'No such building.';
   if (BUILDINGS[b.type].type !== SPECIES[sp].housedIn) return `${SPECIES[sp].plural} can't live in a ${BUILDINGS[b.type].name.toLowerCase()}.`;
+  return null;
+}
+
+/** What planting a shelterbelt round a field costs. */
+export function hedgeCost(f: FieldState): number {
+  return Math.round(f.perimeterM * HEDGE.perMetre);
+}
+
+/** What grubbing a shelterbelt out costs. */
+export function hedgeRemovalCost(f: FieldState): number {
+  return Math.round(f.perimeterM * HEDGE.removePerMetre);
+}
+
+/** Why a shelterbelt can't be planted round this field now, or null. */
+export function hedgeBlocker(w: World, farm: Farm, f: FieldState): string | null {
+  if (f.tenure !== 'owned') return 'Plant hedges on land you own.';
+  if (f.hedge !== null) return 'There is a shelterbelt here already.';
+  const locked = lockedReason(farm, 'perk', 'hedges');
+  if (locked) return locked;
+  if (!inMonths(toDate(w.hour).month, SEASON_MONTHS.hedgePlanting)) return 'Hedges are planted from November to March, while the plants are dormant.';
   return null;
 }

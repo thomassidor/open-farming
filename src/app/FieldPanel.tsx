@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { BUILDINGS, COMMODITIES, CROPS, ECONOMY, GRASS, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
-import { fieldPrice } from '../sim/rules';
+import { BUILDINGS, COMMODITIES, CROPS, ECONOMY, GRASS, HEDGE, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
+import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost } from '../sim/rules';
 import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
 import { diseaseName, exposed, needsCare, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
-import { effectiveHa, expectedYield, leavesStraw, stageLabel } from '../sim/crops';
+import { effectiveHa, expectedYield, hedgeHa, leavesStraw, stageLabel } from '../sim/crops';
 import { jobBlocker, manureNeeded, quoteJob, type JobOpts } from '../sim/work';
 import { JOB_LABEL } from '../sim/labels';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
@@ -56,12 +56,14 @@ export function FieldPanel() {
 /** The land itself: size, soil and what really grows here. Doesn't change during play. */
 function LandFacts({ g, info, f }: { g: GameView; info: FieldInfo; f?: FieldState }) {
   const { farm } = g;
-  const built = f ? f.ha - effectiveHa(farm, f) : 0;
+  const used = f ? f.ha - effectiveHa(farm, f) : 0;
+  const hedge = f ? hedgeHa(f) / 2 : 0;
+  const what = hedge > 0.005 ? (used - hedge > 0.005 ? 'under buildings and hedge' : 'under hedge') : 'under buildings';
   return (
     <dl className="facts small land">
       <dt>Size</dt>
       <dd>
-        {info.ha.toFixed(1)} ha{built > 0.005 && <span className="muted"> · {built.toFixed(2)} ha under buildings</span>}
+        {info.ha.toFixed(1)} ha{used > 0.005 && <span className="muted"> · {used.toFixed(2)} ha {what}</span>}
       </dd>
       <dt>Soil</dt>
       <dd>
@@ -141,6 +143,7 @@ function OwnedField({ g, f }: { g: GameView; f: FieldState }) {
       {!f.jobId && <Work g={g} f={f} />}
       <Soil g={g} f={f} />
       <Grazing g={g} f={f} />
+      <Shelterbelt g={g} f={f} />
       {f.id !== farm.homeFieldId && (
         <footer className="panel-foot">
           <ConfirmButton
@@ -538,6 +541,41 @@ function SowTask({ g, f }: { g: GameView; f: FieldState }) {
           </button>
         ))}
     </Task>
+  );
+}
+
+/** A shelterbelt round the field: plant one in the dormant season, watch it grow, or grub it out. */
+function Shelterbelt({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
+  const send = useStore((s) => s.send);
+  if (f.tenure !== 'owned' && f.hedge === null) return null;
+  const node = unlockedBy('perk', 'hedges');
+  const locked = node && !farm.progress.learned.includes(node);
+  if (locked && f.hedge === null) return null; // nothing to show until the farm book has it
+  const m = Math.round(f.perimeterM);
+  if (f.hedge !== null) {
+    const grown = f.hedge >= 1;
+    return (
+      <Section title="Shelterbelt" right={<span className="tag ok">{grown ? 'Grown' : 'Growing'}</span>}>
+        <LevelBar value={f.hedge} label={grown ? `${m} m of hedge, full grown` : `${m} m of hedge, ${Math.round(f.hedge * 100)}% grown`} />
+        <p className="muted small">
+          Shelters the crop from wind and frost, flowers for the bees and harbours the insects that eat pests. It earns {formatMoney(m * HEDGE.paymentPerMetre)} a year with the area payment.
+        </p>
+        <ConfirmButton className="btn small ghost danger" confirm={`Sure? Grubbing it out costs ${formatMoney(hedgeRemovalCost(f))}`} onConfirm={() => send({ type: 'removeHedge', fieldId: f.id })}>
+          Grub out…
+        </ConfirmButton>
+      </Section>
+    );
+  }
+  const blocked = hedgeBlocker(w, farm, f);
+  return (
+    <Section title="Shelterbelt">
+      <p className="muted small">A hedge round the field (læhegn) grows over {HEDGE.yearsToGrow} years, then lifts the crop, softens storms and frost, feeds the bees and keeps pests down. It takes a strip of the field.</p>
+      {blocked && <p className="muted small">{blocked}</p>}
+      <div className="choices">
+        <Choice label="Plant a shelterbelt" detail={`${m} m round the field`} price={formatMoney(hedgeCost(f))} cost={hedgeCost(f)} disabled={!!blocked} onClick={() => send({ type: 'plantHedge', fieldId: f.id })} />
+      </div>
+    </Section>
   );
 }
 

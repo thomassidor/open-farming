@@ -102,3 +102,12 @@ export const BALE_CONTRACTOR_PER_HA = 250;
 
 /** Tonnes of manure spread per hectare (the nitrogen it gives is `SPREADS.manure.n`). */
 export const MANURE_PER_HA = 25;
+
+/**
+ * Shelterbelts (læhegn) planted round a field's edge, priced per metre of it. A hedge grows to full
+ * size over `yearsToGrow` and takes a `width` strip, half of it from the field. Grown, it lifts the
+ * crop by `yieldBonus` (out of the wind), spares it `shelter` of storm and frost damage, flowers
+ * for the bees and harbours the insects that keep pests down. The area payment adds
+ * `paymentPerMetre` a year from planting.
+ */
+export const HEDGE = { perMetre: 40, removePerMetre: 30, yearsToGrow: 3, width: 3, yieldBonus: 0.03, shelter: 0.5, paymentPerMetre: 4 };

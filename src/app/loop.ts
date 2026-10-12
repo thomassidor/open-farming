@@ -6,12 +6,15 @@ import { SAVE_FAILED, hostSnapshot } from './saving';
 import type { FarmId, GameState, LogEntry } from '../sim/state';
 
 /** Cheap fingerprint of everything that changes how the farms are drawn: `me`'s in full, the others' fields and buildings. */
+const hedgeStep = (f: { hedge: number | null }) => (f.hedge === null || f.hedge === undefined ? '' : Math.round(f.hedge * 10));
+
 function visualKey(s: Readonly<GameState>, me: FarmId): string {
   let k = `${me}|`;
   for (const id of Object.keys(s.farms).sort()) {
     const farm = s.farms[id];
     k += `#${id}${farm.colour}|${farm.buildings.length}|`;
-    for (const f of Object.values(farm.fields)) k += id === me ? `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure};` : `${f.id}:${patternId(f)};`;
+    // Hedges in tenths of grown, so a growing hedge redraws a few times a year, not daily.
+    for (const f of Object.values(farm.fields)) k += id === me ? `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure}:${hedgeStep(f)};` : `${f.id}:${patternId(f)}:${hedgeStep(f)};`;
     for (const b of farm.buildings) k += `${b.id}@${b.lon},${b.lat},${b.rotation};`; // a moved building is redrawn
   }
   return k;
