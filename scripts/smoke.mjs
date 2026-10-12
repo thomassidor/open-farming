@@ -150,17 +150,21 @@ const HELPERS = `
 
 try {
   await page.goto(url);
-  await page.waitForFunction(() => window.__of?.getState().map && window.__of.getState().region && window.__ofsim && window.__ofreplay, null, { timeout: 60_000 });
+  await page.waitForFunction(() => window.__of && window.__ofsim && window.__ofreplay, null, { timeout: 60_000 });
   await page.evaluate(HELPERS);
-  const hostKind = await page.evaluate(() => __of.getState().host?.kind ?? 'none (before step 5)');
-  console.log(`     game host: ${hostKind}`);
   // Daylight all the time, so screenshots don't depend on the hour they are taken at.
   await page.evaluate(() => __of.setState({ dayNight: false }));
+  // The title shows only the aerial map: no fields, no game host, until they are needed.
+  await page.waitForTimeout(1500);
+  const idle = await page.evaluate(() => ({ region: !!__of.getState().region, host: !!__of.getState().host }));
+  check('the start screen loads no fields', !idle.region && !idle.host, JSON.stringify(idle));
   // Fresh browser profile, so no autosave: start a new farm from the start screen.
   await page.getByRole('button', { name: /Start a new farm/ }).click();
   await page.getByRole('button', { name: /Choose your home field/ }).click();
-  await page.waitForFunction(() => window.__of.getState().game);
-  check('start screen opens a new game', true);
+  await page.waitForFunction(() => window.__of.getState().game, null, { timeout: 60_000 });
+  check('start screen loads the fields and opens a new game', !!(await page.evaluate(() => __of.getState().region && __of.getState().map)));
+  const hostKind = await page.evaluate(() => __of.getState().host?.kind ?? 'none');
+  console.log(`     game host: ${hostKind}`);
 
   // The home field: the first affordable field over 3 ha, as `geo/context.test.ts` picks it.
   const setup = await page.evaluate(() => {

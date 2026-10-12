@@ -6,6 +6,7 @@ All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery un
 | File | What it does |
 |---|---|
 | `MapView.ts` | The MapLibre map. Registers images, adds the sources, keeps the farm GeoJSON in step (`syncFarm(s, me)`: this browser's farm in full and pickable, every other farm's fields outlined in its `colour` from `RIVAL_COLOURS`, neighbours 0–3 and other players from 4, with their buildings) and each `frame(s, me, …)` pushes the moving parts to their sources (this farm's machines and animals; other players' aren't drawn yet). `destroy()` removes its listeners and the map. |
+| `TitleMap.ts` | The map behind the start screen: only the chosen place's aerial imagery, with no region data. `App` shows it until the region's fields are needed (`store.regionNeeded`: a game is opened, or a new farm goes to choose its home field), then builds the `MapView` underneath and drops it once the fields are in; meanwhile a "Loading the fields of …" badge sits on the map. |
 | `layers.ts` | `addLayers()`: every layer with its paint and layout, bottom to top. |
 | `scale.ts` | `mpp()` and `metresExpr()`: sizes in metres as zoom expressions, with boost presets. |
 | `machines.ts` | `Machines`: waiting badges, machines on the road and on the field, worked strips, the drive home. |
@@ -48,7 +49,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `yard-gravel` | `courtyards` | Each farmstead's gravel yard (`yardShape`: `yardOutline` kept within the field), in the `p-gravel` texture. |
 | `driveways-verge`, `driveways` | `driveways` | Each farmhouse's driveway to the road (`geo/farmstead.driveway`): a soft darker verge under a `drive-gravel` line pattern (wheel tracks, a grass strip down the middle, grassy edges). |
 | `courtyards` | `courtyards` | Every farmhouse's cobbled courtyard (`courtyardFootprint`), in the `p-cobbles` texture. |
-| `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow (not under a pond). |
+| `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow (not under troughs and ponds, which are too small or flat for a fixed-pixel offset). |
 | `buildings` | `farm-building-roofs` | Symbol layer: rotated roof sprite `bld-<type>` at the building centre. |
 | `night-shade`, `night-houses`, `night-farm`, `night-lamps`, `night-lamps-core` | `night-*` | Night overlay and lights (see below). Inserted before `ghost`. |
 | `ghost` | `ghost` | Building placement preview, green or red. A farmhouse shows its yard (faint), its courtyard, its wings when it is moved, each side kept for a wing (paler; green where one fits) and, in `ghost-drive`, the driveway it would get; the Build panel previews a wing's side here too (`MapView.previewWing`). |

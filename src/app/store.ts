@@ -47,6 +47,11 @@ interface Store {
   /** The region to farm in; the map follows it. Remembered per browser. */
   regionId: string;
   region: Region | null;
+  /**
+   * Whether the region's fields and the game host are wanted yet. The start screen shows only the
+   * aerial map; they load once a game is opened or a new farm goes to choose its home field.
+   */
+  regionNeeded: boolean;
   /** A loaded game waiting for its region's map (and host) to load. */
   pendingGame: GameState | null;
   /**
@@ -107,8 +112,10 @@ interface Store {
   celebrate(c: { levels?: number[]; nodes?: string[] }): void;
   /** Close the celebration card and carry on at the earlier speed. */
   endCelebration(): void;
-  /** Start-screen choice of where to farm. Loads that region's map. */
+  /** Start-screen choice of where to farm. The aerial map moves there; its fields load when needed. */
   chooseRegion(id: string): void;
+  /** Load the chosen region's fields and game host, resolving once they are ready. */
+  needRegion(): Promise<void>;
   /** Begin a new game in this region, with a fresh seed. The player then picks a home field. */
   newGame(difficulty: Difficulty): Promise<void>;
   /** Play a loaded or imported game, switching the map to its region if need be. */
@@ -171,6 +178,7 @@ function storedDayNight(): boolean {
 export const useStore = create<Store>((set, get) => ({
   regionId: storedRegion(),
   region: null,
+  regionNeeded: false,
   pendingGame: null,
   host: null,
   game: null,
@@ -260,14 +268,28 @@ export const useStore = create<Store>((set, get) => ({
   },
   chooseRegion(id) {
     if (!REGIONS[id] || id === get().regionId) return;
-    set({ regionId: id, game: null, selectedFieldId: null, hover: null });
+    // Browsing places on the start screen loads no fields, only the aerial map.
+    set({ regionId: id, regionNeeded: false, game: null, selectedFieldId: null, hover: null });
     try {
       localStorage.setItem(REGION_KEY, id);
     } catch {
       // the choice still holds for this visit
     }
   },
+  needRegion() {
+    const ready = (s: Store) => s.region?.id === s.regionId && !!s.host;
+    if (ready(get())) return Promise.resolve();
+    set({ regionNeeded: true });
+    return new Promise<void>((resolve) => {
+      const off = useStore.subscribe((s) => {
+        if (!ready(s)) return;
+        off();
+        resolve();
+      });
+    });
+  },
   async newGame(difficulty) {
+    await get().needRegion();
     const { host, region } = get();
     if (!host || !region) return;
     set({ ...FRESH_UI, me: PLAYER });
@@ -292,7 +314,7 @@ export const useStore = create<Store>((set, get) => ({
     }
     if (!REGIONS[regionId]) return st.toast('This save is from a place the game no longer knows.', 'error');
     // The map and host are rebuilt for the save's region; App opens the game once they're ready.
-    set({ ...FRESH_UI, game: null, pendingGame: g, me, regionId });
+    set({ ...FRESH_UI, game: null, pendingGame: g, me, regionId, regionNeeded: true });
   },
   closeGame() {
     const st = get();
