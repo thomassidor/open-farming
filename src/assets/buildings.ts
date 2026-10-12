@@ -1,7 +1,6 @@
 // Farm buildings: top-down roofs drawn to scale from the footprint in `BUILDINGS`.
 import { BUILDINGS, type BuildingType } from '../sim/data';
-import { circle, mix, poly, texture, withClip, type Ctx, type Pt } from './draw';
-import type { Shape } from './vehicles';
+import { circle, mix, poly, texture, withClip, type Ctx, type Pt, type Shape } from './draw';
 
 /** Building sprites are drawn at this many CSS pixels per metre of footprint. */
 export const BUILDING_PX_PER_M = 4;

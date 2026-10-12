@@ -31,6 +31,8 @@ export async function loadRegion(id: string): Promise<Region> {
   const res = await fetch(`${import.meta.env.BASE_URL}data/regions/${id}.json`);
   if (!res.ok) throw new Error(`Could not load region ${id} (${res.status})`);
   const data: RegionData = await res.json();
+  // Bounding boxes up front, so placement checks can skip far-away roads without writing to shared data.
+  for (const r of data.roads.features) r.bbox = turf.bbox(r);
   const info = new Map<string, FieldInfo>();
   const feature = new Map<string, Feature<Polygon, FieldProps>>();
   for (const f of data.fields.features) {

@@ -1,4 +1,5 @@
 import type { FeatureCollection, Polygon } from 'geojson';
+import { metresPerDeg } from './local';
 
 const CELL = 100; // metres
 const RADIUS = 2; // cells either side, so roughly 250 m
@@ -10,7 +11,7 @@ const FULL = 130; // buildings within that radius for a spot to count as a town 
  */
 export function buildingDensity(buildings: FeatureCollection<Polygon>, bbox: [number, number, number, number]) {
   const [w, s, e, n] = bbox;
-  const kx = Math.cos((((s + n) / 2) * Math.PI) / 180) * 111_320, ky = 110_540;
+  const [kx, ky] = metresPerDeg((s + n) / 2);
   const cols = Math.ceil(((e - w) * kx) / CELL), rows = Math.ceil(((n - s) * ky) / CELL);
   const grid = new Uint16Array(cols * rows);
   const cell = (p: number[]) => [Math.floor(((p[0] - w) * kx) / CELL), Math.floor(((p[1] - s) * ky) / CELL)];

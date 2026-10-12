@@ -19,6 +19,8 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 - `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), every migration, and the frozen old saves in `save/fixtures/`.
 - `sim/calendar.test.ts`: the sun's height and sunset times against real Roskilde values.
 - `geo/fieldLanes.test.ts`: route coverage and direction, and that routes on concave fields and fields with holes stay inside.
+- `geo/dispatch.test.ts`, `geo/placement.test.ts`, `geo/hash.test.ts`: contractor yards and routes, building placement, and that the shared hashes match the ones they replaced.
+- `map/animals.test.ts`, `map/scale.test.ts`: animals stay on their pasture at full speed, and zoom-size expressions.
 
 Write sim tests against `newGame` and `tickHours`, the way `farm()` in `sim/testkit.ts` does. They run a simulated year in milliseconds.
 
@@ -37,7 +39,7 @@ sim.buyAnimals(g, 'cow', 20, { kind: 'field', id: 'f31' });
 __of.setState({ game: g, rev: 1, speed: 2 });
 ```
 
-`MapView` internals can be inspected from there too: `map.agents`, `map.traffic.cars`, `map.darkness`, and `map.inside(p, geo)`.
+`MapView` internals can be inspected from there too: `map.herds.groups`, `map.traffic.cars`, `map.darkness`.
 
 Headless checks have been done with `playwright-core` driving the locally installed Edge (`channel: 'msedge'`, `--use-angle=swiftshader`). It isn't a project dependency. Take screenshots at a fixed game hour, because the day/night cycle darkens evening shots.
 
@@ -69,7 +71,7 @@ Headless checks have been done with `playwright-core` driving the locally instal
 2. `sim/animals.ts` only needs a change for something new in kind (bees have their own yearly round).
 3. `assets/animals.ts`: draw it, and register it under the species id with its length in metres in `assets/index.ts`.
 4. `app/panels/AnimalsPanel.tsx`: add a `BLURB` entry.
-5. If it should herd, add it to `HERDS` in `map/MapView.ts`.
+5. If it should herd, add it to `HERDS` in `map/animals.ts`.
 
 ### Replace a picture with artwork
 Save `src/assets/files/<id>.png` (ids and sizes are listed at `/?assets`). See `src/assets/files/README.md`.
@@ -98,7 +100,8 @@ Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/per
 - **Log cap:** `log()` keeps 120 entries, so diff by the last entry's reference (as `loop.ts` does), not by array length.
 - **Speeds:** game hours per second are `SPEEDS = [0, 0.5, 2, 8, 48]`. Any visual that follows game time must stay sensible at 48 h/s (the day/night cycle switches off there, and cars use √ scaling).
 - **Browser storage:** wrap `localStorage` in try/catch. It can throw in private mode.
-- **Geometry in metres:** use `geo/local.ts` (`frameAt`, `toLocal`, `toLonLat`) for field-sized maths rather than raw degrees.
+- **Geometry in metres:** use `geo/local.ts` (`metresPerDeg`, `frameAt`, `toLocal`, `toLonLat`) for field-sized maths rather than raw degrees, and `geo/polygon.ts` for point-in-polygon and ring areas.
+- **Placing buildings:** the sim can't check geometry, so `validatePlacement` (`geo/placement.ts`) runs in the map's placement mode before `onPlace` reaches `placeBuilding` or `moveBuilding`. Any new way to place a building must call it too.
 
 ## Code style
 - Match the surrounding code: small pure functions, JSDoc on exported functions and anything non-obvious, and British/Danish farming terms in the UI ("plough", "harvest").

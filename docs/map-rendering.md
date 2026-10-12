@@ -1,6 +1,21 @@
 # Map and rendering
 
-All drawing goes through MapLibre GL in `src/map/MapView.ts`. The game is 2D top-down: aerial imagery underneath, with GeoJSON layers and canvas-drawn sprites on top.
+All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery underneath, with GeoJSON layers and canvas-drawn sprites on top.
+
+## Modules (`src/map/`)
+| File | What it does |
+|---|---|
+| `MapView.ts` | The MapLibre map. Registers images, adds the sources, keeps the farm GeoJSON in step (`syncFarm`) and each `frame()` pushes the moving parts to their sources. `destroy()` removes its listeners and the map. |
+| `layers.ts` | `addLayers()`: every layer with its paint and layout, bottom to top. |
+| `scale.ts` | `mpp()` and `metresExpr()`: sizes in metres as zoom expressions, with boost presets. |
+| `machines.ts` | `Machines`: waiting badges, machines on the road and on the field, worked strips, the drive home. |
+| `animals.ts` | `Herds`: grazing animals. No MapLibre dependency; `step(herds, dt)` returns sprites. |
+| `traffic.ts` | `Traffic`: ambient cars, the same way. |
+| `night.ts` | Night layers, lights and `setDarkness`. |
+| `interaction.ts` | Hover, clicks, icon picking (`MapPick`) and the building placement preview. |
+| `imagery/providers.ts` | Imagery sources. |
+
+Only `MapView` and the layer modules touch MapLibre. `Machines`, `Herds` and `Traffic` keep purely visual state, and nothing in `src/map` writes to the game state.
 
 ## Scale: metres to pixels
 MapLibre uses **512 px tiles**, so at zoom `z` and latitude `lat`:
@@ -9,11 +24,12 @@ MapLibre uses **512 px tiles**, so at zoom `z` and latitude `lat`:
 mpp(z) = 78271.52 × cos(lat) / 2^z      // metres per CSS pixel
 ```
 
-Anything that should keep its real size uses an `['interpolate', ['exponential', 2], ['zoom'], …]` expression built from `mpp`. Because `mpp` halves each zoom level, base-2 interpolation between two stops is exact. Examples:
+Anything that should keep its real size uses an `['interpolate', ['exponential', 2], ['zoom'], …]` expression built from `mpp` by `metresExpr(lat, metres, stops, minPx?)` in `map/scale.ts`. Because `mpp` halves each zoom level, base-2 interpolation between two stops is exact. `metres` can be a number or a data expression such as `['get', 'k']`; each stop multiplies it by a boost. Examples:
 - **Building roofs:** `icon-size = (1 / BUILDING_PX_PER_M) / mpp(z)` between zoom 10 and 24. Exact, with no boost.
-- **Animals and machines (`entities` layer):** true size scaled by a "boost" at low zoom so they stay visible: ×14 at z13, ×7 at z15, ×3 at z17, ×1.5 at z19, ×1 at z22.
-- **Cars:** a milder boost (×8 at z13 down to ×1), so they read as traffic rather than blobs.
-- **Worked strips:** line width is computed in JavaScript every frame (`spacing / mpp`) and set as the feature's `px` property.
+- **Animals and machines (`entities` layer):** true size scaled by a "boost" at low zoom so they stay visible (`SPRITE_BOOST`): ×14 at z13, ×7 at z15, ×3 at z17, ×1.5 at z19, ×1 at z22.
+- **Cars:** a milder boost (`CAR_BOOST`, ×8 at z13 down to ×1), so they read as traffic rather than blobs.
+- **Night lights:** `LIGHT_BOOST`, a little larger when zoomed out, and at least 1 px.
+- **Worked strips:** each strip carries its width in metres (`w`), and the layer's `line-width` scales it with the zoom, so strips aren't resent when you zoom.
 
 ## Layer order (bottom to top)
 
@@ -37,7 +53,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `entities` | `entities` | Machines (sort key z=10) and animals (z=1). |
 | `markers` | `markers` | "Work waiting" badges (`mk-waiting`) on fields whose job hasn't set off yet. |
 
-Visual properties that change come from **feature-state** (cheap) or from rebuilding GeoJSON in `syncFarm` (only when `visualKey` changes). `frame()` rewrites only `entities`, `work` and `traffic` each frame.
+Visual properties that change come from **feature-state** (cheap) or from rebuilding GeoJSON in `syncFarm` (only when `visualKey` changes). Each frame, `frame()` resends `entities`; `work` and `markers` only when they changed, and `traffic` only after the cars moved. While paused, nothing is resent unless the game changed.
 
 ## Assets (`src/assets/`)
 Every picture in the game, on the map and in the UI, comes from one registry in `src/assets/index.ts`. Each asset has an id, a group, a size in CSS px, an optional real length in metres, and a draw function.
@@ -68,22 +84,22 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
 - `RoadNet` is a graph of major and minor roads **and farm tracks**, snapped to its largest connected part. `route(a, b)` drives straight onto the nearest road, takes the shortest path (Dijkstra), then drives straight off to the field's route start.
 - **Contractor yards:** OSM has no tag for machine contractors, so `contractorYards` picks the largest rural farmyards (clustered buildings with big sheds, outside villages, near a road), spread at least 1.8 km apart. Village A gets three.
 - **Own machines** set off from the machine shed nearest the field, or from the farmhouse if there is no shed.
-- **Clickable icons:** machines, animals, waiting badges and yard signs carry a flat `pick` property (`MapPick`). `MapView.pickAt` finds the topmost one within a few pixels of a click and reports it through `onPick`. `app/MapPopup.tsx` then shows a MapLibre popup with React content from the game state. Icons take the click and the hover tooltip ahead of the field underneath.
-- `MapView.frame` draws each job by its `jobPhase`: a waiting badge while queued, the machine along the road route while driving, the field route while working. When the work is done, the machine drives the same route home (`trips`, visual only) and disappears into the yard or shed.
+- **Clickable icons:** machines, animals, waiting badges and yard signs carry a flat `pick` property (`MapPick`, in `map/interaction.ts`). `Interaction.pickAt` finds the topmost one within a few pixels of a click (`PICK_RANK`: badges, then machines, animals, buildings, yards) and reports it through `onPick`. `app/MapPopup.tsx` then shows a MapLibre popup with React content from the game state. Icons take the click and the hover tooltip ahead of the field underneath.
+- `Machines.step` (`map/machines.ts`) draws each job by its `jobPhase`: a waiting badge while queued, the machine along the road route while driving, the field route while working. When the work is done, the machine drives the same route home (`trips`, visual only) and disappears into the yard or shed.
 
-`pathUpTo(path, t)` gives the worked polyline and the machine's position and bearing at progress `t`. `MapView.pathFor(fieldId)` caches routes. Tests check that routes on U-shaped fields and fields with holes stay inside. Across all real fields, only about 66 m of roughly 1,900 km of routes leaves its field, all of it on one irregular edge field (f144).
+`pathPoint(path, t)` gives how many route points are behind the machine, and its position and bearing at progress `t`; `Machines` grows each job's worked line from it in place (`pathUpTo` returns the whole worked polyline, for tests). `Dispatch.fieldPath(fieldId)` caches routes. Tests check that routes on U-shaped fields and fields with holes stay inside. Across all real fields, only about 66 m of roughly 1,900 km of routes leaves its field, all of it on one irregular edge field (f144).
 
-## Animals (in `MapView`)
-- Visual only: up to 60 sprites per herd, kept in `agents: Map<"herdId@fieldId", AgentGroup>`. When a herd moves, its key changes and it reappears in the new field.
-- Animals only choose targets they can reach in a straight line without leaving the pasture (`walkable`, which treats holes as outside). Sheep and pigs wander alone.
+## Animals (`map/animals.ts`)
+- Visual only: up to 60 sprites per herd, kept in `Herds.groups: Map<"herdId@fieldId", AgentGroup>`. When a herd moves, its key changes and it reappears in the new field.
+- Animals only choose targets they can reach in a straight line without leaving the pasture: `walkable` tests the line against the pasture's edges (`segmentInside`, as field routes do), so holes count as outside. Each pasture's rings and bounding box are prepared once. Sheep and pigs wander alone.
 - **Cows herd** (`HERDS`): the herd shares an anchor that rests 15–55 s, then ambles 40–120 m.
   - Cows graze within `herdRadius(n)` of the anchor, a little ahead of it when it moves, and keep about 3 m apart.
   - Each cow has its own `roam` value: about 25% are loners that graze 2–3× further out. There are also occasional excursions.
   - Stragglers hurry back.
-- Speeds are in metres per animation-second: walking 3 m/s, the anchor 0.9 m/s.
+- Speeds are in metres per animation-second: walking 3 m/s, the anchor 0.9 m/s. One frame moves the animals at most 0.5 animation-seconds (`MAX_STEP`), so slow frames at Very fast don't make them jump.
 
 ## Ambient traffic (`traffic.ts`)
-- **Network:** a graph built from `major` and `minor` road vertices. Junctions are vertices shared between ways. `track` and `path` roads are excluded.
+- **Network:** a graph built by `buildGraph` (`geo/roads.ts`, shared with `RoadNet`) from the `PUBLIC_ROADS` (`major` and `minor`, `geo/roadKinds.ts`). Junctions are vertices shared between ways. `track` and `path` roads are excluded.
 - **How busy each place is:** `geo/density.ts` counts real buildings within about 250 m to give a 0–1 town score per road node. That score drives:
   - where cars spawn (weighted by length × busyness × town);
   - which way they turn (straight on and busier roads preferred, pulled towards towns);
