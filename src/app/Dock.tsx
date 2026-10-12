@@ -1,5 +1,5 @@
 import { learnable } from '../sim/progress';
-import { useStore, type PanelId } from './store';
+import { useGameSelector, useStore, type PanelId } from './store';
 
 const ITEMS: { id: PanelId; icon: string; label: string }[] = [
   { id: 'fields', icon: '🗺️', label: 'Fields' },
@@ -18,9 +18,7 @@ export function Dock() {
   const setPanel = useStore((s) => s.setPanel);
   const rivals = useStore((s) => s.game?.rivals.length ?? 0);
   // A dot on the farm book while there is something to learn.
-  useStore((s) => s.rev);
-  const game = useStore.getState().game;
-  const canLearn = game ? learnable(game).length > 0 : false;
+  const canLearn = useGameSelector((g) => learnable(g).length > 0);
   return (
     <nav className="dock">
       {ITEMS.filter((i) => i.id !== 'rivals' || rivals > 0).map((i) => (

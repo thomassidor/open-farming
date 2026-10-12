@@ -15,6 +15,12 @@ function visualKey(s: GameState): string {
 }
 
 const AUTOSAVE_MS = 20_000;
+/**
+ * Least real time between the re-renders the running clock asks for. At Very fast a game hour
+ * passes every frame; re-rendering the HUD each time would be ~48 renders a second for numbers
+ * nobody can read that fast. Player actions still re-render at once (`act`), and so does pausing.
+ */
+const UI_BUMP_MS = 110;
 const MAX_TICKS_PER_FRAME = 200;
 /** Animals wander at their natural pace on "Normal" and scale with game speed from there. */
 const ANIM_BASE_HOURS_PER_SEC = SPEEDS[2];
@@ -35,6 +41,9 @@ export function startLoop(): () => void {
   let lastEntry: GameState['log'][number] | undefined;
   let lastGame: GameState | null = null;
   let raf = 0;
+  /** Ticks have run since the UI last re-rendered. */
+  let dirty = false;
+  let lastBump = 0;
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
@@ -62,7 +71,7 @@ export function startLoop(): () => void {
     }
     if (ticks === MAX_TICKS_PER_FRAME) acc = 0;
 
-    if (ticks > 0) st.bump();
+    if (ticks > 0) dirty = true;
     const key = visualKey(g);
     if (key !== lastKey || st.rev === 0) {
       map.syncFarm(g);
@@ -85,6 +94,7 @@ export function startLoop(): () => void {
     map.frame(g, acc, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
 
     // surface new log entries as toasts
+    let news = false;
     if (g.log.at(-1) !== lastEntry) {
       const fresh = g.log.slice(g.log.indexOf(lastEntry!) + 1);
       // Reminders stay until dismissed, so none may be lost in a busy frame at high speed.
@@ -95,6 +105,15 @@ export function startLoop(): () => void {
       for (const e of fresh) if (e.celebrate?.kind === 'milestone') st.toast(e.msg, 'celebrate');
       for (const e of fresh.filter((e) => e.kind !== 'reminder' && e.kind !== 'celebrate').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
       lastEntry = g.log.at(-1);
+      news = true;
+    }
+
+    // Throttled while the clock runs. Flushed at once when it stops, so a paused game shows its
+    // final state, and when the diary has news, so panels agree with the toasts.
+    if (dirty && (news || hoursPerSec === 0 || now - lastBump >= UI_BUMP_MS)) {
+      dirty = false;
+      lastBump = now;
+      st.bump();
     }
 
     if (now - lastSave > AUTOSAVE_MS && g.homeFieldId) {

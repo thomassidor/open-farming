@@ -539,11 +539,12 @@ export function rotationNote(g: GameState, f: FieldState, crop: CropId): { text:
 
 function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState; f: FieldState; kind: JobKind; crop?: CropId; opts?: JobOpts; title?: string; hint?: ReactNode; children?: ReactNode }) {
   const act = useStore((s) => s.act);
-  const blocked = jobBlocker(g, f, kind, crop, opts);
-  const own = quoteJob(g, f, kind, false, crop, opts);
-  const hire = quoteJob(g, f, kind, true, crop, opts);
-  const hrs = (h: number) => (h < 1 ? 'under 1 h' : `about ${Math.ceil(h)} h`);
   const region = useStore((s) => s.region)!;
+  // Each worked out once per render, and the quotes only when the job can go ahead.
+  const blocked = jobBlocker(g, f, kind, crop, opts);
+  const own = blocked ? null : quoteJob(g, f, kind, false, crop, opts);
+  const hire = blocked ? null : quoteJob(g, f, kind, true, crop, opts);
+  const hrs = (h: number) => (h < 1 ? 'under 1 h' : `about ${Math.ceil(h)} h`);
   // Where the machines set off from; worked out here because the sim knows nothing of roads.
   const order = (contractor: boolean) => act((s) => startJob(s, f.id, kind, contractor, crop ?? null, dispatchFor(region).plan(s, f.id, contractor), opts));
   return (
@@ -551,7 +552,7 @@ function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState;
       <div className="task-title">{title ?? JOB_LABEL[kind]}</div>
       {hint && <p className="muted small task-hint">{hint}</p>}
       {children}
-      {blocked ? (
+      {blocked || !own || !hire ? (
         <p className="warn small">{blocked}</p>
       ) : (
         <div className="choices">
