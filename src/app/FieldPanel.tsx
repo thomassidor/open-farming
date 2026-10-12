@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { COMMODITIES, CROPS, ECONOMY, GRASS, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
-import { buildFence, buyField, fieldPrice, leaseField, releaseField, setSowReminder } from '../sim/commands';
+import { buildFence, buyField, leaseField, releaseField, setSowReminder } from '../sim/commands';
+import { fieldPrice } from '../sim/rules';
 import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
 import { diseaseName, exposed, needsCare, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
 import { effectiveHa, expectedYield, leavesStraw, stageLabel } from '../sim/crops';
-import { JOB_LABEL, jobBlocker, manureNeeded, quoteJob, startJob, type JobOpts } from '../sim/jobs';
+import { startJob } from '../sim/jobs';
+import { jobBlocker, manureNeeded, quoteJob, type JobOpts } from '../sim/work';
+import { JOB_LABEL } from '../sim/labels';
 import { dispatchFor } from '../geo/dispatch';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { fieldLabel } from '../sim/query';

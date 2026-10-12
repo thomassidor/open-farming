@@ -6,7 +6,8 @@ import { fieldReadiness, grazersText, progressOf, recommendedSpray, rotationNote
 import { grazersOn } from './animals';
 import { bills, monthlyCharges } from './economy';
 import { fertilityLabel, fieldName, herdLabel, jobWhat, limeLabel } from './labels';
-import { startJob, manureNeeded } from './jobs';
+import { startJob } from './jobs';
+import { manureNeeded } from './work';
 import { ECONOMY, GRASS, LIME } from './data';
 import { newGame } from './state';
 import { HOME, PASTURE, farm } from './testkit';

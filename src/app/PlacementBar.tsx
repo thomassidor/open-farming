@@ -1,6 +1,6 @@
 import { BUILDINGS } from '../sim/data';
 import { formatMoney } from '../sim/economy';
-import { relocateCost } from '../sim/commands';
+import { relocateCost } from '../sim/rules';
 import { useStore } from './store';
 
 export function PlacementBar() {

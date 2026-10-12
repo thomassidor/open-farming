@@ -1,0 +1,43 @@
+// Read-only rules for player actions: what something costs today and whether it may be done.
+// Commands check these before changing anything, and the UI shows the same answers.
+import { BUILDINGS, ECONOMY, MACHINES, SPECIES, type BuildingType, type MachineType, type Species } from './data';
+import { landPrice } from './economy';
+import { landDiscount, machineDiscount } from './offers';
+import type { FieldInfo, GameState, Herd } from './state';
+
+/** What buying a field costs today, with any discount from a retiring neighbour. */
+export function fieldPrice(s: GameState, info: FieldInfo): number {
+  return Math.round(landPrice(info.ha, info.soil) * landDiscount(s));
+}
+
+/** What a new machine costs today, with any dealer's sale. */
+export function machinePrice(s: GameState, type: MachineType): number {
+  return Math.round(MACHINES[type].price * machineDiscount(s));
+}
+
+/** Machines the farm's buildings have room for. */
+export function machineSlots(s: GameState) {
+  return s.buildings.reduce((a, b) => a + BUILDINGS[b.type].machineSlots, 0);
+}
+
+/** What moving a building costs. The farmhouse is free to build but not to move. */
+export function relocateCost(type: BuildingType): number {
+  return Math.max(ECONOMY.relocateMin, Math.round(BUILDINGS[type].price * ECONOMY.relocateShare));
+}
+
+/** Why animals of this species can't go to `loc`, or null. */
+export function locationError(s: GameState, sp: Species, loc: Herd['location']): string | null {
+  if (loc.kind === 'field') {
+    const f = s.fields[loc.id];
+    if (!f) return 'Not your field.';
+    if (sp === 'bees') return null; // hives stand anywhere, among crops too
+    if (!f.fenced) return 'The field needs a fence first.';
+    if (f.status === 'growing' || f.status === 'ripe') return 'The animals would eat your crop!';
+    if (f.jobId) return 'Field work is in progress.';
+    return null;
+  }
+  const b = s.buildings.find((x) => x.id === loc.id);
+  if (!b) return 'No such building.';
+  if (BUILDINGS[b.type].type !== SPECIES[sp].housedIn) return `${SPECIES[sp].plural} can't live in a ${BUILDINGS[b.type].name.toLowerCase()}.`;
+  return null;
+}

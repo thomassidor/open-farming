@@ -10,7 +10,7 @@ import { CROP_PROTECTION_PER_HA, CROPS, ECONOMY, SPREADS, type CropId } from './
 import { inWindow, type GameDate } from './calendar';
 import { addLime, addNitrogen, fertilityFactor, growFieldDay, harvestField, isDrought, limeFactor, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
 import { areaPaymentFor, contractorPerHa, creditLine, formatMoney, landPrice, monthlyCharges, ownedLandValue, price, reduceLoan, startBudget } from './economy';
-import { contractorWait, inputPerHa } from './jobs';
+import { contractorWait, inputPerHa } from './work';
 import { makeField } from './fields';
 import { playerNetWorth } from './finance';
 import { fieldLabel, fieldsHa } from './query';

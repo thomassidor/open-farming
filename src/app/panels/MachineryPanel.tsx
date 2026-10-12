@@ -1,7 +1,8 @@
 import { MACHINES, type MachineType } from '../../sim/data';
-import { buyMachine, machinePrice, machineSlots, repairMachine, sellMachine } from '../../sim/commands';
+import { buyMachine, repairMachine, sellMachine } from '../../sim/commands';
+import { machinePrice, machineSlots } from '../../sim/rules';
 import { formatMoney, repairCost, resaleValue } from '../../sim/economy';
-import { JOB_LABEL } from '../../sim/jobs';
+import { JOB_LABEL } from '../../sim/labels';
 import { useGame, useStore } from '../store';
 import { AssetIcon, ConfirmButton, LevelBar, PriceButton, ShopTile, TileArt } from '../ui';
 import { TREE, unlockedBy } from '../../sim/progress';

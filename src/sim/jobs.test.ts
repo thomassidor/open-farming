@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { newGame } from './state';
 import { buyMachine, placeBuilding, repairMachine, startFarm } from './commands';
-import { contractorWait, jobPhase, jobStint, jobWorking, quoteJob, startJob } from './jobs';
+import { startJob } from './jobs';
+import { contractorWait, jobPhase, jobStint, jobWorking, quoteJob } from './work';
 import { tickHour, tickHours } from './tick';
 import { canWork, nextMoisture } from './weather';
 import { repairCost, resaleValue } from './economy';
