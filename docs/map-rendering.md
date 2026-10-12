@@ -5,7 +5,7 @@ All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery un
 ## Modules (`src/map/`)
 | File | What it does |
 |---|---|
-| `MapView.ts` | The MapLibre map. Registers images, adds the sources, keeps the farm GeoJSON in step (`syncFarm`) and each `frame()` pushes the moving parts to their sources. `destroy()` removes its listeners and the map. |
+| `MapView.ts` | The MapLibre map. Registers images, adds the sources, keeps the farm GeoJSON in step (`syncFarm(s, me)`: this browser's farm in full and pickable, every other farm's fields outlined in its `colour` from `RIVAL_COLOURS`, neighbours 0–3 and other players from 4, with their buildings) and each `frame(s, me, …)` pushes the moving parts to their sources (this farm's machines and animals; other players' aren't drawn yet). `destroy()` removes its listeners and the map. |
 | `layers.ts` | `addLayers()`: every layer with its paint and layout, bottom to top. |
 | `scale.ts` | `mpp()` and `metresExpr()`: sizes in metres as zoom expressions, with boost presets. |
 | `machines.ts` | `Machines`: waiting badges, machines on the road and on the field, worked strips, the drive home. |
