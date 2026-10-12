@@ -153,27 +153,35 @@ export function addLayers(m: MLMap, lat: number) {
     filter: ['==', ['get', 'fenced'], true],
     paint: { 'line-color': '#e9d6b0', 'line-width': 2, 'line-dasharray': [3, 1] },
   });
-  // The farmyard: a driveway out to the road, mown lawn where wings may go, and the gravel courtyard.
+  // The farmyard: a gravel yard and driveway, and the cobbled courtyard.
+  m.addLayer({
+    id: 'yard-gravel',
+    type: 'fill',
+    source: 'courtyards',
+    filter: ['==', ['get', 'kind'], 'yard'],
+    paint: { 'fill-pattern': 'p-gravel', 'fill-opacity': 0.95 },
+  });
+  // The driveway: a soft, darker verge under a gravel track with wheel ruts.
+  m.addLayer({
+    id: 'driveways-verge',
+    type: 'line',
+    source: 'driveways',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#8f845f', 'line-width': metresExpr(lat, DRIVE_WIDTH_M * 1.35, HEDGE_BOOST, 2) as any, 'line-opacity': 0.55, 'line-blur': 1 },
+  });
   m.addLayer({
     id: 'driveways',
     type: 'line',
     source: 'driveways',
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#c9b994', 'line-width': metresExpr(lat, DRIVE_WIDTH_M, HEDGE_BOOST, 1.5) as any },
-  });
-  m.addLayer({
-    id: 'yard-lawn',
-    type: 'fill',
-    source: 'courtyards',
-    filter: ['==', ['get', 'kind'], 'lawn'],
-    paint: { 'fill-color': '#86a35c', 'fill-opacity': 0.9 },
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: { 'line-pattern': 'drive-gravel', 'line-width': metresExpr(lat, DRIVE_WIDTH_M, HEDGE_BOOST, 1.5) as any },
   });
   m.addLayer({
     id: 'courtyards',
     type: 'fill',
     source: 'courtyards',
-    filter: ['==', ['get', 'kind'], 'gravel'],
-    paint: { 'fill-pattern': 'p-gravel', 'fill-opacity': 0.95 },
+    filter: ['==', ['get', 'kind'], 'cobbles'],
+    paint: { 'fill-pattern': 'p-cobbles', 'fill-opacity': 0.95 },
   });
   m.addLayer({
     id: 'buildings-shadow',
@@ -205,7 +213,7 @@ export function addLayers(m: MLMap, lat: number) {
     paint: {
       'fill-color': ['case', ['get', 'ok'], '#5be37a', '#ff5a4f'],
       // Sides kept for wings are paler than what is being built.
-      'fill-opacity': ['case', ['==', ['get', 'slot'], true], 0.25, 0.55],
+      'fill-opacity': ['case', ['==', ['get', 'yard'], true], 0.15, ['==', ['get', 'slot'], true], 0.25, 0.55],
       'fill-outline-color': '#ffffff',
     },
   });

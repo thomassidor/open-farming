@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { apply } from './apply';
 import { buildFence, buyAnimals, buyMachine, moveBuilding, placeBuilding } from './commands';
 import { builtArea, effectiveHa } from './crops';
-import { BUILDINGS, COURTYARD, FARMSTEAD, SPECIES, WEAR, WING_SIZE } from './data';
+import { BUILDINGS, COURTYARD, FARMSTEAD, SPECIES, WEAR, WING_SIZE, YARD, yardArea } from './data';
 import { refreshFarmsteads, serviceCost } from './farmstead';
 import { startJob } from './jobs';
 import { repairCost } from './economy';
@@ -19,11 +19,14 @@ const wing = (s: ReturnType<typeof farm>, w: 'hayloft' | 'workshop' | 'farmShop'
   apply(s, PLAYER, { type: 'buildWing', wing: w, side }, CTX);
 
 describe('farmstead', () => {
-  it('counts the courtyard as built land', () => {
+  it("counts the farmstead's whole yard as built land", () => {
     const s = farm();
     const [w, h] = BUILDINGS.farmhouse.size;
-    expect(builtArea(s.farms.p1, 'f1')).toBe(w * h + COURTYARD.w * COURTYARD.h);
-    expect(effectiveHa(s.farms.p1, s.farms.p1.fields.f1)).toBeCloseTo(HOME.ha - (w * h + COURTYARD.w * COURTYARD.h) / 1e4, 6);
+    // With no sides kept, the yard is the house and courtyard with a margin of gravel round them.
+    const box = (w + 2 * YARD.margin) * (h + COURTYARD.h + 2 * YARD.margin) - (4 - Math.PI) * YARD.margin ** 2;
+    expect(builtArea(s.farms.p1, 'f1')).toBeCloseTo(box, 6);
+    expect(effectiveHa(s.farms.p1, s.farms.p1.fields.f1)).toBeCloseTo(HOME.ha - box / 1e4, 6);
+    expect(yardArea(['back', 'left', 'right'])).toBeGreaterThan(box);
   });
 
   it('keeps the sides with room for wings out of the field, and builds only there', () => {
@@ -36,7 +39,8 @@ describe('farmstead', () => {
     const house = s.farms.p1.buildings[0];
     expect(house.slots).toEqual(['back']);
     const [w, h] = BUILDINGS.farmhouse.size;
-    const plot = w * h + COURTYARD.w * COURTYARD.h + WING_SIZE[0] * WING_SIZE[1];
+    const plot = yardArea(['back']);
+    expect(plot).toBeGreaterThan(w * h + COURTYARD.w * COURTYARD.h + WING_SIZE[0] * WING_SIZE[1]);
     expect(builtArea(s.farms.p1, 'f1')).toBe(plot);
     expect(wing(s, 'hayloft', 'left')).toMatch(/no room/);
     expect(wing(s, 'hayloft', 'back')).toBeNull();

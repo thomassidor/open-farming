@@ -1,4 +1,4 @@
-// The farmstead on the ground: the plot it reserves out of its field (the farmhouse, its courtyard
+// The farmstead on the ground: the gravel yard it takes out of its field (round the farmhouse, its courtyard
 // and the sides kept for wings), the driveway out to the nearest road, and the farm's fields with
 // both carved out, so crops, grazing and field work stay off the yard. Pure geometry, cached.
 import * as turf from '@turf/turf';
@@ -6,7 +6,9 @@ import type { Feature, MultiPolygon, Polygon } from 'geojson';
 import type { WingSide } from '../sim/data';
 import type { Building, Farm } from '../sim/state';
 import { frameAt, rotate, toLocal, toLonLat, type XY } from './local';
-import { courtyardFootprint, footprint, wingFootprint } from './placement';
+import { courtyardFootprint, yardOutline } from './placement';
+
+export { yardOutline };
 import type { Region } from './region';
 import type { RoadNet } from './roads';
 
@@ -24,11 +26,6 @@ export interface HouseSpot {
 }
 
 const key = (h: HouseSpot) => `${h.lon},${h.lat},${h.rotation},${(h.slots ?? []).join('+')}`;
-
-/** The plot a farmstead takes: the farmhouse, its courtyard and every side kept for a wing. */
-export function plotParts(house: HouseSpot): Polygon[] {
-  return [footprint('farmhouse', house.lon, house.lat, house.rotation), courtyardFootprint(house), ...(house.slots ?? []).map((side) => wingFootprint(house, side))];
-}
 
 /** The nearest point of a polygon's outline to `p`, worked out in metres around `p`. */
 function nearestOnOutline(poly: Polygon, p: XY): { at: XY; dist: number } {
@@ -49,7 +46,7 @@ function nearestOnOutline(poly: Polygon, p: XY): { at: XY; dist: number } {
 const drives = new WeakMap<RoadNet, Map<string, XY[] | null>>();
 
 /**
- * The driveway from a farmstead to the nearest road: a straight track from the edge of its plot to
+ * The driveway from a farmstead to the nearest road: a straight track from the edge of its yard to
  * the closest point on a drivable road, or null when the yard already sits by a road.
  */
 export function driveway(net: RoadNet, house: HouseSpot): XY[] | null {
@@ -62,21 +59,16 @@ export function driveway(net: RoadNet, house: HouseSpot): XY[] | null {
 
 /** Work out a driveway afresh (`driveway` caches it): for the placement preview, which moves with the mouse. */
 export function layDriveway(net: RoadNet, house: HouseSpot): XY[] | null {
-  const parts = plotParts(house);
-  // Head for the road nearest the courtyard, then start from the edge of the plot facing it.
-  const yard = turf.centroid(parts[1]).geometry.coordinates as XY;
-  const road = net.closestPoint(yard);
-  let edge: { at: XY; dist: number } = { at: yard, dist: Infinity };
-  for (const part of parts) {
-    const e = nearestOnOutline(part, road.at);
-    if (e.dist < edge.dist) edge = e;
-  }
+  // Head for the road nearest the courtyard, then start from the edge of the yard facing it.
+  const middle = turf.centroid(courtyardFootprint(house)).geometry.coordinates as XY;
+  const road = net.closestPoint(middle);
+  const edge = nearestOnOutline(yardOutline(house), road.at);
   return road.dist === Infinity || edge.dist < DRIVE_MIN_M ? null : [edge.at, road.at];
 }
 
-/** What a farmstead takes out of the fields: its plot, and a strip for its driveway. */
+/** What a farmstead takes out of the fields: its yard, and a strip for its driveway. */
 export function farmsteadCut(net: RoadNet, house: HouseSpot): Polygon[] {
-  const out = plotParts(house);
+  const out = [yardOutline(house)];
   const drive = driveway(net, house);
   if (drive) {
     // A rectangle along the drive, half its width either side, in metres around its start.
@@ -136,4 +128,19 @@ export function carvedField(region: Region, net: RoadNet, fieldId: string, farm?
     cache.set(k, c);
   }
   return c;
+}
+
+const yards = new WeakMap<Region, Map<string, Feature<Polygon | MultiPolygon> | null>>();
+
+/** A farmstead's gravel yard as drawn: its outline, kept within the farmhouse's field (cached). */
+export function yardShape(region: Region, house: HouseSpot & { fieldId: string }): Feature<Polygon | MultiPolygon> | null {
+  let cache = yards.get(region);
+  if (!cache) yards.set(region, (cache = new Map()));
+  const k = `${house.fieldId}|${key(house)}`;
+  if (!cache.has(k)) {
+    const field = region.feature.get(house.fieldId);
+    const yard = turf.feature(yardOutline(house));
+    cache.set(k, field ? turf.intersect(turf.featureCollection([yard, field])) : yard);
+  }
+  return cache.get(k)!;
 }
