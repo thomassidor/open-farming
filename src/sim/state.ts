@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -18,6 +18,51 @@ export interface FinanceHistory {
   weekly: FinanceSample[];
   /** Income/expense by `monthIndex` and category, for two years. */
   months: Record<number, Record<string, number>>;
+}
+
+/** What a farm's animals made, by kind, each in its own unit (see `PRODUCE_UNITS` in `stats.ts`). */
+export type ProduceKind = 'Milk' | 'Goat milk' | 'Eggs' | 'Wool' | 'Honey' | 'Young sold' | 'Animals sold';
+
+/** A year's crops off one farm: what was harvested from how much land. */
+export interface CropYear {
+  /** Hectares harvested (each cut of grass counts its area again). */
+  ha: number;
+  tonnes: number;
+  /** Tonnes times quality, for an average grade. */
+  qualityT: number;
+  /** Cuts of grass taken (mown crops only). */
+  cuts?: number;
+}
+
+/** One calendar year of a farm's statistics. */
+export interface YearStats {
+  crops: Partial<Record<CropId, CropYear>>;
+  /** The harvests taken off each field this year, in order. */
+  fields: Record<string, { crop: CropId; tPerHa: number }[]>;
+  produce: Partial<Record<ProduceKind, number>>;
+}
+
+/** A monthly snapshot of the farm's size and worth, kept for the farm's whole life. */
+export interface StatSample {
+  hour: number;
+  worth: number;
+  cash: number;
+  /** Hectares farmed, owned and leased. */
+  ha: number;
+  /** Hectares owned. */
+  owned: number;
+  /** Head of each species (hives for bees). */
+  animals: Partial<Record<Species, number>>;
+  machines: number;
+  buildings: number;
+}
+
+/** Statistics for the Farm stats panel: small, and kept for good. */
+export interface FarmStats {
+  /** By calendar year. */
+  years: Record<number, YearStats>;
+  /** One sample on the first of every month. */
+  monthly: StatSample[];
 }
 
 /** Static facts about a real field, supplied by the geo layer. */
@@ -370,6 +415,8 @@ export interface Farm {
   ledger: Record<number, Record<string, number>>;
   /** History for the Finance panel. */
   finance: FinanceHistory;
+  /** Yields, produce and size over the years, for the Farm stats panel. */
+  stats: FarmStats;
   log: LogEntry[];
   /** One-shot flags for onboarding hints and milestones. */
   flags: Partial<Record<GameFlag, boolean>>;
@@ -414,6 +461,7 @@ export function newFarm(w: World, id: FarmId, name: string, colour: number, cont
     offers: [],
     ledger: {},
     finance: { weekly: [], months: {} },
+    stats: { years: {}, monthly: [] },
     log: [],
     flags: {},
     reminders: [],

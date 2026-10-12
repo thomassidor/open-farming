@@ -12,6 +12,7 @@ import { hourlyJobs, startQueued } from './jobs';
 import { checkMilestones } from './progress';
 import { planNotices } from './planning';
 import { sampleFinance } from './finance';
+import { sampleStats } from './stats';
 import { fieldLabel } from './query';
 import { farmIds, isNpc, log, type Farm, type GameState, type World } from './state';
 import { rollWeather } from './weather';
@@ -38,6 +39,7 @@ export function tickHour(s: GameState) {
       if (isNpc(farm)) dailyNeighbour(w, farm, d);
       else playerDay(w, farm, d);
       if (weekly) sampleFinance(w, farm);
+      if (d.day === 1) sampleStats(w, farm);
       if (isNpc(farm)) {
         if (d.day === 1) monthlyNeighbour(s, farm, d);
       } else {

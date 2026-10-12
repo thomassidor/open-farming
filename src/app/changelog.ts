@@ -10,6 +10,9 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-10-12',
     changes: [
+      'Anonymous usage counts help shape the game; turn them off in Settings.',
+      'A Farm stats panel: yields by crop and field, your herds and what they give, every year of the farm side by side, and how your yields compare with the district’s.',
+      'New game speeds: Calm is slow enough to watch a tractor work a field, about a minute for a middling one, Normal sits between Calm and Fast, and Very fast is gone.',
       'Prices and yields retuned: pigs, sheep and free-range hens earn a fair living rather than a fortune, hay sells for about what barley does, oats and rye suit poorer soil, and machines are cheaper to own and wear more slowly.',
       'The land changes with the seasons: snow lies and thaws in winter, frost whitens the mornings, the woods turn gold in autumn and go bare, and spring is fresh and green. Turn it off in the menu.',
       'Learn Farm office in the farm book for a crop plan: drag crops onto your fields on a three-year timeline, see when each is sown and harvested, and be told when to plough and sow.',

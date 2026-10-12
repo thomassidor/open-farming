@@ -24,6 +24,7 @@ import { applyHoeing, applySpray, seedWeeds } from './protection';
 import { goalEvent } from './goals';
 import { addHarvested } from './progress';
 import { sownAsPlanned } from './planning';
+import { recordHarvest } from './stats';
 import { JOB_LABEL, jobWhat } from './labels';
 import { lockedReason } from './progress';
 import { fieldLabel } from './query';
@@ -232,6 +233,7 @@ function completeJob(w: World, farm: Farm, jobId: string) {
       // Grain combined off wet ground has to be dried, and loses a little quality.
       const damp = job.kind === 'harvest' && crop.harvestWith === 'combine' && w.weather.soilMoisture > DAMP_SOIL;
       const q = Math.max(QUALITY.min, quality - (damp ? DAMP_QUALITY_LOSS : 0));
+      recordHarvest(w, farm, f.id, effectiveHa(farm, f), { crop: crop.id, tonnes: t, quality: q }, job.kind === 'mow');
       if (damp) {
         addMoney(w, farm, -t * DRYING_PER_T, 'Drying');
         log(w, farm, `The ${crop.name.toLowerCase()} came in damp and had to be dried (${formatMoney(t * DRYING_PER_T)}).`);

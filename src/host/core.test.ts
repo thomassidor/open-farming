@@ -67,8 +67,8 @@ describe('HostCore', () => {
     host.advance(1, 0);
     expect(host.state!.world.hour).toBe(h0); // no farm yet
     host.send(PLAYER, { type: 'startFarm', fieldId: HOME.id });
-    host.setSpeed(2); // Normal: 2 game hours a real second
-    for (let i = 0; i < 10; i++) host.advance(0.1, i * 100);
+    host.setSpeed(3); // Fast: 8 game hours a real second
+    for (let i = 0; i < 10; i++) host.advance(0.025, i * 100);
     expect(host.state!.world.hour).toBe(h0 + 2);
     host.setSpeed(0);
     host.advance(0.2, 2000);
@@ -265,10 +265,10 @@ describe('the update protocol', () => {
     await host.open({ state: newGame('test', 5) });
     await host.send(PLAYER, { type: 'startFarm', fieldId: HOME.id });
     host.setSpeed(2);
-    host.step(0.2, 1000); // 0.4 game hours: no new hour, so no update; the clock was sent with the speed
+    host.step(0.2, 1000); // 0.15 game hours at Normal: no new hour, so no update; the clock was sent with the speed
     const t0 = performance.now();
     const a = host.clockAt(t0);
-    expect(a.hoursPerSec).toBe(2);
+    expect(a.hoursPerSec).toBe(SPEEDS[2]);
     const b = host.clockAt(t0 + 100);
     expect(b.frac).toBeGreaterThan(a.frac);
     const ahead = host.clockAt(t0 + 10_000).frac;

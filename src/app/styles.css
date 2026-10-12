@@ -1894,6 +1894,57 @@ select {
   border-top: 2px dashed var(--soil);
   border-radius: 0;
 }
+.key.line {
+  height: 0;
+  width: 14px;
+  border-top: 3px solid currentColor;
+  border-radius: 0;
+}
+.key.line.dashed {
+  border-top: 2px dashed currentColor;
+}
+.chart .series.line {
+  stroke: currentColor;
+}
+.chart .series.line.dashed {
+  stroke-dasharray: 4 3;
+  opacity: 0.8;
+}
+.chart .dot {
+  fill: currentColor;
+  stroke: var(--paper);
+  stroke-width: 1.5;
+}
+/* A row of tabs that scrolls sideways on a phone rather than wrapping. */
+.tabs.scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs.scroll .tab {
+  white-space: nowrap;
+}
+/* Farm stats: four tiles in a row on the wide panel, two on a phone. */
+.tiles.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (max-width: 640px) {
+  .tiles.four {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.table.stats .right,
+.table.stats th.right {
+  text-align: right;
+}
+.table.stats.district .bar-cell {
+  width: 40%;
+}
+.table.stats.district .bar + .bar {
+  margin-top: 3px;
+}
+.table.stats.fields .bar-cell {
+  width: 45%;
+}
 .key.income {
   background: var(--green);
 }

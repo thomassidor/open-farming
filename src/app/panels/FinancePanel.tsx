@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { CW, ChartTip, linear, pointerX, polyPoints, roundedBar, short, ticks } from '../charts';
 import { bills, formatMoney, maxLoan } from '../../sim/economy';
 import { formatMonth, formatShortDate, monthIndex, toDate, yearStartHour } from '../../sim/calendar';
@@ -6,7 +6,7 @@ import { ECONOMY } from '../../sim/data';
 import { netWorth, statement, statementOf, worthParts, type StatementGroup, type WorthParts } from '../../sim/finance';
 import type { FinanceSample } from '../../sim/state';
 import { useGame, useStore, type GameView } from '../store';
-import { Bar, PriceButton, Section } from '../ui';
+import { Bar, PriceButton, Section, Tile, signed } from '../ui';
 
 export function FinancePanel() {
   const g = useGame();
@@ -31,21 +31,6 @@ export function FinancePanel() {
 }
 
 // ---------- summary ----------
-
-function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: ReactNode; tone?: 'good' | 'warn' }) {
-  return (
-    <div className="tile">
-      <span className="tile-label">{label}</span>
-      <span className={`tile-value ${tone ?? ''}`}>{value}</span>
-      {sub && <span className="tile-sub">{sub}</span>}
-    </div>
-  );
-}
-
-/** Signed money, with an explicit plus for gains. */
-function signed(v: number): string {
-  return v > 0 ? `+${formatMoney(v)}` : formatMoney(v);
-}
 
 function Summary({ g, parts }: { g: GameView; parts: WorthParts }) {
   const { w, farm } = g;

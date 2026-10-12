@@ -288,7 +288,7 @@ try {
   await page.waitForTimeout(300);
   await page.evaluate(() => { __of.getState().endCelebration(); __of.setState({ speed: 2 }); });
   const normal = await page.evaluate(async () => ({ ...(await __smoke.sampleTime(3000)), speed: __of.getState().speed, celebration: !!__of.getState().celebration }));
-  if (normal.frames) check('the drawn clock runs smoothly at Normal', normal.backwards === 0 && normal.hours > 3 && normal.frames > normal.hours, JSON.stringify(normal));
+  if (normal.frames) check('the drawn clock runs smoothly at Normal', normal.backwards === 0 && normal.hours > 1.5 && normal.frames > normal.hours, JSON.stringify(normal));
 
   // Very fast for ten seconds, then pause.
   const h0 = await page.evaluate(() => __smoke.world().hour);

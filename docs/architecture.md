@@ -44,7 +44,7 @@ The rules on imports and on the sim's purity are enforced by ESLint (`eslint.con
 `GameState` is `{ version, world, farms }` (`sim/state.ts`), all plain JSON:
 
 - **`world: World`**, what every farm shares: `hour`, `regionId`, `difficulty`, `seed`, the world's random stream `rng` (weather and market only), `weather`, the market's `priceDrift`, `livestockDrift` and `priceHistory`, `owners` (which farm has each field) and the `race`. Only the clock changes it, apart from `owners`, which the land commands keep in step.
-- **`farms: Record<FarmId, Farm>`**, one per player (`p1`, `p2`, …) or computer neighbour (`r1`, …). A `Farm` holds everything it owns, owes and remembers: `id`, `name`, `colour` (its place in the map's farm palette), `controller` (`{ kind: 'human' }` or `{ kind: 'npc', temper, prospects, work }`), its own random stream `rng`, `nextId`, `money`, `loan`, `startLoanLeft`, `homeFieldId`, `fields`, `jobs`, `machines`, `herds`, `buildings`, `storage`, `manure`, `quality`, `contracts`, `organic`, `goals`, `offers`, `ledger`, `finance`, `log`, `flags`, `reminders` and `progress` (the farm book and the tonnes harvested).
+- **`farms: Record<FarmId, Farm>`**, one per player (`p1`, `p2`, …) or computer neighbour (`r1`, …). A `Farm` holds everything it owns, owes and remembers: `id`, `name`, `colour` (its place in the map's farm palette), `controller` (`{ kind: 'human' }` or `{ kind: 'npc', temper, prospects, work }`), its own random stream `rng`, `nextId`, `money`, `loan`, `startLoanLeft`, `homeFieldId`, `fields`, `jobs`, `machines`, `herds`, `buildings`, `storage`, `manure`, `quality`, `contracts`, `organic`, `goals`, `offers`, `ledger`, `finance`, `stats` (the Farm stats record), `log`, `flags`, `reminders` and `progress` (the farm book and the tonnes harvested).
 
 A neighbour is a `Farm` like a player's, with empty machines, herds and buildings and no farm book; its controller holds what only the computer needs (its temper, the fields it may take on, the field work it has ordered). Which farm this browser plays is UI state (`me` in the store), never game state.
 
@@ -52,7 +52,7 @@ A neighbour is a `Farm` like a player's, with empty machines, herds and building
 
 **Ids.** Field ids are the region's (`f12`). Everything a farm creates gets `nextId(farm, kind)`, `${farmId}-${kind}${n}` (`p1-j7`), so ids never clash between farms.
 
-**The clock.** `tickHour(s)` moves the world first (at midnight the weather, the market and, weekly, the price samples), then runs every farm in sorted id order: players' farms get the full farm sim (crops, pests, animals, contracts, events, the weekly finance sample, bills and the new year on the 1st, goals, then hourly field work and milestones), neighbours their controller (`rivals.ts`). The race is checked once every farm has had its day. Each farm draws only on its own stream, so the order of farms changes nothing but the order of diary entries.
+**The clock.** `tickHour(s)` moves the world first (at midnight the weather, the market and, weekly, the price samples), then runs every farm in sorted id order: players' farms get the full farm sim (crops, pests, animals, contracts, events, the weekly finance sample, bills, the new year and the monthly stats sample on the 1st, goals, then hourly field work and milestones), neighbours their controller (`rivals.ts`). The race is checked once every farm has had its day. Each farm draws only on its own stream, so the order of farms changes nothing but the order of diary entries.
 
 ### Why the split matters
 - The sim can be unit-tested headlessly and run thousands of hours in milliseconds (`tickHours`).
@@ -96,8 +96,8 @@ UI state that the map also shows goes through store actions, which keep the two 
 - 1 tick = 1 game hour. `World.hour` counts hours since **1 March, year 1, 00:00**. Every game year has 365 days laid out like 2027 (no 29 February), so sow windows fall on the same dates each year.
 - Daily logic runs at midnight: weather, market, crops, animals. Monthly logic runs on day 1: lease and interest bills.
 - Field work progresses hourly, but only from 6:00 to 20:00 and when the weather allows.
-- Speeds (`SPEEDS` in `host/protocol.ts`, re-exported by the store) are 0, 0.5, 2, 8 and 48 game hours per real second. The host's clock runs at them; the page only asks.
-- Visual animation uses `animDt = dt × hoursPerSec / 2`, so things move at their natural pace at Normal speed and scale with game speed. Cars use `√(animDt·dt)`, so they don't become streaks at high speed.
+- Speeds (`SPEEDS` in `host/protocol.ts`, re-exported by the store) are 0, 1/15, 0.75, 8 and 48 game hours per real second (Pause, Calm, Normal, Fast, Very fast). Very fast is offered only in development builds (`SPEED_COUNT` in the store). The host's clock runs at them; the page only asks.
+- Visual animation uses `animDt = dt × max(1, hoursPerSec / 2)`, so animals and cars move at their natural pace at Calm and Normal and speed up with the game above 2 h/s. Cars use `√(animDt·dt)`, so they don't become streaks at high speed.
 
 ## State ownership
 
@@ -121,6 +121,7 @@ UI state that the map also shows goes through store actions, which keep the two 
 | `sim/jobs.ts`, `sim/work.ts` | Field work. `jobs.ts` changes the game: `startJob`, hourly progress, wear, completion. `work.ts` is read-only: `jobBlocker`, `quoteJob` (own machines or contractor), `contractorWait`, `jobStint`/`jobPhase` (where a crew is). |
 | `sim/crops.ts`, `sim/fields.ts` | Growth, yield, rotation and `harvestField` (shared with the neighbours); `makeField` for a newly acquired field. |
 | `sim/economy.ts`, `sim/finance.ts` | Money (`addMoney`), market, storage, land, loans, contractor prices, machine values; the statement, net worth and `yearResult`. |
+| `sim/stats.ts` | The Farm stats record (`farm.stats`): harvests by crop and field, animal produce, monthly samples, and the queries the Stats panel reads (`yearRows`, `fieldRanking`, `district`). |
 | `sim/tick.ts` | `tickHour`/`tickHours`: the hourly tick that runs field work and the daily and monthly rules. |
 | `sim/progress.ts` | The farm book's rules; its content is in `data/progression.ts`. |
 | `sim/planning.ts` | The crop plan: dates (`absDay`), estimates (`ripeDay`), `planBlocker`, the plan commands, `fieldTimeline` for the Plan pane and the morning `planNotices`. |
@@ -136,6 +137,7 @@ UI state that the map also shows goes through store actions, which keep the two 
 | `app/store.ts` | Zustand store: `host`, `game` (the host's read-only copy), `me` (the farm this browser plays, `p1` by default), `speed` (passed on to the host), `send()` (async) and `replay()`, `attachHost`, `pullGame`, `selectField`, `setPlacing`, `newGame`/`openGame`/`closeGame`, toasts, day/night toggle, dev mode (dev builds: learns the whole farm book on the host); `gameView()`, `useGame()` and `useGameSelector(fn, isEqual?)`, which give `{ s, w, farm, me }`. Dev builds expose `window.__of`, `window.__ofsim` and `window.__ofreplay`. |
 | `app/ui.tsx`, `app/charts.tsx` | Shared UI parts: `PriceButton` and `Choice` (greyed out while the farm can't pay), `ConfirmButton` (asks once more before anything that can't be undone), `ShopTile`, `HoverCard` (a card beside a chip or tile on mouse rest or keyboard focus, in a portal), `LevelBar`, `Section` and the asset pictures; the charts' scale, ticks, tips, bars and `Sparkline`. |
 | `app/encyclopedia.ts`, `app/encyclopediaUi.tsx`, `app/panels/EncyclopediaPanel.tsx` | The encyclopedia: a page per crop and animal whose facts are read from `sim/data` (only the prose and the usual harvest months are written there, and a test checks those months against the sim), the hover cards on the sow chooser and the animal shop (`CropCard`, `AnimalCard`), and `AboutLink`, which opens the panel at an entry (`openEncyclopedia` in the store). |
+| `app/analytics.ts` | Anonymous usage counts through Aptabase: `initAnalytics()` (from `main.tsx`; nothing without `VITE_APTABASE_APP_KEY`, under Playwright, or when the player or browser opts out), `track()`, and `trackCommand()`, which the store calls after a successful command and which counts only a few milestones. |
 | `app/saving.ts` | `trySave(slot)` and `tryExport()`: saving the host's snapshot from the UI, with a calm toast when the browser refuses. |
 
 See also:

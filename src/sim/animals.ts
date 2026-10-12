@@ -21,6 +21,7 @@ import { addNitrogen, effectiveHa, flowerHa } from './crops';
 import { hiveCount } from './query';
 import { shopHoney } from './farmstead';
 import { farmRand } from './rng';
+import { recordProduce } from './stats';
 import { log, tuning, type Farm, type Herd, type World } from './state';
 
 export function herdsAt(farm: Farm, kind: 'field' | 'building', id: string): Herd[] {
@@ -163,6 +164,7 @@ function bees(w: World, farm: Farm, h: Herd, d: GameDate) {
     const kg = h.count * (HONEY.base + HONEY.perForage * (h.forage ?? 0)) * h.health;
     const income = kg * HONEY.price;
     addMoney(w, farm, income, 'Honey');
+    recordProduce(w, farm, 'Honey', kg);
     shopHoney(w, farm, kg);
     log(w, farm, `Honey harvest: ${Math.round(kg)} kg sold for ${formatMoney(income)}.${(h.forage ?? 0) < 0.4 ? ' More flowers nearby would help the bees.' : ''}`, 'money');
     h.forage = 0;
@@ -257,11 +259,14 @@ function dailyProduce(w: World, farm: Farm, h: Herd, sp: SpeciesDef, exposed: bo
     const silageBoost = 1 + SILAGE_MILK_BONUS * silage;
     const milkFactor = (exposed ? 1 - tuning(w).winterMilkLoss : 1) * organicPremium * silageBoost;
     addMoney(w, farm, h.count * p.perDay * p.price * h.health * milkFactor, p.income);
+    // The organic premium is paid on the price, not in extra milk.
+    recordProduce(w, farm, p.income === 'Goat milk' ? 'Goat milk' : 'Milk', (h.count * p.perDay * h.health * milkFactor) / organicPremium);
     addMoney(w, farm, -h.count * p.perDay * p.costPerUnit, p.costs);
   } else {
     const made = h.count * p.perDay * h.health;
     const outdoors = h.location.kind === 'field';
     addMoney(w, farm, made * p.price * (outdoors ? (p.outdoorPremium ?? 1) : 1) * organicPremium, p.income);
+    recordProduce(w, farm, 'Eggs', made);
     addMoney(w, farm, -made * p.costPerUnit, p.costs);
   }
 }
@@ -270,6 +275,7 @@ function dailyProduce(w: World, farm: Farm, h: Herd, sp: SpeciesDef, exposed: bo
 function shear(w: World, farm: Farm, h: Herd, sp: SpeciesDef) {
   const wool = sp.wool!;
   addMoney(w, farm, h.count * wool.kgPerHead * wool.price * h.health, 'Wool');
+  recordProduce(w, farm, 'Wool', h.count * wool.kgPerHead);
   log(w, farm, `${sp.name} shorn: ${Math.round(h.count * wool.kgPerHead)} kg of wool sold.`, 'money');
 }
 
@@ -283,6 +289,7 @@ function weaners(w: World, farm: Farm, h: Herd, sp: SpeciesDef, d: GameDate) {
   if (d.month === wn.weanMonth && d.day === 1 && (h.calves ?? 0) > 0) {
     const income = h.calves! * wn.price * w.livestockDrift * (0.6 + 0.4 * h.health);
     addMoney(w, farm, income, 'Livestock');
+    recordProduce(w, farm, 'Young sold', h.calves!);
     log(w, farm, `${h.calves} weaned calves sold for ${formatMoney(income)}.`, 'money');
     h.calves = 0;
   }
@@ -305,6 +312,7 @@ function births(w: World, farm: Farm, h: Herd, sp: SpeciesDef, d: GameDate) {
     const income = sold * b.youngPrice! * (b.marketPrice ? w.livestockDrift : 1);
     h.count += kept;
     addMoney(w, farm, income, 'Livestock');
+    recordProduce(w, farm, 'Young sold', sold);
     // A trickle of births (piglets) would fill the diary daily; their sales show in Finance.
     if (b.month !== undefined || kept > 0) log(w, farm, `${born} ${b.young} born: ${kept} ${b.stay}, ${sold} sold for ${formatMoney(income)}.`, 'good');
     return;

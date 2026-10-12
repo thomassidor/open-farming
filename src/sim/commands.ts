@@ -11,6 +11,7 @@ import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost, locationError, m
 import { lockedReason } from './progress';
 import { fieldLabel } from './query';
 import { dropFieldPlans } from './planning';
+import { recordProduce } from './stats';
 import { log, nextId, ownerOf, type Farm, type FieldInfo, type FieldState, type GameState, type Herd, type World } from './state';
 
 // ---------- land ----------
@@ -300,6 +301,7 @@ export function sellAnimals(w: World, farm: Farm, herdId: string, count: number)
   const n = Math.min(Math.floor(count), h.count);
   if (!(n > 0)) return null;
   addMoney(w, farm, animalPrice(w, h.species, 'sell') * n * (0.6 + 0.4 * h.health), 'Livestock');
+  recordProduce(w, farm, 'Animals sold', n);
   h.count -= n;
   if (h.count <= 0) {
     // Calves go with their mothers, sold young at a lower price.

@@ -28,6 +28,12 @@ export function About() {
         found west of Greenland.
       </p>
 
+      <h3>Made by</h3>
+      <p>
+        Marklands is made by Thomas René Sidor. Questions, ideas and bug reports are welcome at{' '}
+        <a href="mailto:mail@thomassidor.com">mail@thomassidor.com</a>.
+      </p>
+
       <h3>What’s new</h3>
       <div className="changelog">
         {CHANGELOG.map((e) => (

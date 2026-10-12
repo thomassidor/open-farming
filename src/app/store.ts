@@ -11,12 +11,15 @@ import { SPEEDS } from '../host/protocol';
 import { NODE_IDS } from '../sim/progress';
 import type { MapPick, MapView } from '../map/MapView';
 import type { EntryRef } from './encyclopedia';
+import { setPlaying, track, trackCommand } from './analytics';
 
 /** Game hours per real second for each speed setting (the host's clock runs at these). */
 export { SPEEDS };
 export const SPEED_LABELS = ['Pause', 'Calm', 'Normal', 'Fast', 'Very fast'];
+/** How many speed settings this build offers: Very fast is a development tool, left out of release builds. */
+export const SPEED_COUNT = import.meta.env.DEV ? SPEEDS.length : SPEEDS.length - 1;
 
-export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'plan' | 'rivals' | 'log' | 'settings' | 'saves' | 'about' | 'encyclopedia';
+export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'stats' | 'progress' | 'plan' | 'rivals' | 'log' | 'settings' | 'saves' | 'about' | 'encyclopedia';
 
 /** A big moment on screen: new farm levels and nodes learned, gathered into one card. The game waits meanwhile. */
 export interface Celebration {
@@ -157,7 +160,7 @@ let hidden = false;
 /** Tell the host the speed this browser asks for (paused while the tab is hidden). */
 function pushSpeed() {
   const { host, speed } = useStore.getState();
-  host?.setSpeed(hidden ? 0 : speed);
+  host?.setSpeed(hidden ? 0 : Math.min(speed, SPEED_COUNT - 1));
 }
 
 /** Take the host's latest copy of the game into the store, if it changed. Returns the game. */
@@ -260,6 +263,7 @@ export const useStore = create<Store>((set, get) => ({
     }
     // The change arrived before the answer: show it at once.
     set((s) => ({ game: host.game, rev: s.rev + 1 }));
+    trackCommand(cmd);
     return true;
   },
   async debug(fn, arg) {
@@ -285,6 +289,7 @@ export const useStore = create<Store>((set, get) => ({
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' ? 4000 : 5500);
   },
   celebrate({ levels = [], nodes = [] }) {
+    for (const level of levels) track('level_reached', { level });
     const cur = get().celebration;
     set({
       celebration: cur ? { ...cur, levels: [...cur.levels, ...levels], nodes: [...cur.nodes, ...nodes] } : { levels, nodes, resume: get().speed },
@@ -296,7 +301,11 @@ export const useStore = create<Store>((set, get) => ({
     if (!c) return;
     set({ celebration: null, speed: get().speed === 0 ? c.resume : get().speed });
   },
-  setPanel: (p) => set((s) => ({ panel: s.panel === p ? null : p })),
+  setPanel(p) {
+    const open = get().panel === p ? null : p;
+    if (open) track('panel_opened', { panel: open });
+    set({ panel: open });
+  },
   openEncyclopedia: (entry) => set((s) => ({ panel: 'encyclopedia', encyclopediaEntry: entry ?? s.encyclopediaEntry })),
   toggleDayNight() {
     const dayNight = !get().dayNight;
@@ -353,6 +362,8 @@ export const useStore = create<Store>((set, get) => ({
     if (!host || !region) return;
     set({ ...FRESH_UI, me: PLAYER });
     await host.open({ newGame: { regionId: region.id, seed: Date.now() % 2 ** 31, difficulty } });
+    track('game_started', { region: region.id, difficulty });
+    setPlaying(true);
     set((s) => ({ rev: s.rev + 1 }));
   },
   async openGame(g) {
@@ -360,6 +371,8 @@ export const useStore = create<Store>((set, get) => ({
     const regionId = g.world.regionId;
     // Keep playing the same farm if the game has it; otherwise the first player's.
     const me = g.farms[st.me] ? st.me : PLAYER;
+    track('game_loaded', { region: regionId });
+    setPlaying(true);
     // Only while the loaded map is the chosen place: just after switching place the old region and host linger until App swaps them.
     if (regionId === st.region?.id && st.region.id === st.regionId && st.host) {
       set({ ...FRESH_UI, me });
@@ -379,6 +392,7 @@ export const useStore = create<Store>((set, get) => ({
   closeGame() {
     const st = get();
     set({ ...FRESH_UI, rev: st.rev + 1 });
+    setPlaying(false);
     // The host's copy goes at once (`game` becomes null through the update).
     void st.host?.close().catch(() => {});
     st.map?.setSelected(null);

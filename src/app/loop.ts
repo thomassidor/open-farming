@@ -2,7 +2,7 @@ import { darkness, toDate } from '../sim/calendar';
 import { SUMMER_DAY, rimeAt, seasonLook } from '../map/season';
 import { saveGame, AUTOSAVE } from '../save/persistence';
 import { patternId } from '../assets/crops';
-import { SPEEDS, pullGame, setHidden, useStore } from './store';
+import { pullGame, setHidden, useStore } from './store';
 import { SAVE_FAILED, hostSnapshot } from './saving';
 import type { FarmId, GameState, LogEntry } from '../sim/state';
 
@@ -31,8 +31,11 @@ const AUTOSAVE_MS = 20_000;
  * nobody can read that fast. Player actions still re-render at once (`send`), and so does pausing.
  */
 const UI_BUMP_MS = 110;
-/** Animals wander at their natural pace on "Normal" and scale with game speed from there. */
-const ANIM_BASE_HOURS_PER_SEC = SPEEDS[2];
+/**
+ * Up to this many game hours a second, animals and cars move at their natural pace; above it they
+ * speed up with the game. Calm runs far slower than this, and wandering cows shouldn't freeze there.
+ */
+const ANIM_NATURAL_HOURS_PER_SEC = 2;
 /** Above this speed whole days flash by, so the map stays in daylight rather than strobing. */
 const MAX_DAYNIGHT_HOURS_PER_SEC = 24;
 /** Real seconds over which the light catches up after a jump (speed change, toggle, loading a save). */
@@ -137,7 +140,9 @@ export function startLoop(): () => void {
     rime = ease(rime, seasons && cycle ? rimeAt(wx.kind === 'frost', hourOfDay) : 0);
     ice = ease(ice, seasons && (wx.temp < -1 || ((wx.snow ?? 0) > 0.3 && wx.temp <= 1)) ? 1 : 0);
     map.setSeason(seasonLook(seasons ? at.dayOfYear + hourOfDay / 24 : SUMMER_DAY, snow, rime, ice));
-    map.frame(g, me, frac, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
+    // Paused is 0, which the map relies on to skip unchanged frames.
+    const animDt = hoursPerSec > 0 ? dt * Math.max(1, hoursPerSec / ANIM_NATURAL_HOURS_PER_SEC) : 0;
+    map.frame(g, me, frac, animDt, dt);
 
     // surface new entries in this farm's diary as toasts
     let news = false;
