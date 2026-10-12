@@ -1,9 +1,9 @@
-import { BUILDINGS, type BuildingType } from '../../sim/data';
+import { BUILDINGS, ECONOMY, type BuildingType } from '../../sim/data';
 import { demolishBuilding } from '../../sim/commands';
 import { formatMoney } from '../../sim/economy';
 import { buildingAsset } from '../../assets';
 import { useGame, useStore } from '../store';
-import { AssetIcon, LockedNote, TileArt, openFarmBook } from '../ui';
+import { AssetIcon, ConfirmButton, ShopTile, TileArt } from '../ui';
 import { TREE, unlockedBy } from '../../sim/progress';
 
 export function BuildPanel() {
@@ -27,24 +27,18 @@ export function BuildPanel() {
             const b = BUILDINGS[t];
             const count = g.buildings.filter((x) => x.type === t).length;
             const node = unlockedBy('building', t);
-            if (node && !g.progress.learned.includes(node)) {
-              return (
-                <button key={t} className="tile locked" onClick={openFarmBook} title="Open the farm book">
-                  <TileArt id={buildingAsset(t)} size={72} />
-                  <strong>{b.name}</strong>
-                  <span className="muted small">{b.description}</span>
-                  <LockedNote node={TREE[node].name} />
-                </button>
-              );
-            }
             return (
-              <button key={t} className="tile" disabled={g.money < b.price || (t !== 'farmhouse' && !hasHouse)} onClick={() => place(t)}>
-                <TileArt id={buildingAsset(t)} size={72} />
-                <strong>{b.name}</strong>
-                <span className="muted small">{b.description}</span>
-                <span className="price">{b.price ? formatMoney(b.price) : 'Free'}</span>
-                {count > 0 && <span className="badge">×{count}</span>}
-              </button>
+              <ShopTile
+                key={t}
+                art={<TileArt id={buildingAsset(t)} size={72} />}
+                name={b.name}
+                description={b.description}
+                lockedBy={node && !g.progress.learned.includes(node) ? TREE[node].name : null}
+                price={b.price}
+                disabled={t !== 'farmhouse' && !hasHouse}
+                badge={count > 0 && <span className="badge">×{count}</span>}
+                onClick={() => place(t)}
+              />
             );
           })}
       </div>
@@ -58,9 +52,9 @@ export function BuildPanel() {
                   <AssetIcon id={buildingAsset(b.type)} size={28} /> {BUILDINGS[b.type].name}
                 </span>
                 {b.type !== 'farmhouse' && (
-                  <button className="btn ghost small danger" onClick={() => act((s) => demolishBuilding(s, b.id))}>
+                  <ConfirmButton confirm={`Sure? Demolish for +${formatMoney(BUILDINGS[b.type].price * ECONOMY.demolishRefund)}`} onConfirm={() => act((s) => demolishBuilding(s, b.id))}>
                     Demolish
-                  </button>
+                  </ConfirmButton>
                 )}
               </li>
             ))}

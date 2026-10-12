@@ -8,7 +8,7 @@ import { fieldLabel as fieldNumber } from '../../sim/query';
 import { tuning } from '../../sim/state';
 import type { GameState, Herd } from '../../sim/state';
 import { useGame, useStore } from '../store';
-import { AssetIcon, Bar, LockedNote, TileArt, openFarmBook } from '../ui';
+import { AssetIcon, HERD_HEALTH_OK, LevelBar, PriceButton, ShopTile, TileArt } from '../ui';
 import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
 import { animalAsset } from '../../assets';
 
@@ -86,12 +86,16 @@ export function AnimalsPanel() {
           const node = unlockedBy('species', s);
           const locked = !!node && !isUnlocked(g, 'species', s);
           return (
-            <button key={s} className={`tile ${sp === s && !locked ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => (locked ? openFarmBook() : setSp(s))}>
-              <TileArt id={animalAsset(s)} size={44} />
-              <strong>{SPECIES[s].plural}</strong>
-              <span className="muted small">{BLURB[s]}</span>
-              {locked ? <LockedNote node={TREE[node].name} /> : <span className="price">{formatMoney(animalPrice(g, s, 'buy'))} each</span>}
-            </button>
+            <ShopTile
+              key={s}
+              art={<TileArt id={animalAsset(s)} size={44} />}
+              name={SPECIES[s].plural}
+              description={BLURB[s]}
+              lockedBy={locked ? TREE[node].name : null}
+              on={sp === s}
+              priceLabel={`${formatMoney(animalPrice(g, s, 'buy'))} each`}
+              onClick={() => setSp(s)}
+            />
           );
         })}
       </div>
@@ -113,13 +117,9 @@ export function AnimalsPanel() {
               </option>
             ))}
           </select>
-          <button
-            className="btn primary small"
-            disabled={!chosen || count > space || g.money < price * count}
-            onClick={() => chosen && act((s) => buyAnimals(s, sp, count, chosen.loc))}
-          >
+          <PriceButton className="btn primary small" price={price * count} disabled={!chosen || count > space} onClick={() => chosen && act((s) => buyAnimals(s, sp, count, chosen.loc))}>
             Buy · {formatMoney(price * count)}
-          </button>
+          </PriceButton>
           <span className="muted small">Room for {space}</span>
         </div>
       )}
@@ -171,7 +171,7 @@ function HerdRow({ g, h, where, act, region }: { g: GameState; h: Herd; where: s
         <AssetIcon id={animalAsset(h.species)} size={22} /> {h.count} · {where}
         {(h.calves ?? 0) > 0 && <span className="muted"> · {h.calves} calves</span>}
       </span>
-      <Bar value={h.health} color={h.health > 0.7 ? 'var(--green)' : 'var(--warn)'} label="Health" />
+      <LevelBar value={h.health} warnBelow={HERD_HEALTH_OK} label="Health" />
       <span className="inline">
         <input type="number" min={1} max={h.count} step={1} value={n} onChange={(e) => setN(wholeCount(e.target.value, h.count))} />
         <button className="btn small" onClick={() => act((s) => sellAnimals(s, h.id, n))}>

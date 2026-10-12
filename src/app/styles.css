@@ -134,6 +134,11 @@ h3 {
 .btn.danger {
   color: var(--danger);
 }
+/* A confirm button waiting for its second click. */
+.btn.armed {
+  border-color: var(--danger);
+  background: #fff;
+}
 .btn.big {
   display: flex;
   flex-direction: column;

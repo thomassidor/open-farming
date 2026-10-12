@@ -3,7 +3,7 @@ import { buyMachine, machinePrice, machineSlots, repairMachine, sellMachine } fr
 import { formatMoney, repairCost, resaleValue } from '../../sim/economy';
 import { JOB_LABEL } from '../../sim/jobs';
 import { useGame, useStore } from '../store';
-import { Bar, AssetIcon, LockedNote, TileArt, openFarmBook } from '../ui';
+import { AssetIcon, ConfirmButton, LevelBar, PriceButton, ShopTile, TileArt } from '../ui';
 import { TREE, unlockedBy } from '../../sim/progress';
 import { machineAsset } from '../../assets';
 
@@ -27,25 +27,22 @@ export function MachineryPanel() {
           const m = MACHINES[t];
           const price = machinePrice(g, t);
           const node = unlockedBy('machine', t);
-          if (node && !g.progress.learned.includes(node)) {
-            return (
-              <button key={t} className="tile locked" onClick={openFarmBook} title="Open the farm book">
-                <TileArt id={machineAsset(t)} ground="p-stubble" size={56} />
-                <strong>{m.name}</strong>
-                <span className="muted small">{describe(t)}</span>
-                <LockedNote node={TREE[node].name} />
-              </button>
-            );
-          }
           return (
-            <button key={t} className="tile" disabled={g.money < price || g.machines.length >= slots} onClick={() => act((s) => buyMachine(s, t))}>
-              <TileArt id={machineAsset(t)} ground="p-stubble" size={56} />
-              <strong>{m.name}</strong>
-              <span className="muted small">{describe(t)}</span>
-              <span className="price">
-                {price < m.price && <s className="muted">{formatMoney(m.price)}</s>} {formatMoney(price)}
-              </span>
-            </button>
+            <ShopTile
+              key={t}
+              art={<TileArt id={machineAsset(t)} ground="p-stubble" size={56} />}
+              name={m.name}
+              description={describe(t)}
+              lockedBy={node && !g.progress.learned.includes(node) ? TREE[node].name : null}
+              price={price}
+              priceLabel={
+                <>
+                  {price < m.price && <s className="muted">{formatMoney(m.price)}</s>} {formatMoney(price)}
+                </>
+              }
+              disabled={g.machines.length >= slots}
+              onClick={() => act((s) => buyMachine(s, t))}
+            />
           );
         })}
       </div>
@@ -63,14 +60,14 @@ export function MachineryPanel() {
                   <span className="muted small">
                     {job ? `${JOB_LABEL[job.kind]}ing…` : 'Idle'} · {Math.round(m.hours)} h
                   </span>
-                  <Bar value={m.condition} color={m.condition > 0.5 ? 'var(--green)' : 'var(--warn)'} label={`Condition ${Math.round(m.condition * 100)}%`} />
+                  <LevelBar value={m.condition} warnBelow={0.5} label={`Condition ${Math.round(m.condition * 100)}%`} />
                   <span className="inline">
-                    <button className="btn small" disabled={!!job || m.condition > 0.995 || g.money < repairCost(m)} onClick={() => act((s) => repairMachine(s, m.id))}>
+                    <PriceButton price={repairCost(m)} disabled={!!job || m.condition > 0.995} onClick={() => act((s) => repairMachine(s, m.id))}>
                       {m.condition > 0.995 ? 'Like new' : `Service ${formatMoney(repairCost(m))}`}
-                    </button>
-                    <button className="btn ghost small" disabled={!!job} onClick={() => act((s) => sellMachine(s, m.id))}>
+                    </PriceButton>
+                    <ConfirmButton className="btn ghost small" disabled={!!job} confirm={`Sure? Sell for ${formatMoney(resaleValue(m))}`} onConfirm={() => act((s) => sellMachine(s, m.id))}>
                       Sell {formatMoney(resaleValue(m))}
-                    </button>
+                    </ConfirmButton>
                   </span>
                 </li>
               );

@@ -7,7 +7,7 @@ import { ECONOMY } from '../../sim/data';
 import { netWorth, statement, statementOf, worthParts, type StatementGroup, type WorthParts } from '../../sim/finance';
 import type { FinanceSample, GameState } from '../../sim/state';
 import { useGame, useStore } from '../store';
-import { Bar, Section } from '../ui';
+import { Bar, PriceButton, Section } from '../ui';
 
 export function FinancePanel() {
   const g = useGame();
@@ -443,9 +443,9 @@ function LoanSection({ g }: { g: GameState }) {
           </button>
         ))}
         {[100_000, g.loan].map((a, i) => (
-          <button key={i} className="btn small" disabled={g.loan <= 0 || g.money < Math.min(a, g.loan)} onClick={() => act((s) => repayLoan(s, a))}>
+          <PriceButton key={i} price={Math.min(a, g.loan)} disabled={g.loan <= 0} onClick={() => act((s) => repayLoan(s, a))}>
             Repay {i === 1 ? 'all' : formatMoney(a)}
-          </button>
+          </PriceButton>
         ))}
       </div>
     </Section>
