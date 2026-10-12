@@ -24,6 +24,7 @@ export function App() {
   const hasGame = useStore((s) => !!s.game?.homeFieldId);
   const region = useStore((s) => s.region);
   const regionId = useStore((s) => s.regionId);
+  const selectedFieldId = useStore((s) => s.selectedFieldId);
 
   // The map belongs to one region: choosing another place, or loading a save from one, rebuilds it.
   useEffect(() => {
@@ -126,7 +127,8 @@ export function App() {
       {region && hasGame && (
         <>
           <TopBar />
-          <FieldPanel />
+          {/* Keyed by field, so the choices made in its tasks (crop, product, baling) don't carry over to the next field. */}
+          <FieldPanel key={selectedFieldId ?? ''} />
           <Dock />
           <Panels />
           <Hints />
