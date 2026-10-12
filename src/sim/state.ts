@@ -298,7 +298,11 @@ export interface GameState {
   progress: Progress;
 }
 
-export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficulty: Difficulty = 'cozy'): GameState {
+/**
+ * A new, empty game in a region. The seed decides the weather, the market and everything else
+ * random, so the caller picks it (the UI uses the clock); the sim itself never reads the time.
+ */
+export function newGame(regionId: string, seed: number, difficulty: Difficulty = 'cozy'): GameState {
   const s: GameState = {
     version: SAVE_VERSION,
     regionId,

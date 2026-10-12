@@ -29,7 +29,7 @@ export function StartScreen() {
   }, []);
 
   const begin = () => {
-    useStore.setState({ game: newGame(region.id, undefined, difficulty), rev: 1 });
+    useStore.setState({ game: newGame(region.id, Date.now() % 2 ** 31, difficulty), rev: 1 });
   };
   const load = async (slot: string) => {
     const g = await loadGame(slot);
