@@ -88,6 +88,8 @@ try {
   await page.goto(url);
   await page.waitForFunction(() => window.__of?.getState().map && window.__of.getState().region && window.__ofsim && window.__ofreplay, null, { timeout: 60_000 });
   await page.evaluate(HELPERS);
+  // Daylight all the time, so screenshots don't depend on the hour they are taken at.
+  await page.evaluate(() => __of.setState({ dayNight: false }));
   // Fresh browser profile, so no autosave: start a new farm from the start screen.
   await page.getByRole('button', { name: /Start a new farm/ }).click();
   await page.waitForFunction(() => window.__of.getState().game);
@@ -134,7 +136,7 @@ try {
     for (let i = 1; i < 12 && !spot; i++)
       for (let j = 1; j < 12 && !spot; j++) {
         const p = { building: 'farmhouse', fieldId: home, lon: x0 + ((x1 - x0) * i) / 12, lat: y0 + ((y1 - y0) * j) / 12, rotation: 0 };
-        if (!ctx.placementError(__of.getState().game, p)) spot = p;
+        if (!ctx.placementError(__smoke.farm(), p)) spot = p;
       }
     r.goodPlace = spot ? S.send({ type: 'placeBuilding', ...spot }) : { ok: false, msg: 'no spot found' };
 
@@ -191,11 +193,22 @@ try {
 
   // Very fast for ten seconds, then pause.
   const h0 = await page.evaluate(() => __smoke.world().hour);
-  // Learning a node shows a celebration card, which pauses the game: close it first.
+  // Learning a node, a new farm level and so on show a celebration card, which pauses the game.
+  // Close each one as a player would, and carry on at Very fast.
   await page.waitForTimeout(300);
   await page.evaluate(() => __of.getState().endCelebration());
   await page.evaluate(() => __of.setState({ speed: 4 }));
-  await page.waitForTimeout(10_000);
+  let celebrations = 0;
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(500);
+    celebrations += await page.evaluate(() => {
+      if (!__of.getState().celebration) return 0;
+      __of.getState().endCelebration();
+      __of.setState({ speed: 4 });
+      return 1;
+    });
+  }
+  if (celebrations) console.log(`     closed ${celebrations} celebration card(s) during the run`);
   await page.evaluate(() => {
     __of.setState({ speed: 0 });
     __of.getState().endCelebration?.();
@@ -234,7 +247,13 @@ try {
   await page.evaluate(() => __of.setState({ speed: 0 }));
   check('the loaded session replays too', await page.evaluate(() => __ofreplay.check()) === true);
   await page.evaluate(() => __of.getState().setPanel('rivals'));
-  await page.waitForTimeout(500);
+  // A neighbour's home, to see their fields drawn in their colour.
+  await page.evaluate(() => {
+    const g = __of.getState().game;
+    const npc = g.farms ? Object.values(g.farms).find((f) => f.controller.kind === 'npc') : g.rivals[0];
+    if (npc) __of.getState().map.flyToField(npc.homeFieldId);
+  });
+  await page.waitForTimeout(2500);
   await shot('5-neighbours');
 } catch (e) {
   check('smoke run finished', false, String(e?.stack ?? e));
