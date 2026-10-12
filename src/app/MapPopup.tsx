@@ -12,7 +12,7 @@ import { dispatchFor } from '../geo/dispatch';
 import { useStore } from './store';
 import { waitingReason } from '../sim/advice';
 import { fieldName, herdLabel, jobWhat } from '../sim/labels';
-import { AssetIcon } from './ui';
+import { AssetIcon, PriceButton } from './ui';
 import { animalAsset, buildingAsset, jobAsset } from '../assets';
 
 /** A popup title with the picture the player clicked on the map. */
@@ -195,9 +195,9 @@ function BuildingInfo({ g, id }: { g: GameState; id: string }) {
         </div>
       ) : (
         <div className="btn-row">
-          <button className="btn small" disabled={g.money < relocateCost(b.type)} onClick={move}>
+          <PriceButton price={relocateCost(b.type)} onClick={move}>
             Move… · {formatMoney(relocateCost(b.type))}
-          </button>
+          </PriceButton>
           {b.type !== 'farmhouse' && (
             <button className="btn small ghost danger" onClick={() => setConfirm(true)}>
               Demolish…

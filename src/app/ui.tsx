@@ -1,9 +1,10 @@
 // Small shared UI bits.
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { animalAsset, assetSize, assetUrl, buildingAsset, cropAsset, machineAsset } from '../assets';
 import type { BuildingType, CropId, MachineType, Species } from '../sim/data';
+import { formatMoney } from '../sim/economy';
 import type { NodeArt, UnlockKind } from '../sim/progress';
-import { useStore } from './store';
+import { useGameSelector, useStore } from './store';
 
 /** An asset from the registry, scaled to fit a `size` px square, the same picture the map shows. */
 export function AssetIcon({ id, size = 24, title }: { id: string; size?: number; title?: string }) {
@@ -62,6 +63,120 @@ export function openFarmBook() {
 /** A farm book node's badge picture. */
 export function NodeArtView({ art, size }: { art: NodeArt; size?: number }) {
   return art.kind === 'symbol' ? <UnlockArt kind="symbol" id={art.symbol} size={size} /> : <UnlockArt kind={art.kind} id={art.id} size={size} />;
+}
+
+/** True while the farm can't pay `price` (nothing to pay counts as affordable). Re-renders only when that flips. */
+export function useCantAfford(price: number | undefined): boolean {
+  return useGameSelector((g) => price !== undefined && price > 0 && g.money < price);
+}
+
+/** A button that costs money: greyed out while the farm can't pay `price`. Shows the price unless given other content. */
+export function PriceButton({ price, onClick, disabled, className = 'btn small', title, children }: { price: number; onClick: () => void; disabled?: boolean; className?: string; title?: string; children?: ReactNode }) {
+  const short = useCantAfford(price);
+  return (
+    <button className={className} disabled={disabled || short} title={title ?? (short ? 'Not enough money for this yet' : undefined)} onClick={onClick}>
+      {children ?? formatMoney(price)}
+    </button>
+  );
+}
+
+/**
+ * A button for something that can't be undone: the first click asks ("Sure? Sell for …"), the
+ * second does it. It calms down again after a few seconds or when focus moves on. With
+ * `ask={false}` it acts on the first click.
+ */
+export function ConfirmButton({ confirm, onConfirm, ask = true, disabled, className = 'btn ghost small danger', title, children }: { confirm: ReactNode; onConfirm: () => void; ask?: boolean; disabled?: boolean; className?: string; title?: string; children: ReactNode }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  const click = () => {
+    if (ask && !armed) return setArmed(true);
+    setArmed(false);
+    onConfirm();
+  };
+  return (
+    <button className={`${className} ${armed ? 'armed' : ''}`} disabled={disabled} title={title} onClick={click} onBlur={() => setArmed(false)}>
+      {armed ? confirm : children}
+    </button>
+  );
+}
+
+/** One way of getting something done: what, how long or why not, and the price. Greyed out while the farm can't pay `cost`. */
+export function Choice({ label, detail, price, cost, primary, disabled, onClick }: { label: string; detail?: string; price?: string; cost?: number; primary?: boolean; disabled?: boolean; onClick: () => void }) {
+  const short = useCantAfford(cost);
+  return (
+    <button className={`btn choice ${primary ? 'recommended' : ''}`} disabled={disabled || short} onClick={onClick}>
+      <span className="choice-main">
+        <b>{label}</b>
+        {detail && <small>{detail}</small>}
+      </span>
+      {price && <span className="choice-price">{price}</span>}
+    </button>
+  );
+}
+
+/**
+ * A tile in a shop (buildings, machines, animals). Something not learned yet shows which farm
+ * book node it needs and opens the book; otherwise it shows its price, greyed out while the farm
+ * can't pay `price`.
+ */
+export function ShopTile(props: {
+  art: ReactNode;
+  name: string;
+  description: string;
+  /** Name of the farm book node it needs, while not learned. */
+  lockedBy?: string | null;
+  /** What it costs, for the affordability check and the price line (0 shows "Free"). */
+  price?: number;
+  /** Shown in place of the plain price. */
+  priceLabel?: ReactNode;
+  disabled?: boolean;
+  on?: boolean;
+  badge?: ReactNode;
+  onClick: () => void;
+}) {
+  const { art, name, description, lockedBy, price, priceLabel, disabled, on, badge, onClick } = props;
+  const short = useCantAfford(price);
+  if (lockedBy) {
+    return (
+      <button className="tile locked" onClick={openFarmBook} title="Open the farm book">
+        {art}
+        <strong>{name}</strong>
+        <span className="muted small">{description}</span>
+        <LockedNote node={lockedBy} />
+      </button>
+    );
+  }
+  return (
+    <button className={`tile ${on ? 'on' : ''}`} disabled={disabled || short} onClick={onClick}>
+      {art}
+      <strong>{name}</strong>
+      <span className="muted small">{description}</span>
+      <span className="price">{priceLabel ?? (price ? formatMoney(price) : 'Free')}</span>
+      {badge}
+    </button>
+  );
+}
+
+/** Animals below this health show the warning colour. */
+export const HERD_HEALTH_OK = 0.7;
+
+/**
+ * A level from 0 to `max` as a bar: green while fine, the warning colour below `warnBelow`
+ * (health, condition, fertility) or from `warnAbove` up (weeds, pests). `text` adds a word after it.
+ */
+export function LevelBar({ value, max = 1, warnBelow, warnAbove, label, text }: { value: number; max?: number; warnBelow?: number; warnAbove?: number; label?: string; text?: ReactNode }) {
+  const warn = (warnBelow !== undefined && value < warnBelow) || (warnAbove !== undefined && value >= warnAbove);
+  const bar = <Bar value={value / max} color={warn ? 'var(--warn)' : 'var(--green)'} label={label} />;
+  if (text === undefined) return bar;
+  return (
+    <span className="soil">
+      {bar} <span className="muted">{text}</span>
+    </span>
+  );
 }
 
 export function Bar({ value, color, label }: { value: number; color?: string; label?: string }) {

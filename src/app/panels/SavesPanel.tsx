@@ -3,6 +3,7 @@ import { formatShortDate } from '../../sim/calendar';
 import { formatMoney } from '../../sim/economy';
 import { AUTOSAVE, deleteSave, exportSave, importSave, listSaves, loadGame, saveGame, type SaveMeta } from '../../save/persistence';
 import { useGame, useStore } from '../store';
+import { ConfirmButton } from '../ui';
 
 export function SavesPanel() {
   const g = useGame();
@@ -18,17 +19,20 @@ export function SavesPanel() {
     <>
       <div className="buy-row">
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
-        <button
+        {/* Saving over a farm already saved under this name asks first. */}
+        <ConfirmButton
           className="btn primary small"
+          ask={saves.some((s) => s.slot === name.trim())}
+          confirm={`Sure? Replace “${name.trim()}”`}
           disabled={!name.trim() || name.trim() === AUTOSAVE}
-          onClick={async () => {
+          onConfirm={async () => {
             await saveGame(name.trim(), g);
             toast('Saved.', 'good');
             refresh();
           }}
         >
           Save
-        </button>
+        </ConfirmButton>
       </div>
       <ul className="list">
         {saves.map((s) => (
@@ -48,15 +52,15 @@ export function SavesPanel() {
                 Load
               </button>
               {s.slot !== AUTOSAVE && (
-                <button
-                  className="btn ghost small danger"
-                  onClick={async () => {
+                <ConfirmButton
+                  confirm="Sure? Delete it"
+                  onConfirm={async () => {
                     await deleteSave(s.slot);
                     refresh();
                   }}
                 >
                   Delete
-                </button>
+                </ConfirmButton>
               )}
             </span>
           </li>

@@ -16,7 +16,7 @@ import { TEMPER_LABEL } from '../sim/rivals';
 import { RIVAL_COLOURS, cropAsset, patternId } from '../assets';
 import { useGame, useStore } from './store';
 import { SeasonStrip } from './fieldUi';
-import { Bar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
+import { Choice, ConfirmButton, HERD_HEALTH_OK, LevelBar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
 import { TREE, isUnlocked, unlockedBy } from '../sim/progress';
 
 // Top to bottom the pane follows the order a player thinks in: what is this land,
@@ -119,7 +119,7 @@ function ForSale({ g, info }: { g: GameState; info: FieldInfo }) {
           detail="Yours to keep, or sell later"
           price={formatMoney(price)}
           primary
-          disabled={g.money < price}
+          cost={price}
           onClick={() => act((s) => buyField(s, info))}
         />
         <Choice label="Lease" detail="Paid yearly, hand back any time" price={`${formatMoney(annualLease(full))} / year`} onClick={() => act((s) => leaseField(s, info))} />
@@ -141,13 +141,13 @@ function OwnedField({ g, f }: { g: GameState; f: FieldState }) {
       <Grazing g={g} f={f} />
       {f.id !== g.homeFieldId && (
         <footer className="panel-foot">
-          <button
-            className="btn ghost small danger"
-            onClick={() => act((s) => releaseField(s, f.id))}
+          <ConfirmButton
+            onConfirm={() => act((s) => releaseField(s, f.id))}
             title={f.tenure === 'owned' ? `Sell for ${Math.round(ECONOMY.sellFieldFactor * 100)}% of its value` : 'Hand the field back'}
+            confirm={f.tenure === 'owned' ? `Sure? Sell for ${formatMoney(f.value * ECONOMY.sellFieldFactor)}` : 'Sure? Hand it back'}
           >
             {f.tenure === 'owned' ? `Sell field · ${formatMoney(f.value * ECONOMY.sellFieldFactor)}` : 'End lease'}
-          </button>
+          </ConfirmButton>
         </footer>
       )}
     </>
@@ -179,7 +179,7 @@ function CropStatus({ g, f }: { g: GameState; f: FieldState }) {
       <Section title={crop?.name ?? 'Crop'}>
         <div className="kv">
           <span>Health</span>
-          <Bar value={f.health} color={f.health > 0.75 ? 'var(--green)' : 'var(--warn)'} />
+          <LevelBar value={f.health} warnBelow={0.75} />
         </div>
         <p className="muted small">Expected harvest ≈ {t1(expectedYield(g, f))} t</p>
         {f.damage > 0.005 && <p className="muted small">About {Math.round(f.damage * 100)}% of it lost to weeds, pests and disease so far.</p>}
@@ -291,9 +291,7 @@ function CropCare({ g, f }: { g: GameState; f: FieldState }) {
       {rows.map((r) => (
         <div className="kv" key={r.label}>
           <span>{r.label}</span>
-          <span className="soil">
-            <Bar value={r.value} color={r.value >= PRESSURE.careAt ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{pressureLabel(r.value)}</span>
-          </span>
+          <LevelBar value={r.value} warnAbove={PRESSURE.careAt} text={pressureLabel(r.value)} />
         </div>
       ))}
       {!f.jobId && (
@@ -336,23 +334,22 @@ function SprayTask({ g, f }: { g: GameState; f: FieldState }) {
   );
 }
 
+/** Fertility below this shows as low and opens the fertilising options. */
+const LOW_N = 0.7;
+
 /** Soil fertility, what grew here before, and fertilising. */
 function Soil({ g, f }: { g: GameState; f: FieldState }) {
-  const low = f.nitrogen < 0.7;
+  const low = f.nitrogen < LOW_N;
   const blocked = f.jobId ? null : jobBlocker(g, f, 'spread');
   return (
     <Section title="Soil">
       <div className="kv">
         <span>Fertility</span>
-        <span className="soil">
-          <Bar value={f.nitrogen / N_MAX} color={low ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{fertilityLabel(f.nitrogen)}</span>
-        </span>
+        <LevelBar value={f.nitrogen} max={N_MAX} warnBelow={LOW_N} text={fertilityLabel(f.nitrogen)} />
       </div>
       <div className="kv">
         <span>Lime</span>
-        <span className="soil">
-          <Bar value={f.lime} color={f.lime < LIME.good ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{limeLabel(f.lime)}</span>
-        </span>
+        <LevelBar value={f.lime} warnBelow={LIME.good} text={limeLabel(f.lime)} />
       </div>
       {f.history.length > 0 && (
         <p className="muted small">Grown here before: {f.history.map((c) => CROPS[c].name.toLowerCase()).join(' → ')}</p>
@@ -449,7 +446,8 @@ function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState;
             detail={own.available ? hrs(own.hours) : own.reason}
             price={own.available ? formatMoney(own.cost) : undefined}
             primary={own.available}
-            disabled={!own.available || g.money < own.cost}
+            disabled={!own.available}
+            cost={own.available ? own.cost : undefined}
             onClick={() => order(false)}
           />
           <Choice
@@ -457,7 +455,7 @@ function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState;
             detail={hrs(hire.hours) + (hire.waitHours ? ` · busy season, starts in ${waitText(hire.waitHours)}` : '')}
             price={formatMoney(hire.cost)}
             primary={!own.available}
-            disabled={g.money < hire.cost}
+            cost={hire.cost}
             onClick={() => order(true)}
           />
         </div>
@@ -469,19 +467,6 @@ function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState;
 /** "about 9 h", "about 2 days" */
 function waitText(h: number): string {
   return h < 20 ? `about ${h} h` : `about ${Math.round(h / 24) || 1} day${Math.round(h / 24) > 1 ? 's' : ''}`;
-}
-
-/** One way of getting something done: what, how long or why not, and the price. */
-function Choice({ label, detail, price, primary, disabled, onClick }: { label: string; detail?: string; price?: string; primary?: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button className={`btn choice ${primary ? 'recommended' : ''}`} disabled={disabled} onClick={onClick}>
-      <span className="choice-main">
-        <b>{label}</b>
-        {detail && <small>{detail}</small>}
-      </span>
-      {price && <span className="choice-price">{price}</span>}
-    </button>
-  );
 }
 
 function SowTask({ g, f }: { g: GameState; f: FieldState }) {
@@ -563,7 +548,7 @@ function Grazing({ g, f }: { g: GameState; f: FieldState }) {
               label="Build fence"
               detail={`${Math.round(f.perimeterM)} m around the field`}
               price={formatMoney(fenceCost(f.perimeterM))}
-              disabled={g.money < fenceCost(f.perimeterM)}
+              cost={fenceCost(f.perimeterM)}
               onClick={() => act((s) => buildFence(s, f.id))}
             />
           </div>
@@ -573,7 +558,7 @@ function Grazing({ g, f }: { g: GameState; f: FieldState }) {
       {herds.map((h) => (
         <div key={h.id} className="kv">
           <span>{herdLabel(h.species, h.count)}</span>
-          <Bar value={h.health} color={h.health > 0.7 ? 'var(--green)' : 'var(--warn)'} label="Health" />
+          <LevelBar value={h.health} warnBelow={HERD_HEALTH_OK} label="Health" />
         </div>
       ))}
       {grazers.length > 0 && (
