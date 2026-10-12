@@ -6,6 +6,7 @@
 import type { ApplyContext, Command } from '../sim/apply';
 import { applyLogged, replayRecord, type CommandEntry, type ReplayRecord } from '../sim/replay';
 import { refreshFieldFacts } from '../sim/fields';
+import { refreshFarmsteads } from '../sim/farmstead';
 import { tickHour } from '../sim/tick';
 import * as stateKit from '../sim/state';
 import * as progressKit from '../sim/progress';
@@ -110,7 +111,10 @@ export class HostCore {
   open(game: OpenGame) {
     const s = 'state' in game ? structuredClone(game.state) : newGame(game.newGame.regionId, game.newGame.seed, game.newGame.difficulty);
     // A save may predate a fact about its fields (natural water); the region knows it.
-    if ('state' in game) refreshFieldFacts(s, (id) => this.ctx.fieldInfo(id));
+    if ('state' in game) {
+      refreshFieldFacts(s, (id) => this.ctx.fieldInfo(id));
+      refreshFarmsteads(s, (farm, house) => this.ctx.wingRoom(farm, house, house.id));
+    }
     this.s = s;
     this.acc = 0;
     this.session = { start: structuredClone(s), entries: [] };

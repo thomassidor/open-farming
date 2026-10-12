@@ -56,14 +56,14 @@ export class Machines {
         properties: { icon, bearing, k: assetMetresPerPx(icon), z: 10, pick: 'machine', jobId, contractor, home },
       });
     for (const job of Object.values(farm.jobs)) {
-      const p = this.dispatch.fieldPath(job.fieldId);
+      const p = this.dispatch.fieldPath(job.fieldId, farm);
       if (!p) continue;
       const icon = jobAsset(farm, job);
-      const route = job.from ? this.dispatch.route(job.from, job.fieldId) : null;
+      const route = job.from ? this.dispatch.route(job.from, job.fieldId, farm) : null;
       const phase = jobPhase(w, job, fracHour);
       this.updateTrip(job.id, route, job.travelTotal, icon, job.contractor, phase.kind === 'returning' ? now - phase.hours : null);
       if (phase.kind === 'queued') {
-        const at = this.dispatch.fieldMarker(job.fieldId);
+        const at = this.dispatch.fieldMarker(job.fieldId, farm);
         if (at) markers.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { icon: 'mk-waiting', pick: 'waiting', jobId: job.id } });
         markersKey += `${job.id},`;
         continue;

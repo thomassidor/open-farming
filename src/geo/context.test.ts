@@ -5,9 +5,11 @@ import { landPrice, startBudget } from '../sim/economy';
 import { PLAYER, newGame, npcFarms } from '../sim/state';
 import { regionContext } from './context';
 import { fieldPath, pathPoint } from './fieldLanes';
-import { validatePlacement, validateWing } from './placement';
+import { courtyardFootprint, validatePlacement, validateWing } from './placement';
 import { regionFromData } from './region';
-import { distance as turfDistanceKm } from '@turf/turf';
+import { area as turfArea, booleanPointInPolygon, distance as turfDistanceKm, polygon as turfPolygon } from '@turf/turf';
+import { dispatchFor } from './dispatch';
+import { DRIVE_MIN_M, carvedField, driveway, plotParts } from './farmstead';
 
 const turfDistance = (a: [number, number], b: [number, number]) => turfDistanceKm(a, b, { units: 'meters' });
 
@@ -93,6 +95,38 @@ describe('regionContext', () => {
     // A farmhouse at the field's very edge has no room for itself or its courtyard.
     const edge = region.feature.get(home.id)!.geometry.coordinates[0][0];
     expect(validatePlacement(region, [home.id], [], 'farmhouse', edge[0], edge[1], 0)).toHaveProperty('error');
+  });
+
+  it('carves the farmstead out of the field and lays a driveway to the road', () => {
+    const s = started();
+    s.farms.p1.money = 1e7;
+    const geo = region.feature.get(home.id)!;
+    const path = fieldPath(geo.geometry);
+    const rotation = (path.angle * 180) / Math.PI;
+    // The spot furthest along the lanes where the farmhouse fits, so it is well away from the road.
+    const spot = [0.5, 0.6, 0.4, 0.7, 0.3].map((t) => pathPoint(path, t).pos).find(([x, y]) => !ctx.placementError(s.farms.p1, { building: 'farmhouse', fieldId: home.id, lon: x, lat: y, rotation }))!;
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'farmhouse', fieldId: home.id, lon: spot[0], lat: spot[1], rotation }, ctx)).toBeNull();
+    const house = s.farms.p1.buildings[0];
+    expect(house.slots!.length).toBeGreaterThan(0);
+    // Nothing else may be built where a wing is kept.
+    const slot = ctx.wingPose(house, house.slots![0]);
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'silo', fieldId: home.id, lon: slot.lon, lat: slot.lat, rotation }, ctx)).toBe('Too close to another building.');
+    // The field as farmed has the plot (and any driveway) taken out, and no work lane runs through the courtyard.
+    const net = dispatchFor(region).net;
+    const carved = carvedField(region, net, home.id, s.farms.p1)!;
+    const plot = plotParts(house).reduce((a, p) => a + turfArea(p), 0);
+    expect(turfArea(geo) - turfArea(carved.shape)).toBeGreaterThan(plot * 0.95);
+    const yard = turfPolygon(courtyardFootprint(house).coordinates);
+    expect(dispatchFor(region).fieldPath(home.id, s.farms.p1)!.coords.some((c) => booleanPointInPolygon(c, yard))).toBe(false);
+    // A driveway runs from the plot's edge to a road, and machines leaving the farmhouse take it.
+    const drive = driveway(net, house);
+    if (drive) {
+      expect(net.closestPoint(drive[1]).dist).toBeLessThan(0.5);
+      expect(net.dist(drive[0], drive[1])).toBeGreaterThan(DRIVE_MIN_M);
+      const r = dispatchFor(region).route([house.lon, house.lat], home.id, s.farms.p1)!;
+      expect(r.coords[1]).toEqual(drive[0]);
+      expect(r.coords[2]).toEqual(drive[1]);
+    } else expect(net.closestPoint([house.lon, house.lat]).dist).toBeLessThan(80);
   });
 
   it('sends contractors from a yard by road', () => {

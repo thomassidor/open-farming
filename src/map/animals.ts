@@ -134,8 +134,9 @@ export class Herds {
   /** The field's outline as plain rings with a bounding box, built on first use. */
   private pasture(id: string): Pasture | undefined {
     let p = this.pastures.get(id);
-    if (!p) {
-      const geo = this.field(id);
+    const geo = this.field(id);
+    // A field's shape changes when a farmstead is built on it or moved.
+    if (!p || p.geo !== geo) {
       if (!geo) return undefined;
       const rings = geo.geometry.coordinates.map((r) => r.map((c): XY => [c[0], c[1]]));
       const box: Pasture['box'] = [Infinity, Infinity, -Infinity, -Infinity];

@@ -7,6 +7,7 @@ import { addNightLayers } from './night';
 import { OUTSIDE_DIM } from './outside';
 import { CAR_BOOST, HEDGE_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
 import { HEDGE } from '../sim/data';
+import { DRIVE_WIDTH_M } from '../geo/farmstead';
 
 /** How wide a grown shelterbelt is drawn: the strip it takes, in metres. */
 const HEDGE_WIDTH_M = HEDGE.width;
@@ -152,10 +153,26 @@ export function addLayers(m: MLMap, lat: number) {
     filter: ['==', ['get', 'fenced'], true],
     paint: { 'line-color': '#e9d6b0', 'line-width': 2, 'line-dasharray': [3, 1] },
   });
+  // The farmyard: a driveway out to the road, mown lawn where wings may go, and the gravel courtyard.
+  m.addLayer({
+    id: 'driveways',
+    type: 'line',
+    source: 'driveways',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#c9b994', 'line-width': metresExpr(lat, DRIVE_WIDTH_M, HEDGE_BOOST, 1.5) as any },
+  });
+  m.addLayer({
+    id: 'yard-lawn',
+    type: 'fill',
+    source: 'courtyards',
+    filter: ['==', ['get', 'kind'], 'lawn'],
+    paint: { 'fill-color': '#86a35c', 'fill-opacity': 0.9 },
+  });
   m.addLayer({
     id: 'courtyards',
     type: 'fill',
     source: 'courtyards',
+    filter: ['==', ['get', 'kind'], 'gravel'],
     paint: { 'fill-pattern': 'p-gravel', 'fill-opacity': 0.95 },
   });
   m.addLayer({
@@ -184,11 +201,21 @@ export function addLayers(m: MLMap, lat: number) {
     id: 'ghost',
     type: 'fill',
     source: 'ghost',
+    filter: ['==', ['geometry-type'], 'Polygon'],
     paint: {
       'fill-color': ['case', ['get', 'ok'], '#5be37a', '#ff5a4f'],
-      'fill-opacity': 0.55,
+      // Sides kept for wings are paler than what is being built.
+      'fill-opacity': ['case', ['==', ['get', 'slot'], true], 0.25, 0.55],
       'fill-outline-color': '#ffffff',
     },
+  });
+  m.addLayer({
+    id: 'ghost-drive',
+    type: 'line',
+    source: 'ghost',
+    filter: ['==', ['geometry-type'], 'LineString'],
+    layout: { 'line-cap': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': metresExpr(lat, DRIVE_WIDTH_M, HEDGE_BOOST, 1.5) as any, 'line-opacity': 0.75, 'line-dasharray': [2, 1] },
   });
   m.addLayer({
     id: 'traffic',

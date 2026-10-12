@@ -1,10 +1,12 @@
 // Mouse interaction on the map: hovering and clicking fields, picking icons, and the
 // building placement preview ("ghost"). Reads the farm; changes nothing but map styling.
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl';
-import type { FeatureCollection, Point } from 'geojson';
-import { BUILDINGS, type BuildingType, type WingSide } from '../sim/data';
+import type { Feature, FeatureCollection, Point } from 'geojson';
+import { BUILDINGS, WING_SIDES, type BuildingType, type WingSide } from '../sim/data';
 import type { Building } from '../sim/state';
-import { courtyardFootprint, footprint, validatePlacement, validateWing, wingFootprint } from '../geo/placement';
+import { courtyardFootprint, footprint, validatePlacement, validateWing, wingFootprint, wingRoom } from '../geo/placement';
+import { layDriveway } from '../geo/farmstead';
+import { dispatchFor } from '../geo/dispatch';
 import type { Region } from '../geo/region';
 
 export interface MapCallbacks {
@@ -202,12 +204,25 @@ export class Interaction {
       return;
     }
     const [lon, lat] = this.lastMouse;
-    const ok = !('error' in this.validate(lon, lat));
+    const v = this.validate(lon, lat);
+    const ok = !('error' in v);
     const p = this.placing;
-    // A farmhouse shows its courtyard, and the wings it brings along when moved.
     const spot = { lon, lat, rotation: p.rotation };
-    const shapes = [footprint(p.type, lon, lat, p.rotation)];
-    if (p.type === 'farmhouse') shapes.push(courtyardFootprint(spot), ...this.movingWings().map((side) => wingFootprint(spot, side)));
-    src.setData({ type: 'FeatureCollection', features: shapes.map((geometry) => ({ type: 'Feature', geometry, properties: { ok } })) });
+    const shapes: Feature[] = [{ type: 'Feature', geometry: footprint(p.type, lon, lat, p.rotation), properties: { ok } }];
+    if (p.type === 'farmhouse') {
+      // A farmhouse shows its courtyard, the wings it brings along when moved, and each side kept
+      // for a wing (green where one would fit), so the player sees the whole farmstead before placing it.
+      const wings = this.movingWings();
+      shapes.push({ type: 'Feature', geometry: courtyardFootprint(spot), properties: { ok } });
+      for (const side of wings) shapes.push({ type: 'Feature', geometry: wingFootprint(spot, side), properties: { ok } });
+      const others = this.buildings.filter((b) => b.id !== p.moving && !(wings.length && b.wing));
+      const room = ok ? wingRoom(this.region, others, { fieldId: v.fieldId, ...spot }) : [];
+      for (const side of WING_SIDES.filter((x) => !wings.includes(x))) {
+        shapes.push({ type: 'Feature', geometry: wingFootprint(spot, side), properties: { ok: room.includes(side), slot: true } });
+      }
+      const drive = ok ? layDriveway(dispatchFor(this.region).net, { ...spot, slots: [...room, ...wings] }) : null;
+      if (drive) shapes.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: drive }, properties: { ok: true } });
+    }
+    src.setData({ type: 'FeatureCollection', features: shapes });
   }
 }

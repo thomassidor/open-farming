@@ -94,6 +94,7 @@ export function testContext(fields: FieldInfo[]): ApplyContext {
       return house ? { fieldId: house.fieldId, lon: house.lon, lat: house.lat, rotation: house.rotation } : 'Place your farmhouse first.';
     },
     wingPose: (house) => house,
+    wingRoom: () => ['back', 'left', 'right'],
     rivalSeeds: (_home, n) => rivalSeeds(n),
   };
 }

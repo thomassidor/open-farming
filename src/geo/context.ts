@@ -3,7 +3,7 @@
 import type { ApplyContext } from '../sim/apply';
 import { BUILDINGS } from '../sim/data';
 import { dispatchFor } from './dispatch';
-import { validatePlacement, validateWing, wingSpot } from './placement';
+import { validatePlacement, validateWing, wingRoom, wingSpot } from './placement';
 import { fieldHasWater, type Region } from './region';
 import { rivalSeeds } from './rivals';
 
@@ -44,6 +44,11 @@ function makeContext(region: Region): ApplyContext {
       return 'error' in v ? v.error : { fieldId: house.fieldId, ...v };
     },
     wingPose: (house, side) => ({ fieldId: house.fieldId, ...wingSpot(house, side) }),
+    wingRoom(farm, house, moving) {
+      // A moving farmhouse and its wings are not in their own way.
+      const others = moving ? farm.buildings.filter((b) => b.id !== moving && !b.wing) : farm.buildings;
+      return wingRoom(region, others, house);
+    },
     rivalSeeds: (homeFieldId, n, seed) => rivalSeeds(region, homeFieldId, n, seed),
   };
 }

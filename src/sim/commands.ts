@@ -193,6 +193,7 @@ export function placeBuilding(
   lon: number,
   lat: number,
   rotation: number,
+  slots?: WingSide[],
 ): string | null {
   const f = farm.fields[fieldId];
   const def = BUILDINGS[type];
@@ -205,7 +206,7 @@ export function placeBuilding(
   if (type !== 'farmhouse' && !farm.buildings.some((b) => b.type === 'farmhouse')) return 'Place your farmhouse first.';
   if (farm.money < def.price) return 'Not enough money.';
   addMoney(w, farm, -def.price, 'Buildings');
-  farm.buildings.push({ id: nextId(farm, 'b'), type, fieldId, lon, lat, rotation });
+  farm.buildings.push({ id: nextId(farm, 'b'), type, fieldId, lon, lat, rotation, ...(type === 'farmhouse' && slots ? { slots } : {}) });
   log(w, farm, def.kind === 'water' ? `${def.type === 'pond' ? 'Dug a pond' : 'Put up a water trough'} for the animals.` : `Built a ${def.name.toLowerCase()}.`, 'good', def.kind === 'water' ? fieldId : undefined);
   return null;
 }
@@ -237,7 +238,17 @@ export function setSowReminder(farm: Farm, fieldId: string, crop: CropId, on: bo
  * Move a building to a new spot. Animals and machines inside move with it, and the farmhouse's
  * wings with the farmhouse, to `wings` (where the geo layer says they stand by the moved house).
  */
-export function moveBuilding(w: World, farm: Farm, id: string, fieldId: string, lon: number, lat: number, rotation: number, wings: Partial<Record<WingSide, Pose>> = {}): string | null {
+export function moveBuilding(
+  w: World,
+  farm: Farm,
+  id: string,
+  fieldId: string,
+  lon: number,
+  lat: number,
+  rotation: number,
+  wings: Partial<Record<WingSide, Pose>> = {},
+  slots?: WingSide[],
+): string | null {
   const b = farm.buildings.find((x) => x.id === id);
   if (!b) return 'No such building.';
   const def = BUILDINGS[b.type];
@@ -253,6 +264,8 @@ export function moveBuilding(w: World, farm: Farm, id: string, fieldId: string, 
   addMoney(w, farm, -cost, 'Buildings');
   Object.assign(b, { fieldId, lon, lat, rotation });
   for (const x of moved) Object.assign(x, wings[x.wing!]);
+  // A moved farmhouse keeps the sides that have room where it now stands, and always its wings' sides.
+  if (b.type === 'farmhouse' && slots) b.slots = [...new Set([...slots, ...moved.map((x) => x.wing!)])].sort();
   log(w, farm, `Moved the ${BUILDINGS[b.type].name.toLowerCase()}.`);
   return null;
 }
