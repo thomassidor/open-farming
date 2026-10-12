@@ -14,7 +14,7 @@ export function About() {
   return (
     <div className="about">
       <p>
-        <strong>Markland Farms</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
+        <strong>Marklands</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
         farm one hectare at a time, at your own pace or alongside neighbouring farms.
       </p>
       <p>

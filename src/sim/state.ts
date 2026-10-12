@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -314,7 +314,10 @@ export interface World {
   seed: number;
   /** The world's random stream: weather and market only (see `rng.ts`). */
   rng: number;
-  weather: { kind: Weather; temp: number; dryDays: number; /** 0 (dust dry) to 1 (waterlogged). */ soilMoisture: number };
+  weather: { kind: Weather; temp: number; dryDays: number; /** 0 (dust dry) to 1 (waterlogged). */ soilMoisture: number;
+    /** Lying snow, 0 (none) to 1 (a thick cover); builds on snow days and thaws above freezing. */
+    snow: number;
+  };
   /** Price multiplier random walk per commodity. */
   priceDrift: Record<Commodity, number>;
   livestockDrift: number;
@@ -434,7 +437,7 @@ export function newGame(regionId: string, seed: number, difficulty: Difficulty =
     rng: seed,
     // A mild March day; the weather is rolled every midnight from the world's stream. (Starting a
     // farm used to roll it, which let a farm's action draw on the world's stream.)
-    weather: { kind: 'cloud', temp: 6, dryDays: 0, soilMoisture: 0.5 },
+    weather: { kind: 'cloud', temp: 6, dryDays: 0, soilMoisture: 0.5, snow: 0 },
     priceDrift: {} as Record<Commodity, number>,
     livestockDrift: 1,
     priceHistory: {} as Record<Commodity, number[]>,

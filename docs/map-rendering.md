@@ -37,12 +37,14 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | Layer | Source | Notes |
 |---|---|---|
 | `bg` | n/a | Background colour shown while tiles load. |
-| `imagery` | `imagery` (raster) | From the active provider. Replaced by `setImagery()`. |
+| `imagery` | `imagery` (raster) | From the active provider. Replaced by `setImagery()`. Its saturation, hue, contrast and brightness follow the season (`season.ts`). |
+| `season-wash`, `season-fields`, `season-woods`, `season-ice` | `season-wash`, `fields`, `woods`, `water` | The seasons: a pale wash, snow on the fields, tints on the woods and ice on the water (see below). Inserted before `outside`; hidden when unused. |
 | `roads` | `roads` | Region roads (subtle). |
 | `outside` | `outside` | The land beyond the round region, dimmed: a world polygon with the circle and its border fields cut out (`outsideMask`, `map/outside.ts`), so the dim never cuts a field. The circle is drawn in the same flat projection as `insideCircle`, and fields within 3 m of the edge also count as border fields, because the 96-gon's sides cut up to 1.9 m inside the radius. The mask is built once per region and cached. Opacity 0.35 in play, 0.6 while choosing a home field (`MapView.setPicking`). |
 | `fields-hit` | `fields` | Near-invisible fill used for hover and click picking. Feature-state `hover`, `selected`, `owned`, `tenure`. |
 | `farm-fill` | `farm` | Owned fields: `fill-pattern` from `directedPattern(patternId(field), dir)` (crop and stage texture, rows along the field). |
 | `work` | `work` | The strip a machine has worked so far. |
+| `season-farm` | `farm` | Snow on the farms' own crops, the same as `season-fields`. |
 | `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
 | `hedges`, `hedges-crown` | `hedges` | Shelterbelts on any farm's fields: the field's outline drawn 2 m inside its edge (`insetOutline`, a polygon buffer made once per field and cached in `MapView`), a dark band with round bush dots on top, wider and darker as the hedge grows (`g`, in tenths so it redraws a few times a year). Width from `HEDGE.width` with `HEDGE_BOOST`. |
 | `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
@@ -65,6 +67,15 @@ Visual properties that change come from **feature-state** (cheap) or from rebuil
 - **The yard.** A farmhouse stands in a gravel yard (`yardOutline` in `geo/placement.ts`): the box round the house, its courtyard and the sides it keeps for wings (`farmsteadBox`), grown by `YARD.margin` with rounded corners, its edge pushed in and out by up to `YARD.wobble` with smooth noise seeded from where the house stands, so it looks laid by hand and the same every time. Nothing else may be built on it.
 - **The driveway.** If the yard is more than `DRIVE_MIN_M` from a drivable road, a straight track runs from the edge of the yard facing the road to the nearest point on one (`RoadNet.closestPoint`). It is worked out from the farmhouse and the roads, not saved, and cached by where the farmhouse stands; the placement preview lays it afresh as the mouse moves (`layDriveway`).
 - **Carved fields.** `carvedField(region, net, fieldId, farm)` is a field less the farm's yard and a `DRIVE_WIDTH_M` strip along its driveway (`turf.difference`, cached per field and farmhouse spot): the whole of what is left for the crop fill and the fence, and its largest piece for work routes (`Dispatch.fieldPath(fieldId, farm)`) and grazing (`Herds`). The driveway's strip isn't counted as built land in the sim (it is a few hundred square metres at most).
+
+## Seasons (`season.ts`, `loop.ts`)
+The aerial photo is a summer picture, so the map grades it through the year.
+- **The calendar:** `seasonLook(day, snow, rime, ice)` blends keyframes by day of the year (wrapping over the new year): grey and flat in winter, fresh in spring, the photo as taken on 1 July (`SUMMER_DAY`), golden in late summer, brown in autumn. It sets the imagery's raster paint, a tint over the woods (`region.woods`, from OSM) and the shelterbelt colours.
+- **Snow:** from the sim's lying snow (`weather.snow`). It drains the colour and lifts the shadows, and puts a soft snow texture (`snow-cover`, `assets/snow.ts`) on all fields (`season-fields`) and on the farms' own crops (`season-farm`, before `fields-outline`, so outlines stay crisp). Woods go darker, as they read on a real winter photo.
+- **Rime:** on a frost day a pale wash lies at dawn and burns off by late morning (`rimeAt`). It only shows while the day/night cycle runs.
+- **Ice:** on lakes and ponds (`region.water`) in hard cold or under snow.
+- Snow, rime and ice ease in over about a second (`SNOW_EASE_SEC`), so a day's change at Very fast blends rather than pops. `setSeason` caches what it last sent, so a still frame costs nothing.
+- The toggle lives in the store (`seasons`, saved under `open-farming:seasons`), in the game menu. Off, or while choosing a home field, the map shows the plain photo.
 
 ## Assets (`src/assets/`)
 Every picture in the game, on the map and in the UI, comes from one registry in `src/assets/index.ts`. Each asset has an id, a group, a size in CSS px, an optional real length in metres, and a draw function.

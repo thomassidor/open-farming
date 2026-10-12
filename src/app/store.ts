@@ -90,6 +90,8 @@ interface Store {
   notices: Notice[];
   /** Day/night cycle: the map darkens after sunset and the lights come on. Remembered per browser. */
   dayNight: boolean;
+  /** Seasons on the map: the land is graded through the year, with snow in winter. Remembered per browser. */
+  seasons: boolean;
   celebration: Celebration | null;
   /** The encyclopedia page last opened; it opens there again. */
   encyclopediaEntry: EntryRef;
@@ -118,6 +120,7 @@ interface Store {
   /** Open the encyclopedia, at this entry if given. */
   openEncyclopedia(entry?: EntryRef): void;
   toggleDayNight(): void;
+  toggleSeasons(): void;
   /** Development builds only: turn dev mode on or off. Off doesn't forget what was learned. */
   setDevMode(on: boolean): void;
   /** Show (or add to) the celebration card, pausing the game. */
@@ -190,6 +193,15 @@ function storedDevMode(): boolean {
   }
 }
 
+const SEASONS_KEY = 'open-farming:seasons';
+function storedSeasons(): boolean {
+  try {
+    return localStorage.getItem(SEASONS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
 const DAYNIGHT_KEY = 'open-farming:daynight';
 function storedDayNight(): boolean {
   try {
@@ -219,6 +231,7 @@ export const useStore = create<Store>((set, get) => ({
   toasts: [],
   notices: [],
   dayNight: storedDayNight(),
+  seasons: storedSeasons(),
   celebration: null,
   encyclopediaEntry: { kind: 'crop', id: 'winterWheat' },
   devMode: storedDevMode(),
@@ -290,6 +303,15 @@ export const useStore = create<Store>((set, get) => ({
     set({ dayNight });
     try {
       localStorage.setItem(DAYNIGHT_KEY, dayNight ? '1' : '0');
+    } catch {
+      // private mode or blocked storage: the toggle still works for this visit
+    }
+  },
+  toggleSeasons() {
+    const seasons = !get().seasons;
+    set({ seasons });
+    try {
+      localStorage.setItem(SEASONS_KEY, seasons ? '1' : '0');
     } catch {
       // private mode or blocked storage: the toggle still works for this visit
     }
@@ -466,7 +488,7 @@ if (import.meta.env.DEV) {
         if (!r) return false;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' }));
-        a.download = `markland-farms-replay-${r.regionId}-${r.seed}-h${r.endHour}.json`;
+        a.download = `marklands-replay-${r.regionId}-${r.seed}-h${r.endHour}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
         return true;

@@ -41,7 +41,7 @@ export function TopBar() {
   const dayNight = useStore((s) => s.dayNight);
   return (
     <div className="topbar">
-      <div className="brand">🌾 Markland Farms</div>
+      <div className="brand">🌾 Marklands</div>
       <DateChip />
       <WeatherChip />
       <MoneyChip />
@@ -84,6 +84,7 @@ const MENU: { panel: PanelId; icon: string; label: string }[] = [
 /** The game menu: the encyclopedia, saves, settings and about, behind a single button at the end of the bar. */
 function GameMenu() {
   const panel = useStore((s) => s.panel);
+  const seasons = useStore((s) => s.seasons);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const inMenu = MENU.some((m) => m.panel === panel);
@@ -132,6 +133,12 @@ function GameMenu() {
               {m.label}
             </button>
           ))}
+          <hr className="menu-sep" />
+          <button role="menuitemcheckbox" aria-checked={seasons} title="Snow in winter, fresh green in spring, golden late summer, brown autumn" onClick={() => useStore.getState().toggleSeasons()}>
+            <span aria-hidden="true">{seasons ? '🍂' : '🌳'}</span>
+            Seasons on the map
+            <span className="menu-check" aria-hidden="true">{seasons ? '✓' : ''}</span>
+          </button>
         </div>
       )}
     </div>

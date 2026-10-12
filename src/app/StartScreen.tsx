@@ -65,7 +65,7 @@ function Brand() {
         🌾
       </span>
       <div>
-        <h1>Markland Farms</h1>
+        <h1>Marklands</h1>
         <p>A calm farming game on real Danish fields</p>
       </div>
     </header>
@@ -151,7 +151,7 @@ function AboutView({ onBack }: { onBack: () => void }) {
         <button className="btn ghost small" onClick={onBack}>
           ← Back
         </button>
-        <h2>About Markland Farms</h2>
+        <h2>About Marklands</h2>
       </header>
       <About />
     </>

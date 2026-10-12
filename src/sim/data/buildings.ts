@@ -123,7 +123,7 @@ export const FARMSTEAD = {
   workshopBreakdownShare: 0.5,
   /** Farmhand: extra working hours a day for your own machines, and the monthly wage. */
   extraHours: 2,
-  farmhandWage: 12_000,
+  farmhandWage: 8_000,
   /** Farm shop: eggs a day and honey (kg) a year sold at the gate for `premium` × the usual price; potatoes (t) a week at `potatoPremium` × market. */
   shopEggsPerDay: 150,
   shopHoneyKg: 150,

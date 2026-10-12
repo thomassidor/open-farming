@@ -9,6 +9,7 @@ import { allPatternIds, cropPatternId, directedPattern, drawPattern, hasRows, PA
 import { cobbles, driveGravel, gravel, roof } from './buildings';
 import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
 import { markerWaiting, markerYard } from './markers';
+import { snow } from './snow';
 import { BUS_BODY, CAR_BODIES, HIRE_COLOUR, HIRE_HARVESTER_COLOUR, LORRY_COLOURS, OWN_COLOUR, OWN_HARVESTER_COLOUR, VAN_BODIES } from './palette';
 import { IMPLEMENTS, TRAFFIC_PX_PER_M, VEHICLE_PX_PER_M, articulated, bus, car, combine, forageHarvester, lorry, milkTanker, rig, tractor, van, vehicleGlow, type ImplementType } from './vehicles';
 import type { Ctx, Shape } from './draw';
@@ -17,6 +18,7 @@ export { patternId, cropPatternId, directedPattern, patternDir } from './crops';
 export { BUILDING_PX_PER_M } from './buildings';
 export { CAR_GLOW } from './vehicles';
 export * from './palette';
+export { mix } from './draw';
 
 export type AssetGroup = 'texture' | 'vehicle' | 'implement' | 'animal' | 'building' | 'marker' | 'effect';
 
@@ -99,6 +101,7 @@ for (const t of Object.keys(BUILDINGS) as BuildingType[]) add(`bld-${t}`, 'build
 add('p-gravel', 'texture', gravel);
 add('p-cobbles', 'texture', cobbles);
 add('drive-gravel', 'texture', driveGravel);
+add('snow-cover', 'texture', snow);
 
 add('mk-waiting', 'marker', markerWaiting);
 add('mk-yard', 'marker', markerYard);

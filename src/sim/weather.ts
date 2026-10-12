@@ -28,7 +28,20 @@ export function rollWeather(w: World, month: number) {
   } else if (temp < -0.5) kind = 'frost';
   else kind = rand(w) < 0.5 ? 'sun' : 'cloud';
   const dryDays = kind === 'rain' || kind === 'storm' || kind === 'snow' ? 0 : w.weather.dryDays + 1;
-  w.weather = { kind, temp, dryDays, soilMoisture: nextMoisture(w.weather.soilMoisture ?? 0.5, kind) };
+  w.weather = { kind, temp, dryDays, soilMoisture: nextMoisture(w.weather.soilMoisture ?? 0.5, kind), snow: nextSnow(w.weather.snow ?? 0, kind, temp) };
+}
+
+/**
+ * Lying snow after a day of this weather: a snowfall adds a good layer, frost keeps it, and a
+ * mild day thaws it, faster the warmer it is and faster still in rain. Draws nothing from the
+ * world's stream, so it never changes the weather itself.
+ */
+export function nextSnow(cover: number, w: Weather, temp: number): number {
+  let c = cover;
+  if (w === 'snow') c += 0.45;
+  else if (temp > 0) c -= 0.12 * temp + (w === 'rain' || w === 'storm' ? 0.35 : 0);
+  c = Math.min(1, Math.max(0, c));
+  return c < 0.02 ? 0 : Math.round(c * 100) / 100;
 }
 
 /**

@@ -1,6 +1,6 @@
 # Architecture
 
-Markland Farms is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
+Marklands is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
 
 ```
              ┌──────────────────────────────── browser ─────────────────────────────────┐

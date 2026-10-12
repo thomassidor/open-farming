@@ -106,6 +106,11 @@ function migrate(s: Legacy): GameState {
     // Version 20: the crop plan (`Farm.plan`). It is optional, so older saves need nothing filled in.
     s.version = 20;
   }
+  if (s.version < 21) {
+    // Version 21: lying snow (`World.weather.snow`). Older games start with bare ground.
+    s.world.weather.snow ??= 0;
+    s.version = 21;
+  }
   // Commodities added in any version start empty.
   fillCommodities(s as GameState);
   return s as GameState;
@@ -152,7 +157,7 @@ export function exportSave(s: GameState) {
   const blob = new Blob([serialize(s)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `markland-farms-${s.world.regionId}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `marklands-${s.world.regionId}-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

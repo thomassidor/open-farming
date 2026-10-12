@@ -4,6 +4,7 @@ import type { Map as MLMap } from 'maplibre-gl';
 import { PUBLIC_ROADS } from '../geo/roadKinds';
 import { BUILDING_PX_PER_M, CAR_GLOW, RIVAL_COLOURS } from '../assets';
 import { addNightLayers } from './night';
+import { addSeasonLayers } from './season';
 import { OUTSIDE_DIM } from './outside';
 import { CAR_BOOST, HEDGE_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
 import { HEDGE } from '../sim/data';
@@ -268,4 +269,5 @@ export function addLayers(m: MLMap, lat: number) {
   m.addLayer({ id: 'markers', type: 'symbol', source: 'markers', layout: markerLayout });
 
   addNightLayers(m, lat, 'ghost', 'traffic', carScale(CAR_GLOW.metresPerPx));
+  addSeasonLayers(m, 'outside', 'fields-outline');
 }

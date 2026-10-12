@@ -49,18 +49,18 @@ export interface MachineDef {
 }
 
 export const MACHINES: Record<MachineType, MachineDef> = {
-  tractorSmall: { type: 'tractorSmall', name: 'Small tractor', price: 420_000, capacity: 1, needsTractor: false, tractor: true, sprite: 'tractor', width: 0 },
-  tractorLarge: { type: 'tractorLarge', name: 'Large tractor', price: 950_000, capacity: 1.7, needsTractor: false, tractor: true, sprite: 'tractor', width: 0 },
-  plow: { type: 'plow', name: 'Plough', price: 75_000, capacity: 1.2, needsTractor: true, sprite: 'tractor', width: 3 },
-  seeder: { type: 'seeder', name: 'Seed drill', price: 95_000, capacity: 2.4, needsTractor: true, sprite: 'tractor', width: 4 },
-  mower: { type: 'mower', name: 'Mower', price: 55_000, capacity: 2.5, needsTractor: true, sprite: 'tractor', width: 3 },
-  combine: { type: 'combine', name: 'Combine harvester', price: 1_250_000, capacity: 2, needsTractor: false, sprite: 'combine', width: 6 },
-  potatoHarvester: { type: 'potatoHarvester', name: 'Root harvester', price: 320_000, capacity: 0.6, needsTractor: true, sprite: 'tractor', width: 3 },
-  spreader: { type: 'spreader', name: 'Spreader', price: 60_000, capacity: 6, needsTractor: true, sprite: 'tractor', width: 12 },
-  baler: { type: 'baler', name: 'Baler', price: 180_000, capacity: 2, needsTractor: true, sprite: 'tractor', width: 3 },
-  sprayer: { type: 'sprayer', name: 'Field sprayer', price: 140_000, capacity: 10, needsTractor: true, sprite: 'tractor', width: 24 },
-  weeder: { type: 'weeder', name: 'Row hoe', price: 70_000, capacity: 3, needsTractor: true, sprite: 'tractor', width: 6 },
-  forageHarvester: { type: 'forageHarvester', name: 'Forage harvester', price: 1_100_000, capacity: 2.5, needsTractor: false, sprite: 'combine', width: 6 },
+  tractorSmall: { type: 'tractorSmall', name: 'Small tractor', price: 180_000, capacity: 1, needsTractor: false, tractor: true, sprite: 'tractor', width: 0 },
+  tractorLarge: { type: 'tractorLarge', name: 'Large tractor', price: 550_000, capacity: 1.7, needsTractor: false, tractor: true, sprite: 'tractor', width: 0 },
+  plow: { type: 'plow', name: 'Plough', price: 35_000, capacity: 1.2, needsTractor: true, sprite: 'tractor', width: 3 },
+  seeder: { type: 'seeder', name: 'Seed drill', price: 45_000, capacity: 2.4, needsTractor: true, sprite: 'tractor', width: 4 },
+  mower: { type: 'mower', name: 'Mower', price: 40_000, capacity: 2.5, needsTractor: true, sprite: 'tractor', width: 3 },
+  combine: { type: 'combine', name: 'Combine harvester', price: 750_000, capacity: 2, needsTractor: false, sprite: 'combine', width: 6 },
+  potatoHarvester: { type: 'potatoHarvester', name: 'Root harvester', price: 220_000, capacity: 0.6, needsTractor: true, sprite: 'tractor', width: 3 },
+  spreader: { type: 'spreader', name: 'Spreader', price: 40_000, capacity: 6, needsTractor: true, sprite: 'tractor', width: 12 },
+  baler: { type: 'baler', name: 'Baler', price: 110_000, capacity: 2, needsTractor: true, sprite: 'tractor', width: 3 },
+  sprayer: { type: 'sprayer', name: 'Field sprayer', price: 90_000, capacity: 10, needsTractor: true, sprite: 'tractor', width: 24 },
+  weeder: { type: 'weeder', name: 'Row hoe', price: 45_000, capacity: 3, needsTractor: true, sprite: 'tractor', width: 6 },
+  forageHarvester: { type: 'forageHarvester', name: 'Forage harvester', price: 650_000, capacity: 2.5, needsTractor: false, sprite: 'combine', width: 6 },
 };
 
 /** Implement needed per job. Harvest depends on the crop. */
@@ -90,14 +90,14 @@ export const CONTRACTOR_PER_HA: Record<JobKind, number> = {
   plow: 750,
   sow: 500,
   harvest: 1200,
-  mow: 450,
+  mow: 700, // mowing and baling
   spread: 350,
   spray: 150,
   weed: 250,
 };
 export const CONTRACTOR_POTATO_HARVEST_PER_HA = 3000;
-/** Own machines: fuel and wear per hectare. */
-export const OWN_COST_PER_HA = 160;
+/** Own machines: fuel per hectare (wear is paid in repairs). */
+export const OWN_COST_PER_HA = 100;
 /**
  * Driving machines out to a field. The road speed is in game terms, well below a real tractor's,
  * so the trip takes long enough to watch at normal game speed.
