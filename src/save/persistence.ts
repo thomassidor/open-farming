@@ -46,8 +46,9 @@ export function restore(raw: unknown): GameState {
  * runs once at the end (see `backfill`).
  */
 function migrate(s: GameState): GameState {
-  // The very first saves carried no version number.
+  // The very first saves carried no version number, nor a region: they are all Kirke Hyllinge.
   s.version ??= 1;
+  s.regionId ??= 'kirke-hyllinge';
   s.flags ??= {};
   s.ledger ??= {};
   const before = s.version;
