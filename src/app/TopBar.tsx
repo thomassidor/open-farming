@@ -4,7 +4,8 @@ import { formatMoney } from '../sim/economy';
 import { WEATHER_ICON } from '../sim/weather';
 import { standings } from '../sim/rivals';
 import { LEVELS, levelProgress } from '../sim/progress';
-import { SPEED_LABELS, SPEEDS, useStore, useGame } from './store';
+import { shallow } from 'zustand/shallow';
+import { SPEED_LABELS, SPEEDS, useStore, useGameSelector } from './store';
 
 const SEASON_ICON = { winter: '❄️', spring: '🌱', summer: '🌻', autumn: '🍂' };
 
@@ -32,29 +33,19 @@ function SpeedIcon({ speed }: { speed: number }) {
 }
 
 export function TopBar() {
-  const g = useGame();
+  // The bar itself only cares whether there are neighbours; the clock, weather and money
+  // re-render on their own, so the buttons around them stay put while the game runs.
+  const hasRivals = useGameSelector((g) => g.rivals.length > 0);
   const speed = useStore((s) => s.speed);
   const dayNight = useStore((s) => s.dayNight);
   const panel = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
-  const d = toDate(g.hour);
-  const night = d.hour < 6 || d.hour >= 21;
   return (
     <div className="topbar">
       <div className="brand">🌾 Open Farming</div>
-      <div className="date" title={season(d.month)}>
-        <span>{SEASON_ICON[season(d.month)]}</span>
-        <span className="date-text">{formatDate(g.hour)}</span>
-        {/* Always takes its space, so the bar doesn't change width at dusk. */}
-        <span className={night ? '' : 'invisible'} title="Night: field work rests until morning">
-          🌙
-        </span>
-      </div>
-      <div className="weather" title={`${g.weather.kind} · soil ${soilLabel(g.weather.soilMoisture)}`}>
-        {WEATHER_ICON[g.weather.kind]} {Math.round(g.weather.temp)}°C
-        {g.weather.soilMoisture > WET_SOIL.work && <span title="The ground is waterlogged: no ploughing or sowing until it dries"> 💧</span>}
-      </div>
-      <div className={`money ${g.money < 0 ? 'neg' : ''}`}>{formatMoney(g.money)}</div>
+      <DateChip />
+      <WeatherChip />
+      <MoneyChip />
       <div className="speeds" role="group" aria-label="Game speed">
         {SPEEDS.map((_, i) => (
           <button
@@ -77,7 +68,7 @@ export function TopBar() {
         {dayNight ? '🌗' : '☀️'}
       </button>
       <LevelChip />
-      {g.rivals.length > 0 && <RankChip />}
+      {hasRivals && <RankChip />}
       {/* Housekeeping lives up here; the dock is for running the farm. */}
       <div className="bar-tools">
         <button className={`tool-btn ${panel === 'saves' ? 'on' : ''}`} title="Saves" aria-label="Saves" onClick={() => setPanel('saves')}>
@@ -91,6 +82,42 @@ export function TopBar() {
   );
 }
 
+/** Today's date and hour, with a moon at night. */
+function DateChip() {
+  const hour = useGameSelector((g) => g.hour);
+  const d = toDate(hour);
+  const night = d.hour < 6 || d.hour >= 21;
+  return (
+    <div className="date" title={season(d.month)}>
+      <span>{SEASON_ICON[season(d.month)]}</span>
+      <span className="date-text">{formatDate(hour)}</span>
+      {/* Always takes its space, so the bar doesn't change width at dusk. */}
+      <span className={night ? '' : 'invisible'} title="Night: field work rests until morning">
+        🌙
+      </span>
+    </div>
+  );
+}
+
+/** The day's weather, and a drop when the ground is too wet to work. */
+function WeatherChip() {
+  const w = useGameSelector(
+    (g) => ({ kind: g.weather.kind, temp: Math.round(g.weather.temp), soil: soilLabel(g.weather.soilMoisture), wet: g.weather.soilMoisture > WET_SOIL.work }),
+    shallow,
+  );
+  return (
+    <div className="weather" title={`${w.kind} · soil ${w.soil}`}>
+      {WEATHER_ICON[w.kind]} {w.temp}°C
+      {w.wet && <span title="The ground is waterlogged: no ploughing or sowing until it dries"> 💧</span>}
+    </div>
+  );
+}
+
+function MoneyChip() {
+  const money = useGameSelector((g) => Math.round(g.money));
+  return <div className={`money ${money < 0 ? 'neg' : ''}`}>{formatMoney(money)}</div>;
+}
+
 /** "dry", "moist", "wet" or "waterlogged" */
 function soilLabel(m: number): string {
   return m > WET_SOIL.work ? 'waterlogged' : m > 0.6 ? 'wet' : m > 0.25 ? 'moist' : 'dry';
@@ -98,10 +125,9 @@ function soilLabel(m: number): string {
 
 /** The farm level, with a ring filling towards the next one. Opens the farm book. */
 function LevelChip() {
-  const g = useGame();
   const panel = useStore((s) => s.panel);
-  const p = g.progress;
-  const deg = Math.round(levelProgress(g) * 360);
+  const p = useGameSelector((g) => ({ level: g.progress.level, points: g.progress.points, deg: Math.round(levelProgress(g) * 360) }), shallow);
+  const deg = p.deg;
   return (
     <button
       className={`tool-btn level-chip ${panel === 'progress' ? 'on' : ''}`}
@@ -120,15 +146,16 @@ const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th'];
 
 /** Where your farm stands among the neighbours. Opens the leaderboard. */
 function RankChip() {
-  const g = useGame();
   const panel = useStore((s) => s.panel);
-  const rows = standings(g);
-  const rank = rows.findIndex((r) => r.id === 'player');
-  const won = g.race?.winner;
-  const title = won ? (won === 'player' ? 'You won the race' : `${rows.find((r) => r.id === won)?.name} won the race`) : `Race to ${formatMoney(g.race?.target ?? 0)}`;
+  const r = useGameSelector((g) => {
+    const rows = standings(g);
+    const won = g.race?.winner;
+    const title = won ? (won === 'player' ? 'You won the race' : `${rows.find((x) => x.id === won)?.name} won the race`) : `Race to ${formatMoney(g.race?.target ?? 0)}`;
+    return { rank: rows.findIndex((x) => x.id === 'player'), of: rows.length, won: won === 'player', title };
+  }, shallow);
   return (
-    <button className={`tool-btn rank ${panel === 'rivals' ? 'on' : ''}`} title={`${title}. Open the neighbours`} onClick={() => useStore.getState().setPanel('rivals')}>
-      {won === 'player' ? '🏆' : '🏁'} {ORDINAL[rank]} of {rows.length}
+    <button className={`tool-btn rank ${panel === 'rivals' ? 'on' : ''}`} title={`${r.title}. Open the neighbours`} onClick={() => useStore.getState().setPanel('rivals')}>
+      {r.won ? '🏆' : '🏁'} {ORDINAL[r.rank]} of {r.of}
     </button>
   );
 }

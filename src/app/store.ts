@@ -1,3 +1,4 @@
+import { useRef, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import type { BuildingType } from '../sim/data';
 import type { GameState, LogEntry } from '../sim/state';
@@ -39,7 +40,10 @@ interface Store {
   pendingGame: GameState | null;
   game: GameState | null;
   map: MapView | null;
-  /** Bumped whenever the game state changes, so components re-render. */
+  /**
+   * Bumped whenever the game state changes, so components re-render: at once after a player
+   * action, and at most about ten times a second while the clock runs (see `loop.ts`).
+   */
   rev: number;
   speed: number;
   selectedFieldId: string | null;
@@ -57,7 +61,7 @@ interface Store {
   celebration: Celebration | null;
 
   bump(): void;
-  /** Run a command against the game state; shows its error as a toast. */
+  /** Run a command against the game state; shows its error as a toast. A failed command changes nothing, so only success re-renders. */
   act(fn: (s: GameState) => string | null): boolean;
   toast(msg: string, kind?: Toast['kind']): void;
   notify(msg: string, fieldId?: string): void;
@@ -118,9 +122,12 @@ export const useStore = create<Store>((set, get) => ({
     const g = get().game;
     if (!g) return false;
     const err = fn(g);
-    if (err) get().toast(err, 'error');
+    if (err) {
+      get().toast(err, 'error');
+      return false;
+    }
     get().bump();
-    return !err;
+    return true;
   },
   notify(msg, fieldId) {
     set((s) => ({ notices: [...s.notices, { id: toastId++, msg, fieldId }] }));
@@ -184,6 +191,29 @@ export const useStore = create<Store>((set, get) => ({
 export function useGame(): GameState {
   useStore((s) => s.rev);
   return useStore.getState().game!;
+}
+
+/**
+ * Read one value from the game, re-rendering only when it changes (by `isEqual`, default
+ * `Object.is`). Cheaper than `useGame()` for small, hot bits of the HUD such as the money or
+ * the date, which otherwise re-render with every revision. Meant for components shown while a game is loaded.
+ */
+export function useGameSelector<T>(fn: (g: GameState) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
+  // The game is mutated in place, so the revision (and the game object) says when to look again.
+  const cache = useRef<{ rev: number; game: GameState | null; fn: (g: GameState) => T; value: T } | null>(null);
+  const snapshot = () => {
+    const { rev, game } = useStore.getState();
+    const c = cache.current;
+    if (c && c.rev === rev && c.game === game && c.fn === fn) return c.value;
+    // Closing the game reaches subscribers just before they unmount: keep showing the last value.
+    if (!game) return c ? c.value : (undefined as T);
+    const value = fn(game);
+    // Keep the old value when it is equal, so React sees no change and skips the render.
+    const keep = c !== null && isEqual(c.value, value);
+    cache.current = { rev, game, fn, value: keep ? c.value : value };
+    return cache.current.value;
+  };
+  return useSyncExternalStore(useStore.subscribe, snapshot);
 }
 
 // Handy for debugging and automated browser checks.

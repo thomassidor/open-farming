@@ -8,8 +8,10 @@ import { useGame, useStore } from '../store';
 import { TextureSwatch, t1 } from '../ui';
 import { patternId } from '../../assets';
 
+type Readiness = { rank: number; label: string };
+
 /** What a field without work under way is ready for; lower comes first in the list. */
-function readiness(g: GameState, f: FieldState): { rank: number; label: string } | null {
+function readiness(g: GameState, f: FieldState): Readiness | null {
   if (f.jobId) return null;
   // With animals on it, a field is a pasture: only bare ground needs you (to sow grass for them).
   if (grazersText(g, f)) return f.status === 'stubble' || f.status === 'plowed' ? { rank: 1, label: 'Sow grass for the animals' } : null;
@@ -31,14 +33,14 @@ function openField(id: string) {
 export function FieldsPanel() {
   const g = useGame();
   const selected = useStore((s) => s.selectedFieldId);
-  const fields = Object.values(g.fields).sort((a, b) => {
-    const ra = readiness(g, a)?.rank ?? 9, rb = readiness(g, b)?.rank ?? 9;
-    return ra - rb || Number(a.id.slice(1)) - Number(b.id.slice(1));
-  });
+  // Worked out once per field, not on every comparison.
+  const ready = new Map(Object.values(g.fields).map((f) => [f.id, readiness(g, f)]));
+  const rank = (f: FieldState) => ready.get(f.id)?.rank ?? 9;
+  const fields = Object.values(g.fields).sort((a, b) => rank(a) - rank(b) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   const ha = (list: FieldState[]) => list.reduce((t, f) => t + f.ha, 0);
   const owned = fields.filter((f) => f.tenure === 'owned');
   const leased = fields.filter((f) => f.tenure !== 'owned');
-  const waiting = fields.filter((f) => (readiness(g, f)?.rank ?? 9) < 3).length;
+  const waiting = fields.filter((f) => rank(f) < 3).length;
 
   return (
     <>
@@ -49,16 +51,15 @@ export function FieldsPanel() {
       </p>
       <ul className="field-list">
         {fields.map((f) => (
-          <FieldRow key={f.id} g={g} f={f} on={f.id === selected} />
+          <FieldRow key={f.id} g={g} f={f} ready={ready.get(f.id) ?? null} on={f.id === selected} />
         ))}
       </ul>
     </>
   );
 }
 
-function FieldRow({ g, f, on }: { g: GameState; f: FieldState; on: boolean }) {
+function FieldRow({ g, f, ready, on }: { g: GameState; f: FieldState; ready: Readiness | null; on: boolean }) {
   const { steps, text, wait } = progressOf(g, f);
-  const ready = readiness(g, f);
   const reminder = g.reminders.find((r) => r.fieldId === f.id);
   const growing = f.status === 'growing' || f.status === 'ripe';
   const herds = g.herds.filter((h) => h.location.kind === 'field' && h.location.id === f.id);
