@@ -44,7 +44,7 @@ Open Farming is a static single-page app with no backend. Everything runs in the
 1. `loadRegion('village-a')` fetches `public/data/regions/village-a.json`, builds `region.info` (`FieldInfo` per field, including perimeter) and `region.feature` (GeoJSON per field id).
 2. `new MapView(container, region, activeProvider(), callbacks)` creates the map, registers every sprite and texture, and adds all sources and layers (`setup()`).
 3. When the map is ready, the store gets `{ region, map }` and `startLoop()` begins.
-4. `StartScreen` either creates a game with `newGame()` (then the player picks a home field and calls `startFarm`) or loads a save.
+4. `StartScreen` either creates a game with `newGame(regionId, Date.now() % 2 ** 31, difficulty)` (then the player picks a home field and calls `startFarm`) or loads a save.
 
 ### Each animation frame (`app/loop.ts`)
 1. Accumulate `dt × SPEEDS[speed]` game hours; run `tickHour(g)` for each whole hour (capped at 200 per frame).
@@ -77,10 +77,15 @@ UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mut
 
 | File | What to know |
 |---|---|
-| `sim/data.ts` | **All content and balance numbers**: crops, commodities, machines, species, buildings, economy. Start here to tune the game. |
-| `sim/state.ts` | Types for the whole save, `newGame()`, `nextId()`, `log()` (keeps the last 120 entries). |
+| `sim/data/` | **All content and balance numbers**, one file per topic (`difficulty`, `crops`, `soil`, `market`, `machines`, `animals`, `buildings`, `ledger`, `progression`), re-exported from `data/index.ts`. Start here to tune the game. |
+| `sim/state.ts` | Types for the whole save, `newGame(regionId, seed, difficulty)`, `fillCommodities()`, `nextId()`, `log()` (keeps the last 120 entries). |
 | `sim/commands.ts` | Every player action except field work: buy or lease land, fence, buildings, machines, animals, market, loans. |
 | `sim/jobs.ts` | Field work: `jobBlocker`, `quoteJob` (own machines or contractor), `startJob`, hourly progress, completion. |
+| `sim/crops.ts`, `sim/fields.ts` | Growth, yield, rotation and `harvestField` (shared with the neighbours); `makeField` for a newly acquired field. |
+| `sim/economy.ts`, `sim/finance.ts` | Money (`addMoney`), market, storage, land, loans, contractor prices, machine values; the statement, net worth and `yearResult`. |
+| `sim/progress.ts` | The farm book's rules; its content is in `data/progression.ts`. |
+| `sim/query.ts`, `sim/labels.ts` | Small read-only helpers (`farmHa`, `animalCount`, `hiveCount`, `fieldLabel`) and display-only words and icons (`stageLabel`, `offerText`, `WEATHER_ICON`, `JOB_LABEL`, `inBloom`). |
+| `save/persistence.ts` | IndexedDB slots, export and import; `restore()` validates and `migrate()` upgrades old saves. |
 | `map/MapView.ts` | The MapLibre wrapper: layer setup, `syncFarm`, `frame`, interaction, placement ghost, animal behaviour. |
 | `geo/fieldLanes.ts` | Driving routes for field work, which stay inside the field. See [map-rendering.md](map-rendering.md). |
 | `app/store.ts` | Zustand store, speeds, `act()`, toasts, day/night toggle. Dev builds expose `window.__of` and `window.__ofsim`. |
