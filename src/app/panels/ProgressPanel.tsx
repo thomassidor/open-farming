@@ -86,8 +86,8 @@ export function ProgressPanel() {
       </div>
       {tab === 'tree' ? (
         <>
-          <NodeDetail g={g} id={picked} />
           <Tree g={g} picked={picked} onPick={setPicked} />
+          <NodeDetail g={g} id={picked} />
         </>
       ) : (
         <Milestones g={g} />
@@ -267,15 +267,16 @@ function NodeDetail({ g, id }: { g: GameView; id: NodeId | 'basics' }) {
             </li>
           ))}
         </ul>
-        {n && !learned && (
-          <div className="learn-row">
-            <button className="btn primary small" disabled={!!blocker} onClick={() => send({ type: 'learnNode', node: n.id })}>
-              Learn · {n.cost} know-how
-            </button>
-            {blocker && <span className="warn small">{blocker}</span>}
-          </div>
-        )}
       </div>
+      {n && !learned && (
+        <div className="learn-col">
+          <button className={`btn primary learn-btn ${blocker ? '' : 'ready'}`} disabled={!!blocker} onClick={() => send({ type: 'learnNode', node: n.id })}>
+            Learn
+            <Cost n={n.cost} />
+          </button>
+          {blocker && <span className="warn small">{blocker}</span>}
+        </div>
+      )}
     </div>
   );
 }
