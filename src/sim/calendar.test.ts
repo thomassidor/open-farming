@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { darkness, sunElevation } from './calendar';
+import { SEASON_MONTHS, darkness, inMonths, inWindow, sunElevation, toDate } from './calendar';
+import { CROPS } from './data';
 
 const LAT = 55.7;
 /** Game hour for a date in year 1 (the game starts 1 March 00:00). */
@@ -34,5 +35,34 @@ describe('sunset', () => {
     expect(Math.abs(sunset(3, 1) - (17 + 47 / 60))).toBeLessThan(0.17); // 17:47
     expect(Math.abs(sunset(6, 21) - (22 + 0 / 60))).toBeLessThan(0.17); // 22:00 summer time
     expect(Math.abs(sunset(12, 21) - (15 + 41 / 60))).toBeLessThan(0.17); // 15:41
+  });
+});
+
+describe('calendar', () => {
+  it('starts on 1 March, year 1', () => {
+    const d = toDate(6);
+    expect(d).toMatchObject({ year: 1, month: 3, day: 1, hour: 6 });
+  });
+
+  it('has no leap days, so sow windows keep their dates every year', () => {
+    const day = (n: number) => toDate(n * 24 + 12);
+    // 1 March of year 2 is 365 days after the start; 5 May is 65 days after that
+    expect(day(364)).toMatchObject({ year: 2, month: 2, day: 28 });
+    expect(day(365)).toMatchObject({ year: 2, month: 3, day: 1 });
+    const may5 = day(365 + 65);
+    expect(may5).toMatchObject({ year: 2, month: 5, day: 5, dayOfYear: 125 });
+    expect(inWindow(may5.dayOfYear, CROPS.springBarley.sowWindow)).toBe(true);
+  });
+});
+
+describe('month ranges', () => {
+  const months = (r: { from: number; to: number }) => Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => inMonths(m, r));
+
+  it('wrap the new year and keep each rule its own months', () => {
+    expect(months(SEASON_MONTHS.dormant)).toEqual([1, 2, 11, 12]);
+    expect(months(SEASON_MONTHS.housing)).toEqual([1, 2, 3, 11, 12]);
+    expect(months(SEASON_MONTHS.grassGrowth)).toEqual([4, 5, 6, 7, 8, 9, 10]);
+    expect(months(SEASON_MONTHS.summer)).toEqual([5, 6, 7, 8]);
+    expect(months(SEASON_MONTHS.earlySummer)).toEqual([5, 6, 7]);
   });
 });

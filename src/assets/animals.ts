@@ -1,6 +1,5 @@
 // Farm animals seen from above, pointing north (head at the top), lit from the north-west.
-import { circle, ellipse, hash, mix, noShadow, shadow, type Ctx } from './draw';
-import type { Shape } from './vehicles';
+import { SHADOWS, circle, ellipse, hash, mix, noShadow, shadow, type Ctx, type Shape } from './draw';
 
 type P = [number, number];
 
@@ -66,10 +65,7 @@ function body(g: Ctx, trace: () => void, fill: string, inside?: () => void) {
 /** Like `body`, with only a faint shadow: heads lie over the neck, and a full shadow draws a collar. */
 function headOn(g: Ctx, trace: () => void, fill: string, inside: () => void) {
   g.save();
-  g.shadowColor = 'rgba(0,0,0,0.25)';
-  g.shadowBlur = 1;
-  g.shadowOffsetX = 0.5;
-  g.shadowOffsetY = 0.5;
+  shadow(g, SHADOWS.faint);
   trace();
   g.fillStyle = fill;
   g.fill();

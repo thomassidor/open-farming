@@ -2,18 +2,13 @@
 // machine depot, and road routes out to each field. Pure geometry; the sim only stores the result.
 import type { FeatureCollection, Polygon } from 'geojson';
 import { TRAVEL } from '../sim/data';
-import type { GameState } from '../sim/state';
+import type { Farm, Trip } from '../sim/state';
 import { buildingDensity } from './density';
 import { fieldPath, pathPoint, type FieldPath } from './fieldLanes';
-import type { XY } from './local';
+import { metresPerDeg, type XY } from './local';
+import { ringArea, ringCentre } from './polygon';
 import type { Region } from './region';
 import { RoadNet, type Polyline } from './roads';
-
-/** A trip as `startJob` takes it: where the machines set off from and how long they drive. */
-export interface Trip {
-  from: XY;
-  hours: number;
-}
 
 /** Buildings closer than this belong to the same yard. */
 const YARD_LINK_M = 45;
@@ -33,19 +28,12 @@ const MAX_YARDS = 3;
  * OSM has no tag for "machine contractor", so big sheds in open country stand in for one.
  */
 export function contractorYards(buildings: FeatureCollection<Polygon>, bbox: [number, number, number, number], net: RoadNet): XY[] {
-  const lat = (bbox[1] + bbox[3]) / 2;
-  const kx = Math.cos((lat * Math.PI) / 180) * 111_320, ky = 110_540;
+  const [kx, ky] = metresPerDeg((bbox[1] + bbox[3]) / 2);
   const town = buildingDensity(buildings, bbox);
   const items = buildings.features.map((b) => {
     const ring = b.geometry.coordinates[0];
-    let cx = 0, cy = 0, a = 0;
-    for (let i = 0; i < ring.length - 1; i++) {
-      cx += ring[i][0];
-      cy += ring[i][1];
-      a += (ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]) * kx * ky;
-    }
-    const n = Math.max(1, ring.length - 1);
-    return { c: [cx / n, cy / n] as XY, area: Math.abs(a) / 2 };
+    const c = ringCentre(ring);
+    return { c, area: ringArea(ring, kx, ky, c) };
   });
 
   // Union buildings whose centres are close, using a grid so this stays linear.
@@ -118,11 +106,11 @@ export class Dispatch {
   }
 
   /** Where the farm keeps its machines: the machine shed nearest the field, else the farmhouse. */
-  depot(s: GameState, fieldId: string): XY | null {
+  depot(farm: Readonly<Farm>, fieldId: string): XY | null {
     const to = this.fieldPath(fieldId)?.coords[0];
     if (!to) return null;
-    const sheds = s.buildings.filter((b) => b.type === 'machineShed');
-    const pool = sheds.length ? sheds : s.buildings.filter((b) => b.type === 'farmhouse');
+    const sheds = farm.buildings.filter((b) => b.type === 'machineShed');
+    const pool = sheds.length ? sheds : farm.buildings.filter((b) => b.type === 'farmhouse');
     let best: XY | null = null;
     for (const b of pool) if (!best || this.net.dist([b.lon, b.lat], to) < this.net.dist(best, to)) best = [b.lon, b.lat];
     return best;
@@ -149,8 +137,8 @@ export class Dispatch {
   }
 
   /** The trip for a new job, or null when there is nowhere to set off from (no farmhouse yet). */
-  plan(s: GameState, fieldId: string, contractor: boolean): Trip | null {
-    const from = contractor ? this.yard(fieldId) : this.depot(s, fieldId);
+  plan(farm: Readonly<Farm>, fieldId: string, contractor: boolean): Trip | null {
+    const from = contractor ? this.yard(fieldId) : this.depot(farm, fieldId);
     const r = from && this.route(from, fieldId);
     if (!from || !r) return null;
     return { from, hours: TRAVEL.setupHours + r.length / 1000 / TRAVEL.kmPerHour };

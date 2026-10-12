@@ -23,7 +23,12 @@ export function buildingFootprint(b: Building): Polygon {
   return footprint(b.type, b.lon, b.lat, b.rotation);
 }
 
-/** Returns the owned field id the footprint fits in, or an error message. */
+/**
+ * Returns the owned field id the footprint fits in, or an error message.
+ *
+ * The map's placement mode runs this to colour the ghost, and `apply` runs it again for every
+ * placeBuilding or moveBuilding command, through `regionContext` (`geo/context.ts`).
+ */
 export function validatePlacement(
   region: Region,
   ownedFieldIds: string[],
@@ -47,7 +52,7 @@ export function validatePlacement(
   }
   const box = turf.bbox(fp);
   for (const r of region.roads.features) {
-    const rb = r.bbox ?? (r.bbox = turf.bbox(r));
+    const rb = r.bbox ?? turf.bbox(r); // precomputed by loadRegion
     if (rb[2] < box[0] || rb[0] > box[2] || rb[3] < box[1] || rb[1] > box[3]) continue;
     if (turf.booleanIntersects(fp, r)) return { error: 'You cannot build on a road.' };
   }

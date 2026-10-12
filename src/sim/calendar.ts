@@ -2,8 +2,11 @@ import type { Window } from './data';
 
 /**
  * The game starts on 1 March of year 1. Every game year has 365 days (laid out like 2027),
- * so the day-of-year sow windows in data.ts mean the same dates every year.
+ * so the day-of-year sow windows in data/crops.ts mean the same dates every year.
  */
+/** Hours in a day. */
+export const DAY = 24;
+
 const START_DAY = 59; // days from 1 January to 1 March
 const START_WEEKDAY = 1; // 1 March 2027 was a Monday
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -89,6 +92,36 @@ export function formatWindow(w: Window): string {
   return `${f(w.from)} – ${f(w.to)}`;
 }
 
+/** A span of months, inclusive; one with `from` after `to` wraps the new year. */
+export interface MonthRange {
+  from: number;
+  to: number;
+}
+
+/** True if `month` (1-12) falls in the range. */
+export function inMonths(month: number, r: MonthRange): boolean {
+  return r.from <= r.to ? month >= r.from && month <= r.to : month >= r.from || month <= r.to;
+}
+
+/**
+ * The farming year's named stretches of months. They overlap on purpose: each rule uses the one
+ * that fits it, so check which before reusing one.
+ */
+export const SEASON_MONTHS = {
+  /** November to February: crops barely grow. */
+  dormant: { from: 11, to: 2 },
+  /** November to March: no grass to speak of, and dairy animals want a roof over their heads. */
+  housing: { from: 11, to: 3 },
+  /** April to October: grass grows back after grazing and mowing. */
+  grassGrowth: { from: 4, to: 10 },
+  /** May to August: a long dry spell is a drought, and disease spreads on damp days. */
+  summer: { from: 5, to: 8 },
+  /** May to July: insects break out in warm weather, and bees forage. */
+  earlySummer: { from: 5, to: 7 },
+  /** April to October: Danish summer time, approximated by month. */
+  summerTime: { from: 4, to: 10 },
+} satisfies Record<string, MonthRange>;
+
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 export function season(month: number): Season {
   if (month <= 2 || month === 12) return 'winter';
@@ -110,7 +143,7 @@ export function isWorkHour(h: number) {
 export function sunElevation(hour: number, lat: number, lon = 11.9): number {
   const d = toDate(hour);
   const clock = d.hour + (hour - Math.floor(hour));
-  const summerTime = d.month >= 4 && d.month <= 10;
+  const summerTime = inMonths(d.month, SEASON_MONTHS.summerTime);
   // equation of time: the sun runs up to ~16 minutes early or late over the year
   const b = (2 * Math.PI * (d.dayOfYear - 81)) / 364;
   const eotMin = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);

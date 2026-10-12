@@ -10,15 +10,13 @@ import {
   NODE_IDS,
   isLearned,
   learnBlocker,
-  learnNode,
   levelProgress,
   unlocksOf,
   type Branch,
   type NodeDef,
   type NodeId,
 } from '../../sim/progress';
-import type { GameState } from '../../sim/state';
-import { useGame, useStore } from '../store';
+import { useGame, useStore, type GameView } from '../store';
 import { Bar, NodeArtView, UnlockArt } from '../ui';
 
 /** Tree layout, in px: one column per depth, one row per lane slot. */
@@ -58,10 +56,11 @@ const MILESTONE_ICON: Record<string, string> = {
 
 type NodeState = 'learned' | 'ready' | 'short' | 'locked';
 
-function nodeState(g: GameState, id: NodeId): NodeState {
-  if (isLearned(g, id)) return 'learned';
-  if (TREE[id].requires.some((r) => !isLearned(g, r))) return 'locked';
-  return g.progress.points >= TREE[id].cost ? 'ready' : 'short';
+function nodeState(g: GameView, id: NodeId): NodeState {
+  const { farm } = g;
+  if (isLearned(farm, id)) return 'learned';
+  if (TREE[id].requires.some((r) => !isLearned(farm, r))) return 'locked';
+  return farm.progress.points >= TREE[id].cost ? 'ready' : 'short';
 }
 
 const centre = (x: number, y: number) => ({
@@ -71,6 +70,7 @@ const centre = (x: number, y: number) => ({
 
 export function ProgressPanel() {
   const g = useGame();
+  const { farm } = g;
   const [tab, setTab] = useState<'tree' | 'milestones'>('tree');
   const [picked, setPicked] = useState<NodeId | 'basics'>(() => NODE_IDS.find((id) => nodeState(g, id) === 'ready') ?? 'basics');
   return (
@@ -81,7 +81,7 @@ export function ProgressPanel() {
           Farm book
         </button>
         <button className={`tab ${tab === 'milestones' ? 'on' : ''}`} onClick={() => setTab('milestones')}>
-          Milestones {Object.keys(g.progress.milestones).length}/{MILESTONES.length}
+          Milestones {Object.keys(farm.progress.milestones).length}/{MILESTONES.length}
         </button>
       </div>
       {tab === 'tree' ? (
@@ -96,8 +96,9 @@ export function ProgressPanel() {
   );
 }
 
-function LevelHeader({ g }: { g: GameState }) {
-  const p = g.progress;
+function LevelHeader({ g }: { g: GameView }) {
+  const { farm } = g;
+  const p = farm.progress;
   const top = p.level >= LEVELS.length;
   return (
     <div className="level-head">
@@ -106,7 +107,7 @@ function LevelHeader({ g }: { g: GameState }) {
       </div>
       <div className="level-info">
         <strong>{LEVELS[p.level - 1].title}</strong>
-        <Bar value={levelProgress(g)} color="var(--gold)" />
+        <Bar value={levelProgress(farm)} color="var(--gold)" />
         <span className="muted small">
           {top ? 'The top level. Well farmed!' : `${p.earned} / ${LEVELS[p.level].at} know-how earned towards ${LEVELS[p.level].title.toLowerCase()}`}
         </span>
@@ -119,13 +120,14 @@ function LevelHeader({ g }: { g: GameState }) {
   );
 }
 
-function Tree({ g, picked, onPick }: { g: GameState; picked: NodeId | 'basics'; onPick: (id: NodeId | 'basics') => void }) {
+function Tree({ g, picked, onPick }: { g: GameView; picked: NodeId | 'basics'; onPick: (id: NodeId | 'basics') => void }) {
+  const { farm } = g;
   const w = COLS * COL;
   const h = ROWS * ROW + 8;
   const links: { from: { x: number; y: number }; to: NodeDef; on: boolean }[] = [];
   for (const n of Object.values(TREE)) {
-    if (!n.requires.length) links.push({ from: BASICS, to: n, on: isLearned(g, n.id) });
-    for (const r of n.requires) links.push({ from: TREE[r], to: n, on: isLearned(g, n.id) });
+    if (!n.requires.length) links.push({ from: BASICS, to: n, on: isLearned(farm, n.id) });
+    for (const r of n.requires) links.push({ from: TREE[r], to: n, on: isLearned(farm, n.id) });
   }
   return (
     <div className="tree-scroll">
@@ -150,7 +152,7 @@ function Tree({ g, picked, onPick }: { g: GameState; picked: NodeId | 'basics'; 
             const x1 = a.cx + NODE_W / 2 - 6;
             const x2 = b.cx - NODE_W / 2 + 6;
             const mid = (x1 + x2) / 2;
-            const ready = !on && to.requires.every((r) => isLearned(g, r));
+            const ready = !on && to.requires.every((r) => isLearned(farm, r));
             return (
               <path
                 key={i}
@@ -232,12 +234,13 @@ function unlockPrice(kind: string, id: string): string | null {
   return null;
 }
 
-function NodeDetail({ g, id }: { g: GameState; id: NodeId | 'basics' }) {
-  const act = useStore((s) => s.act);
+function NodeDetail({ g, id }: { g: GameView; id: NodeId | 'basics' }) {
+  const { farm } = g;
+  const send = useStore((s) => s.send);
   const n = id === 'basics' ? null : TREE[id];
   const def = n ?? BASICS;
-  const blocker = n ? learnBlocker(g, n.id) : null;
-  const learned = !n || isLearned(g, n.id);
+  const blocker = n ? learnBlocker(farm, n.id) : null;
+  const learned = !n || isLearned(farm, n.id);
   return (
     <div
       className="node-detail"
@@ -266,7 +269,7 @@ function NodeDetail({ g, id }: { g: GameState; id: NodeId | 'basics' }) {
         </ul>
         {n && !learned && (
           <div className="learn-row">
-            <button className="btn primary small" disabled={!!blocker} onClick={() => act((s) => learnNode(s, n.id))}>
+            <button className="btn primary small" disabled={!!blocker} onClick={() => send({ type: 'learnNode', node: n.id })}>
               Learn · {n.cost} know-how
             </button>
             {blocker && <span className="warn small">{blocker}</span>}
@@ -277,14 +280,15 @@ function NodeDetail({ g, id }: { g: GameState; id: NodeId | 'basics' }) {
   );
 }
 
-function Milestones({ g }: { g: GameState }) {
+function Milestones({ g }: { g: GameView }) {
+  const { farm } = g;
   return (
     <>
       <p className="muted small">Each milestone earns know-how once. Every goal you meet in a year earns one more.</p>
       <div className="medals">
         {MILESTONES.map((m) => {
-          const done = !!g.progress.milestones[m.id];
-          const [now, target] = m.measure?.(g) ?? [0, 0];
+          const done = !!farm.progress.milestones[m.id];
+          const [now, target] = m.measure?.(g.w, farm) ?? [0, 0];
           return (
             <div key={m.id} className={`medal-tile ${done ? 'done' : ''}`}>
               <span className={`medal ${m.points > 1 ? 'silver' : 'bronze'}`}>{MILESTONE_ICON[m.id] ?? '⭐'}</span>

@@ -1,0 +1,196 @@
+// The map's layers, bottom to top, with their paint and layout (see docs/map-rendering.md).
+// Sources are added by MapView first; each layer here reads one of them.
+import type { Map as MLMap } from 'maplibre-gl';
+import { PUBLIC_ROADS } from '../geo/roadKinds';
+import { BUILDING_PX_PER_M, CAR_GLOW, RIVAL_COLOURS } from '../assets';
+import { addNightLayers } from './night';
+import { CAR_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
+
+/** Layers of sprites that dim at night. */
+export const SPRITE_LAYERS = ['traffic', 'entities'];
+
+/** Roads are drawn 6 m wide, but never thinner than half a pixel. */
+const ROAD_STOPS: Stops = [
+  [12, 1],
+  [22, 1],
+];
+/** Car sprites: 4.5 m long over 20 px. */
+const CAR_METRES_PER_PX = 4.5 / 20;
+
+/** Add every layer above the imagery; `lat` is the region's latitude, for true-size scaling. */
+export function addLayers(m: MLMap, lat: number) {
+  // Cars are boosted less than farm sprites so they read as traffic, not blobs, when zoomed out.
+  const carScale = (metresPerPx = CAR_METRES_PER_PX) => metresExpr(lat, metresPerPx, CAR_BOOST) as any;
+
+  m.addLayer({
+    id: 'roads',
+    type: 'line',
+    source: 'roads',
+    filter: ['in', ['get', 'kind'], ['literal', PUBLIC_ROADS]],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#f5f1e6', 'line-opacity': 0.18, 'line-width': metresExpr(lat, 6, ROAD_STOPS, 0.5) as any },
+  });
+  m.addLayer({
+    id: 'fields-hit',
+    type: 'fill',
+    source: 'fields',
+    paint: {
+      // While choosing a home, fields over the start budget are shaded.
+      'fill-color': ['case', ['boolean', ['feature-state', 'over'], false], '#1d1a16', '#ffffff'],
+      'fill-opacity': [
+        'case',
+        ['boolean', ['feature-state', 'over'], false],
+        0.45,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.12,
+        0.01,
+      ],
+    },
+  });
+  m.addLayer({
+    id: 'farm-fill',
+    type: 'fill',
+    source: 'farm',
+    // Neighbours' crops a little fainter, so your own farm stands out.
+    paint: { 'fill-pattern': ['get', 'pattern'], 'fill-opacity': ['case', ['get', 'rival'], 0.6, 0.82] },
+  });
+  m.addLayer({
+    id: 'work',
+    type: 'line',
+    source: 'work',
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-opacity': 0.92,
+      // The strip's true width: `w` metres, whatever the zoom.
+      'line-width': metresExpr(lat, ['get', 'w']) as any,
+    },
+  });
+  m.addLayer({
+    id: 'fields-outline',
+    type: 'line',
+    source: 'fields',
+    paint: {
+      'line-color': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        '#ffffff',
+        ['boolean', ['feature-state', 'owned'], false],
+        ['case', ['==', ['feature-state', 'tenure'], 'leased'], '#9fd4ff', '#ffd34d'],
+        ['>=', ['coalesce', ['feature-state', 'rival'], -1], 0],
+        ['to-color', ['at', ['max', 0, ['coalesce', ['feature-state', 'rival'], 0]], ['literal', RIVAL_COLOURS]]],
+        '#ffffff',
+      ],
+      'line-opacity': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        1,
+        ['boolean', ['feature-state', 'owned'], false],
+        0.95,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.85,
+        ['>=', ['coalesce', ['feature-state', 'rival'], -1], 0],
+        0.8,
+        0.32,
+      ],
+      'line-width': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        3,
+        ['boolean', ['feature-state', 'owned'], false],
+        2,
+        ['boolean', ['feature-state', 'hover'], false],
+        1.6,
+        ['>=', ['coalesce', ['feature-state', 'rival'], -1], 0],
+        1.4,
+        0.8,
+      ],
+    },
+  });
+  m.addLayer({
+    id: 'fences-casing',
+    type: 'line',
+    source: 'farm',
+    filter: ['==', ['get', 'fenced'], true],
+    paint: { 'line-color': '#3b2a1a', 'line-width': 4.5, 'line-opacity': 0.75 },
+  });
+  m.addLayer({
+    id: 'fences',
+    type: 'line',
+    source: 'farm',
+    filter: ['==', ['get', 'fenced'], true],
+    paint: { 'line-color': '#e9d6b0', 'line-width': 2, 'line-dasharray': [3, 1] },
+  });
+  m.addLayer({
+    id: 'buildings-shadow',
+    type: 'fill',
+    source: 'farm-buildings',
+    paint: { 'fill-color': '#000', 'fill-opacity': 0.35, 'fill-translate': [4, 4] },
+  });
+  m.addLayer({
+    id: 'buildings',
+    type: 'symbol',
+    source: 'farm-building-roofs',
+    layout: {
+      'icon-image': ['get', 'icon'],
+      'icon-rotate': ['get', 'rotate'],
+      'icon-rotation-alignment': 'map',
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      // Roofs are detailed sprites drawn to scale: size = (metres per sprite px) / (metres per screen px).
+      'icon-size': metresExpr(lat, 1 / BUILDING_PX_PER_M) as any,
+    },
+  });
+  m.addLayer({
+    id: 'ghost',
+    type: 'fill',
+    source: 'ghost',
+    paint: {
+      'fill-color': ['case', ['get', 'ok'], '#5be37a', '#ff5a4f'],
+      'fill-opacity': 0.55,
+      'fill-outline-color': '#ffffff',
+    },
+  });
+  m.addLayer({
+    id: 'traffic',
+    type: 'symbol',
+    source: 'traffic',
+    minzoom: 12.5,
+    layout: {
+      'icon-image': ['get', 'icon'],
+      'icon-rotate': ['get', 'bearing'],
+      'icon-rotation-alignment': 'map',
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'icon-size': carScale(),
+    },
+  });
+  // Markers keep a readable screen size at every zoom, standing upright with the tip on the spot.
+  const markerLayout = {
+    'icon-image': ['get', 'icon'],
+    'icon-anchor': 'bottom',
+    'icon-allow-overlap': true,
+    'icon-ignore-placement': true,
+    'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.8, 16, 0.95, 19, 1.05],
+  } as any;
+  // Yards sit under the machines, so a tractor leaving one drives over its sign.
+  m.addLayer({ id: 'yards', type: 'symbol', source: 'yards', layout: markerLayout });
+  m.addLayer({
+    id: 'entities',
+    type: 'symbol',
+    source: 'entities',
+    layout: {
+      'icon-image': ['get', 'icon'],
+      'icon-rotate': ['get', 'bearing'],
+      'icon-rotation-alignment': 'map',
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'symbol-sort-key': ['get', 'z'],
+      // `k` is the sprite's metres per px (assetMetresPerPx).
+      'icon-size': metresExpr(lat, ['get', 'k'], SPRITE_BOOST) as any,
+    },
+  });
+  m.addLayer({ id: 'markers', type: 'symbol', source: 'markers', layout: markerLayout });
+
+  addNightLayers(m, lat, 'ghost', 'traffic', carScale(CAR_GLOW.metresPerPx));
+}

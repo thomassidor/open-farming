@@ -1,9 +1,10 @@
-import type { BuildingType, Commodity, CropId, Difficulty, JobKind, MachineType, Species, SpreadSource, SprayProduct, Tuning } from './data';
+import type { BuildingType, Commodity, CropId, Difficulty, GameFlag, JobKind, MachineType, NodeId, Species, SpreadSource, SprayProduct, Tuning } from './data';
+import { streamSeed } from './rng';
 import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 16;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -61,7 +62,7 @@ export interface FieldState {
   weeds: number;
   pests: number;
   disease: number;
-  /** Share of this crop's yield lost to them so far (0..`MAX_DAMAGE`); spraying stops it growing, but can't win it back. */
+  /** Share of this crop's yield lost to them so far (0..`PRESSURE.maxDamage`); spraying stops it growing, but can't win it back. */
   damage: number;
   jobId: string | null;
 }
@@ -107,7 +108,7 @@ export interface Machine {
   jobId: string | null;
   /** Working hours so far. */
   hours: number;
-  /** 1 when new; wear makes worn machines slower, and below 0.3 they may break down. */
+  /** 1 when new; wear makes worn machines slower, and below `WEAR.breakdownBelow` they may break down. */
   condition: number;
 }
 
@@ -155,7 +156,7 @@ export interface Progress {
   earned: number;
   level: number;
   /** Farm book nodes learned, by id. */
-  learned: string[];
+  learned: NodeId[];
   /** Milestones reached, by id. */
   milestones: Record<string, true>;
   /** Tonnes harvested over the whole game. */
@@ -214,44 +215,79 @@ export interface RivalWork {
   doneHour: number;
 }
 
-/** A neighbouring farm run by the game (see `rivals.ts`). */
-export interface Rival {
-  id: string;
-  /** The farm's name, e.g. "Østergaard". */
-  name: string;
-  /** Index into the map's neighbour palette. */
-  colour: number;
-  temper: Temper;
-  /** This farm's own random stream, so neighbours never disturb the weather and market rolls. */
-  rng: number;
-  homeFieldId: string;
-  money: number;
-  loan: number;
-  /** What is still owed on the start loan, which is paid back in monthly instalments. */
-  startLoanLeft: number;
-  fields: Record<string, FieldState>;
-  /** Nearby fields this farm may buy or lease, nearest first. Chosen by the geo layer at farm start. */
-  prospects: FieldInfo[];
-  work: Record<string, RivalWork>;
-  /** Tonnes harvested so far, for the leaderboard. */
-  harvestedT: number;
+/** Which farm: `'p1'`, `'p2'` … for players, `'r1'` … for computer neighbours. */
+export type FarmId = string;
+/** The farm a single-player game is played as, and the default for this browser's `me`. */
+export const PLAYER: FarmId = 'p1';
+
+/** Players' farms take colours after the neighbours' in the map's farm palette (neighbours use 0–3). */
+export const PLAYER_COLOURS_FROM = 4;
+
+/** Where a job's machines set off from (lon, lat) and how many game hours they drive to the field. */
+export interface Trip {
+  from: [number, number];
+  hours: number;
 }
 
-/** The race to a net worth. `winner` is 'player' or a rival id. */
+/** Who runs a farm: a person sending commands, or the game (see `rivals.ts`). */
+export type Controller =
+  | { kind: 'human' }
+  | {
+      kind: 'npc';
+      temper: Temper;
+      /** Nearby fields this farm may buy or lease, nearest first. Chosen by the geo layer at farm start. */
+      prospects: FieldInfo[];
+      /** Field work ordered, by field id. */
+      work: Record<string, RivalWork>;
+    };
+
+/** A computer-run neighbour's controller. */
+export type NpcController = Extract<Controller, { kind: 'npc' }>;
+
+/** The race to a net worth. `winner` is the id of the farm that got there first. */
 export interface Race {
   target: number;
-  winner: string | null;
+  winner: FarmId | null;
   wonAt: number | null;
 }
 
-export interface GameState {
-  version: number;
+/**
+ * What every farm shares: the clock, the region, the weather, the market, who farms which field,
+ * and the race. Only `tickHour` changes it, apart from field owners, which change hands through
+ * the land commands (`commands.ts`).
+ */
+export interface World {
+  /** Hours since the start date. */
+  hour: number;
   regionId: string;
   difficulty: Difficulty;
   seed: number;
+  /** The world's random stream: weather and market only (see `rng.ts`). */
   rng: number;
-  /** Hours since the start date. */
-  hour: number;
+  weather: { kind: Weather; temp: number; dryDays: number; /** 0 (dust dry) to 1 (waterlogged). */ soilMoisture: number };
+  /** Price multiplier random walk per commodity. */
+  priceDrift: Record<Commodity, number>;
+  livestockDrift: number;
+  /** Weekly price samples, newest last, for the market trend lines. */
+  priceHistory: Record<Commodity, number[]>;
+  /** The farm that owns or leases each field. A field has at most one; see `ownershipErrors`. */
+  owners: Record<string, FarmId>;
+  /** The race to a net-worth target, or null in a game without neighbours. */
+  race: Race | null;
+}
+
+/** One farm: a player's or a computer neighbour's. Everything it owns, owes and remembers. */
+export interface Farm {
+  id: FarmId;
+  /** The farm's name, e.g. "Østergaard". */
+  name: string;
+  /** Index into the map's farm palette, for farms drawn in colour (neighbours and other players). */
+  colour: number;
+  controller: Controller;
+  /** This farm's own random stream (see `rng.ts`), so its luck never changes the weather or another farm's. */
+  rng: number;
+  /** Counter for the ids of what the farm creates (`nextId`). */
+  nextId: number;
   money: number;
   /** Everything owed to the bank, the start loan included. */
   loan: number;
@@ -268,8 +304,6 @@ export interface GameState {
   manure: number;
   /** Average quality of what is in storage, per commodity (1 = standard). */
   quality: Record<Commodity, number>;
-  /** Weekly price samples, newest last, for the market trend lines. */
-  priceHistory: Record<Commodity, number[]>;
   contracts: Contract[];
   /** When organic conversion started, or null for a conventional farm. */
   organic: { since: number } | null;
@@ -277,45 +311,34 @@ export interface GameState {
   goals: Goal[];
   /** Offers from events that are still open. */
   offers: Offer[];
-  /** Price multiplier random walk per commodity. */
-  priceDrift: Record<Commodity, number>;
-  livestockDrift: number;
-  weather: { kind: Weather; temp: number; dryDays: number; /** 0 (dust dry) to 1 (waterlogged). */ soilMoisture: number };
   /** Income/expense by year and category. */
   ledger: Record<number, Record<string, number>>;
   /** History for the Finance panel. */
   finance: FinanceHistory;
   log: LogEntry[];
-  nextId: number;
-  /** One-shot flags for onboarding hints. */
-  flags: Record<string, boolean>;
+  /** One-shot flags for onboarding hints and milestones. */
+  flags: Partial<Record<GameFlag, boolean>>;
   /** Sowing reminders waiting for their crop's sowing window to open. */
   reminders: Reminder[];
-  /** Neighbouring farms run by the game. Empty in a game without neighbours. */
-  rivals: Rival[];
-  /** The race to a net-worth target, or null without neighbours. */
-  race: Race | null;
   progress: Progress;
 }
 
-export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficulty: Difficulty = 'cozy'): GameState {
-  const storage = {} as Record<Commodity, number>;
-  const drift = {} as Record<Commodity, number>;
-  const quality = {} as Record<Commodity, number>;
-  const priceHistory = {} as Record<Commodity, number[]>;
-  for (const c of Object.keys(COMMODITIES) as Commodity[]) {
-    storage[c] = 0;
-    drift[c] = 1;
-    quality[c] = 1;
-    priceHistory[c] = [];
-  }
-  return {
-    version: SAVE_VERSION,
-    regionId,
-    difficulty,
-    seed,
-    rng: seed,
-    hour: 6,
+/** The whole game, as saved: the shared world and every farm in it, by id. Plain JSON. */
+export interface GameState {
+  version: number;
+  world: World;
+  farms: Record<FarmId, Farm>;
+}
+
+/** An empty farm with nothing yet: no fields, no money. Its stream is seeded from the game's seed and its id. */
+export function newFarm(w: World, id: FarmId, name: string, colour: number, controller: Controller, rng = streamSeed(w.seed, id)): Farm {
+  const farm: Farm = {
+    id,
+    name,
+    colour,
+    controller,
+    rng,
+    nextId: 1,
     money: 0,
     loan: 0,
     startLoanLeft: 0,
@@ -325,47 +348,151 @@ export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficult
     machines: [],
     herds: [],
     buildings: [],
-    storage,
+    storage: {} as Record<Commodity, number>,
     manure: 0,
-    quality,
-    priceHistory,
+    quality: {} as Record<Commodity, number>,
     contracts: [],
     organic: null,
     goals: [],
     offers: [],
-    priceDrift: drift,
-    livestockDrift: 1,
-    weather: { kind: 'cloud', temp: 6, dryDays: 0, soilMoisture: 0.5 },
     ledger: {},
     finance: { weekly: [], months: {} },
     log: [],
-    nextId: 1,
     flags: {},
     reminders: [],
-    rivals: [],
-    race: null,
     progress: { points: 2, earned: 2, level: 1, learned: [], milestones: {}, harvestedT: 0 },
   };
+  fillFarmCommodities(farm);
+  return farm;
+}
+
+/**
+ * A new, empty game in a region, with one player farm (`PLAYER`). The seed decides the weather,
+ * the market and everything else random, so the caller picks it (the UI uses the clock); the
+ * sim itself never reads the time.
+ */
+export function newGame(regionId: string, seed: number, difficulty: Difficulty = 'cozy'): GameState {
+  const world: World = {
+    hour: 6,
+    regionId,
+    difficulty,
+    seed,
+    rng: seed,
+    // A mild March day; the weather is rolled every midnight from the world's stream. (Starting a
+    // farm used to roll it, which let a farm's action draw on the world's stream.)
+    weather: { kind: 'cloud', temp: 6, dryDays: 0, soilMoisture: 0.5 },
+    priceDrift: {} as Record<Commodity, number>,
+    livestockDrift: 1,
+    priceHistory: {} as Record<Commodity, number[]>,
+    owners: {},
+    race: null,
+  };
+  fillWorldCommodities(world);
+  return { version: SAVE_VERSION, world, farms: { [PLAYER]: newFarm(world, PLAYER, 'Farm 1', PLAYER_COLOURS_FROM, { kind: 'human' }) } };
+}
+
+/** Add another player's farm to a game (`'p2'`, …), before or after it has begun. */
+export function addPlayerFarm(s: GameState, id: FarmId, name = `Farm ${id.replace(/^p/, '')}`): Farm {
+  if (s.farms[id]) throw new Error(`There is already a farm ${id}.`);
+  const humans = Object.values(s.farms).filter((f) => f.controller.kind === 'human').length;
+  return (s.farms[id] = newFarm(s.world, id, name, PLAYER_COLOURS_FROM + humans, { kind: 'human' }));
+}
+
+/**
+ * Give every commodity in `COMMODITIES` its price drift and history in the world, and its store
+ * and quality on every farm, in the order they are listed. New games start with all of them;
+ * older saves get the ones added since.
+ */
+export function fillCommodities(s: GameState) {
+  fillWorldCommodities(s.world);
+  for (const id of farmIds(s)) fillFarmCommodities(s.farms[id]);
+}
+
+function fillWorldCommodities(w: World) {
+  for (const c of Object.keys(COMMODITIES) as Commodity[]) {
+    w.priceHistory[c] ??= [];
+    w.priceDrift[c] ??= 1;
+  }
+}
+
+function fillFarmCommodities(farm: Farm) {
+  for (const c of Object.keys(COMMODITIES) as Commodity[]) {
+    farm.storage[c] ??= 0;
+    farm.quality[c] ??= 1;
+  }
 }
 
 /** The penalty knobs for this game's difficulty. */
-export function tuning(s: GameState): Tuning {
-  return DIFFICULTY[s.difficulty] ?? DIFFICULTY.cozy;
+export function tuning(w: World): Tuning {
+  return DIFFICULTY[w.difficulty] ?? DIFFICULTY.cozy;
 }
 
-export function nextId(s: GameState, prefix: string): string {
-  return `${prefix}${s.nextId++}`;
+/** A new id for something the farm creates: `p1-j7`, unique across farms without coordination. */
+export function nextId(farm: Farm, kind: string): string {
+  return `${farm.id}-${kind}${farm.nextId++}`;
 }
 
-export function log(s: GameState, msg: string, kind: LogEntry['kind'] = 'info', fieldId?: string, celebrate?: LogEntry['celebrate']) {
-  const e: LogEntry = { t: s.hour, msg, kind };
+/** Write to a farm's diary (it keeps the last 120 entries). */
+export function log(w: World, farm: Farm, msg: string, kind: LogEntry['kind'] = 'info', fieldId?: string, celebrate?: LogEntry['celebrate']) {
+  const e: LogEntry = { t: w.hour, msg, kind };
   if (fieldId) e.fieldId = fieldId;
   if (celebrate) e.celebrate = celebrate;
-  s.log.push(e);
-  if (s.log.length > 120) s.log.splice(0, s.log.length - 120);
+  farm.log.push(e);
+  if (farm.log.length > 120) farm.log.splice(0, farm.log.length - 120);
 }
 
-/** The neighbour farming this field, if any. */
-export function rivalOwner(s: GameState, fieldId: string): Rival | undefined {
-  return s.rivals.find((r) => r.fields[fieldId]);
+/** News for every player: the same entry in each human farm's diary. */
+export function news(s: GameState, msg: string, kind: LogEntry['kind'] = 'info', fieldId?: string) {
+  for (const farm of humanFarms(s)) log(s.world, farm, msg, kind, fieldId);
+}
+
+/** Every farm id, sorted: the stable order the clock runs the farms in. */
+export function farmIds(s: GameState): FarmId[] {
+  return Object.keys(s.farms).sort();
+}
+
+/** The farms run by people, in id order. */
+export function humanFarms(s: GameState): Farm[] {
+  return farmIds(s)
+    .map((id) => s.farms[id])
+    .filter((f) => f.controller.kind === 'human');
+}
+
+/** A farm the game runs. */
+export type NpcFarm = Farm & { controller: NpcController };
+
+/** The farms run by the game, in id order. */
+export function npcFarms(s: GameState): NpcFarm[] {
+  return farmIds(s)
+    .map((id) => s.farms[id])
+    .filter(isNpc);
+}
+
+/** True for a farm the game runs. */
+export function isNpc(farm: Farm): farm is NpcFarm {
+  return farm.controller.kind === 'npc';
+}
+
+/** The farm that owns or leases a field, if any. */
+export function ownerOf(s: GameState, fieldId: string): Farm | undefined {
+  const id = s.world.owners[fieldId];
+  return id === undefined ? undefined : s.farms[id];
+}
+
+/**
+ * What is wrong with the record of who farms what, if anything: `world.owners` must list exactly
+ * the fields in the farms' records, each under the farm that has it, and no field may be in two farms.
+ */
+export function ownershipErrors(s: GameState): string[] {
+  const errors: string[] = [];
+  const seen: Record<string, FarmId> = {};
+  for (const id of farmIds(s)) {
+    for (const fieldId of Object.keys(s.farms[id].fields)) {
+      if (seen[fieldId]) errors.push(`${fieldId} is farmed by both ${seen[fieldId]} and ${id}.`);
+      seen[fieldId] = id;
+      if (s.world.owners[fieldId] !== id) errors.push(`${fieldId} is in ${id}'s fields but owned by ${s.world.owners[fieldId] ?? 'nobody'}.`);
+    }
+  }
+  for (const [fieldId, id] of Object.entries(s.world.owners)) if (seen[fieldId] !== id) errors.push(`${fieldId} is owned by ${id} but not in its fields.`);
+  return errors;
 }

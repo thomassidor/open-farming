@@ -20,7 +20,7 @@ export function LogPanel() {
   const g = useGame();
   return (
     <ul className="log">
-      {grouped(g.log).map(({ e, n, first }, i) => {
+      {grouped(g.farm.log).map(({ e, n, first }, i) => {
         const from = formatShortDate(first), to = formatShortDate(e.t);
         return (
           <li key={i} className={`log-${e.kind}`}>

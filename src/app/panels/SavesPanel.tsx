@@ -1,34 +1,39 @@
 import { useEffect, useState } from 'react';
 import { formatShortDate } from '../../sim/calendar';
 import { formatMoney } from '../../sim/economy';
-import { AUTOSAVE, deleteSave, exportSave, importSave, listSaves, loadGame, saveGame, type SaveMeta } from '../../save/persistence';
+import { AUTOSAVE, deleteSave, importSave, listSaves, loadGame, type SaveMeta } from '../../save/persistence';
+import type { GameState } from '../../sim/state';
+import { LOAD_FAILED, trySave, tryExport } from '../saving';
 import { useGame, useStore } from '../store';
+import { ConfirmButton } from '../ui';
 
 export function SavesPanel() {
-  const g = useGame();
+  useGame();
   const toast = useStore((s) => s.toast);
   const [saves, setSaves] = useState<SaveMeta[]>([]);
   const [name, setName] = useState('My farm');
   const refresh = () => void listSaves().then(setSaves);
   useEffect(refresh, []);
 
-  const use = (s: typeof g) => useStore.getState().openGame(s);
+  const use = (loaded: GameState) => void useStore.getState().openGame(loaded);
 
   return (
     <>
       <div className="buy-row">
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
-        <button
+        {/* Saving over a farm already saved under this name asks first. */}
+        <ConfirmButton
           className="btn primary small"
+          ask={saves.some((s) => s.slot === name.trim())}
+          confirm={`Sure? Replace “${name.trim()}”`}
           disabled={!name.trim() || name.trim() === AUTOSAVE}
-          onClick={async () => {
-            await saveGame(name.trim(), g);
-            toast('Saved.', 'good');
+          onConfirm={async () => {
+            if (await trySave(name.trim())) toast('Saved.', 'good');
             refresh();
           }}
         >
           Save
-        </button>
+        </ConfirmButton>
       </div>
       <ul className="list">
         {saves.map((s) => (
@@ -43,27 +48,32 @@ export function SavesPanel() {
                 onClick={async () => {
                   const loaded = await loadGame(s.slot);
                   if (loaded) use(loaded);
+                  else toast(LOAD_FAILED, 'error');
                 }}
               >
                 Load
               </button>
               {s.slot !== AUTOSAVE && (
-                <button
-                  className="btn ghost small danger"
-                  onClick={async () => {
-                    await deleteSave(s.slot);
+                <ConfirmButton
+                  confirm="Sure? Delete it"
+                  onConfirm={async () => {
+                    try {
+                      await deleteSave(s.slot);
+                    } catch {
+                      toast('Couldn’t delete that save. Try again in a moment.', 'error');
+                    }
                     refresh();
                   }}
                 >
                   Delete
-                </button>
+                </ConfirmButton>
               )}
             </span>
           </li>
         ))}
       </ul>
       <div className="btn-row">
-        <button className="btn small" onClick={() => exportSave(g)}>
+        <button className="btn small" onClick={() => void tryExport()}>
           Export to file
         </button>
         <label className="btn small">
@@ -86,10 +96,8 @@ export function SavesPanel() {
         <button
           className="btn ghost small danger"
           onClick={async () => {
-            await saveGame(AUTOSAVE, g);
-            useStore.setState({ game: null, panel: null, selectedFieldId: null, placing: null });
-            useStore.getState().map?.setSelected(null);
-            useStore.getState().map?.setPlacement(null);
+            // Stay with the farm if it couldn't be saved, so nothing is lost; export still works.
+            if (await trySave(AUTOSAVE)) useStore.getState().closeGame();
           }}
         >
           Back to title

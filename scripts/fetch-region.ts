@@ -13,6 +13,8 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import * as turf from '@turf/turf';
 import type { Feature, FeatureCollection, Polygon, LineString } from 'geojson';
 import { REGIONS } from '../src/geo/regions';
+import { roadKind } from '../src/geo/roadKinds';
+import { hash2 } from '../src/geo/hash';
 
 const regionId = process.argv[2] ?? 'village-a';
 const region = REGIONS[regionId];
@@ -42,11 +44,7 @@ function decode(bytes: Uint8Array): string {
 }
 
 /** Small deterministic hash → [0,1) so soil quality is stable across re-bakes. */
-function hash01(x: number, y: number): number {
-  let h = Math.imul(Math.floor(x * 1e5), 374761393) ^ Math.imul(Math.floor(y * 1e5), 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const hash01 = (x: number, y: number) => hash2(Math.floor(x * 1e5), Math.floor(y * 1e5));
 
 /** Smooth value noise so neighbouring fields have similar soil. */
 function soilNoise(lon: number, lat: number): number {
@@ -156,13 +154,6 @@ out geom;`;
   }
   console.log(`  ${roads.length} roads, ${buildings.length} buildings, ${water.length} water, ${woods.length} woods`);
   return { roads, buildings, water, woods };
-}
-
-function roadKind(h: string): string {
-  if (['motorway', 'trunk', 'primary', 'secondary'].includes(h)) return 'major';
-  if (['tertiary', 'unclassified', 'residential', 'living_street'].includes(h)) return 'minor';
-  if (['track', 'service'].includes(h)) return 'track';
-  return 'path';
 }
 
 const fields = await fetchFields();

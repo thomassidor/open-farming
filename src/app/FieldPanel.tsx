@@ -1,19 +1,22 @@
 import { useState, type ReactNode } from 'react';
-import { COMMODITIES, CROPS, ECONOMY, HOEING, LIME, N_MAX, SPECIES, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
-import { buildFence, buyField, fieldPrice, leaseField, releaseField, setSowReminder } from '../sim/commands';
-import { annualLease, fenceCost, formatMoney, landPrice, organicStatus } from '../sim/economy';
-import { diseaseName, exposed, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
-import { BREAK_CROP_BONUS, effectiveHa, expectedYield, rotationFactor, stageLabel } from '../sim/crops';
-import { JOB_LABEL, jobBlocker, jobStint, jobWorking, leavesStraw, manureNeeded, quoteJob, startJob, type JobOpts } from '../sim/jobs';
-import { dispatchFor } from '../geo/dispatch';
+import { COMMODITIES, CROPS, ECONOMY, GRASS, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
+import { fieldPrice } from '../sim/rules';
+import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
+import { diseaseName, exposed, needsCare, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
+import { effectiveHa, expectedYield, leavesStraw, stageLabel } from '../sim/crops';
+import { jobBlocker, manureNeeded, quoteJob, type JobOpts } from '../sim/work';
+import { JOB_LABEL } from '../sim/labels';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
-import { herdsAt, stocking } from '../sim/animals';
-import { rivalOwner, tuning, type FieldInfo, type FieldState, type GameState, type Rival } from '../sim/state';
+import { fieldLabel } from '../sim/query';
+import { grazersOn, herdsAt, stocking } from '../sim/animals';
+import { progressOf, rotationNote, sprayChoice, spreadChoice, spreadUsable } from '../sim/advice';
+import { fertilityLabel, herdLabel, limeLabel } from '../sim/labels';
+import { ownerOf, type Farm, type FieldInfo, type FieldState } from '../sim/state';
 import { TEMPER_LABEL } from '../sim/rivals';
 import { RIVAL_COLOURS, cropAsset, patternId } from '../assets';
-import { useGame, useStore } from './store';
-import { jobWhat, waitingReason } from './jobText';
-import { Bar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
+import { useGame, useStore, type GameView } from './store';
+import { SeasonStrip } from './fieldUi';
+import { Choice, ConfirmButton, HERD_HEALTH_OK, LevelBar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
 import { TREE, isUnlocked, unlockedBy } from '../sim/progress';
 
 // Top to bottom the pane follows the order a player thinks in: what is this land,
@@ -21,17 +24,15 @@ import { TREE, isUnlocked, unlockedBy } from '../sim/progress';
 
 export function FieldPanel() {
   const g = useGame();
+  const { farm } = g;
   const region = useStore((s) => s.region)!;
   const id = useStore((s) => s.selectedFieldId);
   if (!id) return null;
   const info = region.info.get(id);
   if (!info) return null;
-  const f = g.fields[id];
-  const rival = f ? undefined : rivalOwner(g, id);
-  const close = () => {
-    useStore.getState().map?.setSelected(null);
-    useStore.setState({ selectedFieldId: null });
-  };
+  const f = farm.fields[id];
+  const rival = f ? undefined : ownerOf(g.s, id);
+  const close = () => useStore.getState().selectField(null);
 
   return (
     <aside className="side card field-panel">
@@ -41,20 +42,21 @@ export function FieldPanel() {
           ×
         </button>
         <h2>
-          {f ? (id === g.homeFieldId ? 'Home field' : f.tenure === 'owned' ? 'Your field' : 'Leased field') : rival ? `${rival.name}’s field` : 'Field for sale'}
-          <span className="muted"> · {id.replace(/^f/, '#')}</span>
+          {f ? (id === farm.homeFieldId ? 'Home field' : f.tenure === 'owned' ? 'Your field' : 'Leased field') : rival ? `${rival.name}’s field` : 'Field for sale'}
+          <span className="muted"> · {fieldLabel(id)}</span>
         </h2>
         {f && <FieldProgress g={g} f={f} />}
       </header>
       <LandFacts g={g} info={info} f={f} />
-      {f ? <OwnedField g={g} f={f} /> : rival ? <RivalField g={g} r={rival} f={rival.fields[id]} /> : <ForSale g={g} info={info} />}
+      {f ? <OwnedField g={g} f={f} /> : rival ? <RivalField r={rival} f={rival.fields[id]} /> : <ForSale g={g} info={info} />}
     </aside>
   );
 }
 
 /** The land itself: size, soil and what really grows here. Doesn't change during play. */
-function LandFacts({ g, info, f }: { g: GameState; info: FieldInfo; f?: FieldState }) {
-  const built = f ? f.ha - effectiveHa(g, f) : 0;
+function LandFacts({ g, info, f }: { g: GameView; info: FieldInfo; f?: FieldState }) {
+  const { farm } = g;
+  const built = f ? f.ha - effectiveHa(farm, f) : 0;
   return (
     <dl className="facts small land">
       <dt>Size</dt>
@@ -72,12 +74,13 @@ function LandFacts({ g, info, f }: { g: GameState; info: FieldInfo; f?: FieldSta
 }
 
 /** A neighbour's field: what they grow, and that it isn't for sale. */
-function RivalField({ g, r, f }: { g: GameState; r: Rival; f: FieldState }) {
-  const work = r.work[f.id];
+function RivalField({ r, f }: { r: Farm; f: FieldState }) {
+  const work = r.controller.kind === 'npc' ? r.controller.work[f.id] : undefined;
+  const who = r.controller.kind === 'npc' ? `a ${TEMPER_LABEL[r.controller.temper]} farmer` : 'another player';
   return (
     <Section title="Neighbour’s land">
       <p>
-        <span className="rival-dot" style={{ background: RIVAL_COLOURS[r.colour] }} /> {r.name}, a {TEMPER_LABEL[r.temper]} farmer,{' '}
+        <span className="rival-dot" style={{ background: RIVAL_COLOURS[r.colour] }} /> {r.name}, {who},{' '}
         {f.tenure === 'owned' ? (r.homeFieldId === f.id ? 'farms from here.' : 'owns this field.') : 'leases this field.'}
       </p>
       <dl className="facts small">
@@ -94,7 +97,7 @@ function RivalField({ g, r, f }: { g: GameState; r: Rival; f: FieldState }) {
         {(f.status === 'growing' || f.status === 'ripe') && (
           <>
             <dt>Looks like</dt>
-            <dd>≈ {t1(expectedYield(g, f))} t</dd>
+            <dd>≈ {t1(expectedYield(r, f))} t</dd>
           </>
         )}
       </dl>
@@ -103,9 +106,10 @@ function RivalField({ g, r, f }: { g: GameState; r: Rival; f: FieldState }) {
   );
 }
 
-function ForSale({ g, info }: { g: GameState; info: FieldInfo }) {
-  const act = useStore((s) => s.act);
-  const price = fieldPrice(g, info);
+function ForSale({ g, info }: { g: GameView; info: FieldInfo }) {
+  const { w, farm } = g;
+  const send = useStore((s) => s.send);
+  const price = fieldPrice(w, farm, info);
   const full = landPrice(info.ha, info.soil);
   return (
     <Section title="Take on this field">
@@ -116,18 +120,19 @@ function ForSale({ g, info }: { g: GameState; info: FieldInfo }) {
           detail="Yours to keep, or sell later"
           price={formatMoney(price)}
           primary
-          disabled={g.money < price}
-          onClick={() => act((s) => buyField(s, info))}
+          cost={price}
+          onClick={() => send({ type: 'buyField', fieldId: info.id })}
         />
-        <Choice label="Lease" detail="Paid yearly, hand back any time" price={`${formatMoney(annualLease(full))} / year`} onClick={() => act((s) => leaseField(s, info))} />
+        <Choice label="Lease" detail="Paid yearly, hand back any time" price={`${formatMoney(annualLease(full))} / year`} onClick={() => send({ type: 'leaseField', fieldId: info.id })} />
       </div>
-      {g.money < price && <p className="muted small">You can borrow money from the bank in Finance.</p>}
+      {farm.money < price && <p className="muted small">You can borrow money from the bank in Finance.</p>}
     </Section>
   );
 }
 
-function OwnedField({ g, f }: { g: GameState; f: FieldState }) {
-  const act = useStore((s) => s.act);
+function OwnedField({ g, f }: { g: GameView; f: FieldState }) {
+  const { farm } = g;
+  const send = useStore((s) => s.send);
   return (
     <>
       <CropStatus g={g} f={f} />
@@ -136,111 +141,25 @@ function OwnedField({ g, f }: { g: GameState; f: FieldState }) {
       {!f.jobId && <Work g={g} f={f} />}
       <Soil g={g} f={f} />
       <Grazing g={g} f={f} />
-      {f.id !== g.homeFieldId && (
+      {f.id !== farm.homeFieldId && (
         <footer className="panel-foot">
-          <button
-            className="btn ghost small danger"
-            onClick={() => act((s) => releaseField(s, f.id))}
+          <ConfirmButton
+            onConfirm={() => send({ type: 'releaseField', fieldId: f.id })}
             title={f.tenure === 'owned' ? `Sell for ${Math.round(ECONOMY.sellFieldFactor * 100)}% of its value` : 'Hand the field back'}
+            confirm={f.tenure === 'owned' ? `Sure? Sell for ${formatMoney(f.value * ECONOMY.sellFieldFactor)}` : 'Sure? Hand it back'}
           >
             {f.tenure === 'owned' ? `Sell field · ${formatMoney(f.value * ECONOMY.sellFieldFactor)}` : 'End lease'}
-          </button>
+          </ConfirmButton>
         </footer>
       )}
     </>
   );
 }
 
-type StepState = 'done' | 'now' | 'todo';
-export interface Step {
-  label: string;
-  state: StepState;
-  /** How far the current step has come, 0–1. */
-  fill: number;
-}
-
-const ARABLE = ['Plough', 'Sow', 'Grow', 'Harvest'];
-const GRASS = ['Sow', 'Grow', 'Mow'];
-/** Matches the "too short to mow" rule in `jobBlocker`. */
-export const MOW_FROM = 0.35;
-
-/** "60 sheep", "12 dairy cows and 10 sheep": who grazes the field, or null if nobody. */
-export function grazersText(g: GameState, f: FieldState): string | null {
-  // Beehives stand on a field but never graze it.
-  const herds = herdsAt(g, 'field', f.id).filter((h) => h.species !== 'bees');
-  if (!herds.length) return null;
-  return herds.map((h) => `${h.count} ${(h.count === 1 ? SPECIES[h.species].name : SPECIES[h.species].plural).toLowerCase()}`).join(' and ');
-}
-
-/** Where the field is in its year, as steps, plus one line saying what is happening. */
-export function progressOf(g: GameState, f: FieldState): { steps: Step[]; text: string; wait?: string } {
-  const job = f.jobId ? g.jobs[f.jobId] : null;
-  // Ploughing grass up starts the arable year, so only mowing keeps the grass loop.
-  const grass = job ? job.kind === 'mow' : f.status === 'grass';
-  const labels = grass ? GRASS : ARABLE;
-  const grazers = grazersText(g, f);
-  let at: number;
-  let fill = 0;
-  let text: string;
-  const pct = (v: number) => `${Math.round(v * 100)}%`;
-  if (job) {
-    at = labels.indexOf(JOB_LABEL[job.kind]);
-    fill = job.progress;
-    const what = jobWhat(job);
-    const who = job.contractor ? 'The contractor' : 'Your machines';
-    if (job.travelH > 0 && jobWorking(g, job)) text = `🚜 ${who} ${job.contractor ? 'is' : 'are'} on the way`;
-    else if (job.progress === 0 && job.travelH === job.travelTotal) text = `⏳ Waiting to start ${what}`;
-    else text = `🚜 ${job.contractor ? 'A contractor is' : 'You are'} ${what} · ${pct(job.progress)}`;
-  } else if (grass) {
-    // A grazed pasture isn't waiting for the mower: the animals keep it short.
-    const ready = f.growth >= MOW_FROM && !grazers;
-    at = ready ? 2 : 1;
-    // Grazed grass never "fills up" towards mowing; show how long it actually is.
-    fill = ready ? 0 : grazers ? f.growth : Math.min(1, f.growth / MOW_FROM);
-    text = grazers ? `${stageLabel(f)} · grazed by ${grazers}` : ready ? `${stageLabel(f)} · ready to mow` : `${stageLabel(f)} · growing back`;
-  } else {
-    switch (f.status) {
-      case 'stubble':
-        at = grazers ? 1 : 0; // with animals on it, sowing grass is the next step, not ploughing
-        text = grazers ? 'Stubble · no grass for the animals: sow grass' : 'Stubble · ready to plough or sow';
-        break;
-      case 'plowed':
-        at = 1;
-        text = grazers ? 'Ploughed · ready to sow grass for the animals' : 'Ploughed · ready to sow';
-        break;
-      case 'growing':
-        at = 2;
-        fill = f.growth;
-        text = `${stageLabel(f)} · ${pct(f.growth)} grown`;
-        break;
-      default:
-        at = 3;
-        text = 'Ripe · ready to harvest';
-    }
-  }
-  const steps = labels.map((label, i) => ({ label, state: (i < at ? 'done' : i === at ? 'now' : 'todo') as StepState, fill: i === at ? fill : 0 }));
-  // Nothing moves this hour: say why.
-  const stint = job ? jobStint(g, job, 1) : null;
-  return { steps, text, wait: job && stint && stint.drive + stint.work === 0 ? waitingReason(g, job) : undefined };
-}
-
-/** The field's year as steps, with the current one filling up. */
-export function SeasonStrip({ steps, compact }: { steps: Step[]; compact?: boolean }) {
-  return (
-    <ol className={`season-strip ${compact ? 'compact' : ''}`}>
-      {steps.map((s) => (
-        <li key={s.label} className={s.state}>
-          {s.state === 'now' && s.fill > 0 && <i style={{ width: `${Math.round(Math.min(1, s.fill) * 100)}%` }} />}
-          <span>{s.label}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /** Always-visible state of the field: which step it is at, and how far along. */
-function FieldProgress({ g, f }: { g: GameState; f: FieldState }) {
-  const { steps, text, wait } = progressOf(g, f);
+function FieldProgress({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
+  const { steps, text, wait } = progressOf(w, farm, f);
   return (
     <div className="field-progress">
       <SeasonStrip steps={steps} />
@@ -256,25 +175,26 @@ function FieldProgress({ g, f }: { g: GameState; f: FieldState }) {
 }
 
 /** What is on the field right now. Bare ground has nothing more to say than the header. */
-function CropStatus({ g, f }: { g: GameState; f: FieldState }) {
+function CropStatus({ g, f }: { g: GameView; f: FieldState }) {
+  const { farm } = g;
   const crop = f.crop ? CROPS[f.crop] : null;
   if (f.status === 'growing' || f.status === 'ripe') {
     return (
       <Section title={crop?.name ?? 'Crop'}>
         <div className="kv">
           <span>Health</span>
-          <Bar value={f.health} color={f.health > 0.75 ? 'var(--green)' : 'var(--warn)'} />
+          <LevelBar value={f.health} warnBelow={0.75} />
         </div>
-        <p className="muted small">Expected harvest ≈ {t1(expectedYield(g, f))} t</p>
+        <p className="muted small">Expected harvest ≈ {t1(expectedYield(farm, f))} t</p>
         {f.damage > 0.005 && <p className="muted small">About {Math.round(f.damage * 100)}% of it lost to weeds, pests and disease so far.</p>}
       </Section>
     );
   }
   // Short grass: the field work section already says it is growing back.
-  if (f.status === 'grass' && f.growth >= MOW_FROM && !grazersText(g, f)) {
+  if (f.status === 'grass' && f.growth >= GRASS.mowFrom && !grazersOn(farm, f.id).length) {
     return (
       <Section title={crop?.name ?? 'Grass'}>
-        <p className="muted small">Mowing now gives ≈ {t1(expectedYield(g, f))} t of hay.</p>
+        <p className="muted small">Mowing now gives ≈ {t1(expectedYield(farm, f))} t of hay.</p>
       </Section>
     );
   }
@@ -282,7 +202,8 @@ function CropStatus({ g, f }: { g: GameState; f: FieldState }) {
 }
 
 /** The next field work, in the order it should be done. */
-function Work({ g, f }: { g: GameState; f: FieldState }) {
+function Work({ g, f }: { g: GameView; f: FieldState }) {
+  const { farm } = g;
   switch (f.status) {
     case 'ripe':
       return (
@@ -291,7 +212,7 @@ function Work({ g, f }: { g: GameState; f: FieldState }) {
         </Section>
       );
     case 'grass':
-      if (grazersText(g, f)) {
+      if (grazersOn(farm, f.id).length) {
         return (
           <Section title="Field work">
             <p className="muted small">Nothing to do: the animals are grazing here and keep the grass short.</p>
@@ -304,8 +225,8 @@ function Work({ g, f }: { g: GameState; f: FieldState }) {
         );
       }
       return (
-        <Section title={f.growth >= MOW_FROM ? 'Next step' : 'Field work'}>
-          {f.growth >= MOW_FROM ? (
+        <Section title={f.growth >= GRASS.mowFrom ? 'Next step' : 'Field work'}>
+          {f.growth >= GRASS.mowFrom ? (
             <Task g={g} f={f} kind="mow" hint="Cut the grass for hay. It grows back." />
           ) : (
             <p className="muted small">Nothing to do for now. The grass is growing back.</p>
@@ -318,7 +239,7 @@ function Work({ g, f }: { g: GameState; f: FieldState }) {
         </Section>
       );
     case 'stubble':
-      if (grazersText(g, f)) {
+      if (grazersOn(farm, f.id).length) {
         // Ploughing is blocked with animals on the field; grass is the one thing worth sowing.
         return (
           <Section title="Next step">
@@ -362,7 +283,7 @@ function Work({ g, f }: { g: GameState; f: FieldState }) {
 }
 
 /** Weeds, pests and disease on a growing crop, and what can be done about them. */
-function CropCare({ g, f }: { g: GameState; f: FieldState }) {
+function CropCare({ g, f }: { g: GameView; f: FieldState }) {
   if (!exposed(f)) return null;
   const crop = f.crop!;
   const rows: { label: string; value: number }[] = [
@@ -370,19 +291,16 @@ function CropCare({ g, f }: { g: GameState; f: FieldState }) {
     { label: capital(pestName(crop)), value: f.pests },
     { label: capital(diseaseName(crop)), value: f.disease },
   ];
-  const worst = Math.max(f.weeds, f.pests, f.disease);
   return (
     <Section title="Crop care">
       {rows.map((r) => (
         <div className="kv" key={r.label}>
           <span>{r.label}</span>
-          <span className="soil">
-            <Bar value={r.value} color={r.value >= 0.3 ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{pressureLabel(r.value)}</span>
-          </span>
+          <LevelBar value={r.value} warnAbove={PRESSURE.careAt} text={pressureLabel(r.value)} />
         </div>
       ))}
       {!f.jobId && (
-        <details className="more" open={worst >= 0.3}>
+        <details className="more" open={needsCare(f)}>
           <summary>Treat the crop…</summary>
           <SprayTask g={g} f={f} />
           {f.growth < HOEING.untilGrowth && (
@@ -404,19 +322,16 @@ const SPRAY_HINT: Record<SprayProduct, string> = {
 };
 
 /** Spray the crop: the product that deals with its worst trouble is picked first. */
-function SprayTask({ g, f }: { g: GameState; f: FieldState }) {
-  const organic = organicStatus(g) !== 'none';
-  const pestCure: SprayProduct = organic ? 'biocontrol' : 'insecticide';
-  const want: SprayProduct = f.disease >= f.pests && f.disease >= f.weeds ? 'fungicide' : f.pests >= f.weeds ? pestCure : 'herbicide';
-  const usable = (p: SprayProduct) => !sprayBlocker(g, f, p);
+function SprayTask({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
   const [picked, setPicked] = useState<SprayProduct | null>(null);
   const products = Object.keys(SPRAYS) as SprayProduct[];
-  const product = picked && usable(picked) ? picked : usable(want) ? want : (products.find(usable) ?? want);
+  const product = sprayChoice(w, farm, f, picked);
   return (
     <Task g={g} f={f} kind="spray" opts={{ product }} title={product === 'biocontrol' ? 'Release ladybirds' : `Spray ${SPRAYS[product].name.toLowerCase()}`} hint={SPRAY_HINT[product]}>
       <div className="crop-chips">
         {products.map((p) => (
-          <button key={p} className={`chip ${p === product ? 'on' : ''}`} disabled={!usable(p)} title={sprayBlocker(g, f, p) ?? ''} onClick={() => setPicked(p)}>
+          <button key={p} className={`chip ${p === product ? 'on' : ''}`} disabled={!!sprayBlocker(w, farm, f, p)} title={sprayBlocker(w, farm, f, p) ?? ''} onClick={() => setPicked(p)}>
             {SPRAYS[p].name}
           </button>
         ))}
@@ -425,31 +340,23 @@ function SprayTask({ g, f }: { g: GameState; f: FieldState }) {
   );
 }
 
-export function limeLabel(lime: number): string {
-  return lime >= LIME.good ? 'Good' : lime > 0.5 ? 'A little sour' : 'Sour';
-}
-
-export function fertilityLabel(n: number): string {
-  return n > 0.95 ? 'Rich' : n > 0.75 ? 'Good' : n > 0.5 ? 'Fair' : n > 0.25 ? 'Low' : 'Worn out';
-}
+/** Fertility below this shows as low and opens the fertilising options. */
+const LOW_N = 0.7;
 
 /** Soil fertility, what grew here before, and fertilising. */
-function Soil({ g, f }: { g: GameState; f: FieldState }) {
-  const low = f.nitrogen < 0.7;
-  const blocked = f.jobId ? null : jobBlocker(g, f, 'spread');
+function Soil({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
+  const low = f.nitrogen < LOW_N;
+  const blocked = f.jobId ? null : jobBlocker(w, farm, f, 'spread');
   return (
     <Section title="Soil">
       <div className="kv">
         <span>Fertility</span>
-        <span className="soil">
-          <Bar value={f.nitrogen / N_MAX} color={low ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{fertilityLabel(f.nitrogen)}</span>
-        </span>
+        <LevelBar value={f.nitrogen} max={N_MAX} warnBelow={LOW_N} text={fertilityLabel(f.nitrogen)} />
       </div>
       <div className="kv">
         <span>Lime</span>
-        <span className="soil">
-          <Bar value={f.lime} color={f.lime < LIME.good ? 'var(--warn)' : 'var(--green)'} /> <span className="muted">{limeLabel(f.lime)}</span>
-        </span>
+        <LevelBar value={f.lime} warnBelow={LIME.good} text={limeLabel(f.lime)} />
       </div>
       {f.history.length > 0 && (
         <p className="muted small">Grown here before: {f.history.map((c) => CROPS[c].name.toLowerCase()).join(' → ')}</p>
@@ -468,20 +375,17 @@ function Soil({ g, f }: { g: GameState; f: FieldState }) {
 }
 
 /** Spread fertiliser, poultry pellets, your own manure (when the stores have enough), or lime. */
-function SpreadTask({ g, f }: { g: GameState; f: FieldState }) {
-  const need = manureNeeded(g, f);
-  const enough = g.manure >= need;
-  const organic = organicStatus(g) !== 'none';
-  const usable = (s: SpreadSource) => (s === 'manure' ? enough : SPREADS[s].organic || !organic);
-  // Sour soil wants lime first; otherwise your own manure, then whatever the farm may use.
-  const fallback: SpreadSource = f.lime < LIME.good - 0.1 ? 'lime' : enough ? 'manure' : organic ? 'pellets' : 'fertiliser';
+function SpreadTask({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
+  const need = manureNeeded(farm, f);
+  const usable = (s: SpreadSource) => spreadUsable(w, farm, f, s);
   const [picked, setPicked] = useState<SpreadSource | null>(null);
-  const source = picked && usable(picked) ? picked : fallback;
+  const source = spreadChoice(w, farm, f, picked);
   const pct = (n: number) => `${Math.round((n / N_MAX) * 100)}%`;
   const hint: Record<SpreadSource, string> = {
     fertiliser: `Mineral fertiliser lifts fertility by about ${pct(SPREADS.fertiliser.n)}, and sours the soil a little. Clover, catch crops, manure and a good rotation feed the soil for free.`,
     pellets: `Pelleted poultry manure lifts fertility by about ${pct(SPREADS.pellets.n)}. Allowed on organic farms.`,
-    manure: `Uses ${Math.ceil(need)} t of your ${Math.floor(g.manure)} t of manure and lifts fertility by about ${pct(SPREADS.manure.n)}.`,
+    manure: `Uses ${Math.ceil(need)} t of your ${Math.floor(farm.manure)} t of manure and lifts fertility by about ${pct(SPREADS.manure.n)}.`,
     lime: `Ground limestone sweetens sour soil for years. Beans and beet suffer most on sour soil.`,
   };
   const chips: SpreadSource[] = ['fertiliser', 'pellets', 'manure', 'lime'];
@@ -496,7 +400,7 @@ function SpreadTask({ g, f }: { g: GameState; f: FieldState }) {
             onClick={() => setPicked(c)}
             title={usable(c) ? '' : c === 'manure' ? `Needs ${Math.ceil(need)} t` : 'Not allowed on an organic farm'}
           >
-            {c === 'manure' ? `Manure · ${Math.floor(g.manure)} t` : SPREADS[c].name}
+            {c === 'manure' ? `Manure · ${Math.floor(farm.manure)} t` : SPREADS[c].name}
           </button>
         ))}
       </div>
@@ -505,7 +409,8 @@ function SpreadTask({ g, f }: { g: GameState; f: FieldState }) {
 }
 
 /** Harvest, with the option to bale the straw behind the combine. */
-function HarvestTask({ g, f }: { g: GameState; f: FieldState }) {
+function HarvestTask({ g, f }: { g: GameView; f: FieldState }) {
+  const { farm } = g;
   const straw = leavesStraw(f.crop);
   const [bale, setBale] = useState(false);
   return (
@@ -518,7 +423,7 @@ function HarvestTask({ g, f }: { g: GameState; f: FieldState }) {
     >
       {straw && (
         <label className="small check">
-          <input type="checkbox" checked={bale} onChange={(e) => setBale(e.target.checked)} /> Bale the straw (about {t1(STRAW_PER_HA * effectiveHa(g, f) * f.health)} t) for bedding or to sell.
+          <input type="checkbox" checked={bale} onChange={(e) => setBale(e.target.checked)} /> Bale the straw (about {t1(STRAW_PER_HA * effectiveHa(farm, f) * f.health)} t) for bedding or to sell.
           {!bale && <span className="muted"> Otherwise it is chopped and feeds the soil a little.</span>}
         </label>
       )}
@@ -526,31 +431,22 @@ function HarvestTask({ g, f }: { g: GameState; f: FieldState }) {
   );
 }
 
-/** "+10%: after rapeseed", "−8%: barley again", or null when the rotation makes no difference. */
-export function rotationNote(g: GameState, f: FieldState, crop: CropId): { text: string; good: boolean } | null {
-  const r = rotationFactor(f.history, crop, tuning(g).rotationPenalty);
-  if (Math.abs(r - 1) < 0.005) return null;
-  const pct = `${r > 1 ? '+' : '−'}${Math.round(Math.abs(r - 1) * 100)}%`;
-  const prev = [...f.history].reverse().find((c) => !CROPS[c].cover);
-  if (r >= BREAK_CROP_BONUS - 0.005) return { text: `${pct} harvest: a good break after ${CROPS[prev!].name.toLowerCase()}`, good: true };
-  return { text: `${pct} harvest: ${CROPS[crop].family === 'cereal' ? 'cereal' : CROPS[crop].name.toLowerCase()} after ${CROPS[prev!].name.toLowerCase()} tires the soil`, good: false };
-}
-
-function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState; f: FieldState; kind: JobKind; crop?: CropId; opts?: JobOpts; title?: string; hint?: ReactNode; children?: ReactNode }) {
-  const act = useStore((s) => s.act);
-  const blocked = jobBlocker(g, f, kind, crop, opts);
-  const own = quoteJob(g, f, kind, false, crop, opts);
-  const hire = quoteJob(g, f, kind, true, crop, opts);
+function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameView; f: FieldState; kind: JobKind; crop?: CropId; opts?: JobOpts; title?: string; hint?: ReactNode; children?: ReactNode }) {
+  const { w, farm } = g;
+  const send = useStore((s) => s.send);
+  // Each worked out once per render, and the quotes only when the job can go ahead.
+  const blocked = jobBlocker(w, farm, f, kind, crop, opts);
+  const own = blocked ? null : quoteJob(w, farm, f, kind, false, crop, opts);
+  const hire = blocked ? null : quoteJob(w, farm, f, kind, true, crop, opts);
   const hrs = (h: number) => (h < 1 ? 'under 1 h' : `about ${Math.ceil(h)} h`);
-  const region = useStore((s) => s.region)!;
-  // Where the machines set off from; worked out here because the sim knows nothing of roads.
-  const order = (contractor: boolean) => act((s) => startJob(s, f.id, kind, contractor, crop ?? null, dispatchFor(region).plan(s, f.id, contractor), opts));
+  // The game works out the route and the price itself; the command only says what to do.
+  const order = (contractor: boolean) => send({ type: 'startJob', fieldId: f.id, kind, contractor, crop: crop ?? null, opts });
   return (
     <div className="task">
       <div className="task-title">{title ?? JOB_LABEL[kind]}</div>
       {hint && <p className="muted small task-hint">{hint}</p>}
       {children}
-      {blocked ? (
+      {blocked || !own || !hire ? (
         <p className="warn small">{blocked}</p>
       ) : (
         <div className="choices">
@@ -559,7 +455,8 @@ function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState;
             detail={own.available ? hrs(own.hours) : own.reason}
             price={own.available ? formatMoney(own.cost) : undefined}
             primary={own.available}
-            disabled={!own.available || g.money < own.cost}
+            disabled={!own.available}
+            cost={own.available ? own.cost : undefined}
             onClick={() => order(false)}
           />
           <Choice
@@ -567,7 +464,7 @@ function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState;
             detail={hrs(hire.hours) + (hire.waitHours ? ` · busy season, starts in ${waitText(hire.waitHours)}` : '')}
             price={formatMoney(hire.cost)}
             primary={!own.available}
-            disabled={g.money < hire.cost}
+            cost={hire.cost}
             onClick={() => order(true)}
           />
         </div>
@@ -581,38 +478,26 @@ function waitText(h: number): string {
   return h < 20 ? `about ${h} h` : `about ${Math.round(h / 24) || 1} day${Math.round(h / 24) > 1 ? 's' : ''}`;
 }
 
-/** One way of getting something done: what, how long or why not, and the price. */
-function Choice({ label, detail, price, primary, disabled, onClick }: { label: string; detail?: string; price?: string; primary?: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button className={`btn choice ${primary ? 'recommended' : ''}`} disabled={disabled} onClick={onClick}>
-      <span className="choice-main">
-        <b>{label}</b>
-        {detail && <small>{detail}</small>}
-      </span>
-      {price && <span className="choice-price">{price}</span>}
-    </button>
-  );
-}
-
-function SowTask({ g, f }: { g: GameState; f: FieldState }) {
-  const doy = toDate(g.hour).dayOfYear;
+function SowTask({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
+  const doy = toDate(w.hour).dayOfYear;
   // Crops the farm can sow come first, in season before out of season; locked ones last.
-  const rank = (c: (typeof CROPS)[CropId]) => (isUnlocked(g, 'crop', c.id) ? 2 : 0) + (inWindow(doy, c.sowWindow) ? 1 : 0);
+  const rank = (c: (typeof CROPS)[CropId]) => (isUnlocked(farm, 'crop', c.id) ? 2 : 0) + (inWindow(doy, c.sowWindow) ? 1 : 0);
   const sorted = Object.values(CROPS).sort((a, b) => rank(b) - rank(a));
   // With animals on the field, grass is the useful choice: they can graze it.
-  const grazed = g.herds.some((h) => h.location.kind === 'field' && h.location.id === f.id && h.species !== 'bees');
-  const reminder = g.reminders.find((r) => r.fieldId === f.id);
+  const grazed = grazersOn(farm, f.id).length > 0;
+  const reminder = farm.reminders.find((r) => r.fieldId === f.id);
   const [crop, setCrop] = useState<CropId>(reminder?.crop ?? (grazed ? 'grass' : sorted[0].id));
   const c = CROPS[crop];
   const ok = inWindow(doy, c.sowWindow);
-  const note = rotationNote(g, f, crop);
-  const act = useStore((s) => s.act);
-  const remind = (on: boolean) => act((s) => setSowReminder(s, f.id, crop, on));
+  const note = rotationNote(w, f, crop);
+  const send = useStore((s) => s.send);
+  const remind = (on: boolean) => send({ type: 'setSowReminder', fieldId: f.id, crop, on });
   return (
     <Task g={g} f={f} kind="sow" crop={crop} title={`Sow ${c.name.toLowerCase()}`}>
       <div className="crop-chips">
         {sorted.map((x) =>
-          isUnlocked(g, 'crop', x.id) ? (
+          isUnlocked(farm, 'crop', x.id) ? (
             <button
               key={x.id}
               className={`chip ${crop === x.id ? 'on' : ''} ${inWindow(doy, x.sowWindow) ? '' : 'off-season'}`}
@@ -622,7 +507,7 @@ function SowTask({ g, f }: { g: GameState; f: FieldState }) {
               <TextureSwatch id={cropAsset(x.id)} size={12} />
               {x.name}
               {(() => {
-                const n = rotationNote(g, f, x.id);
+                const n = rotationNote(w, f, x.id);
                 return n ? <span className={n.good ? 'good' : 'warn'}>{n.good ? ' ▲' : ' ▼'}</span> : null;
               })()}
             </button>
@@ -657,12 +542,13 @@ function SowTask({ g, f }: { g: GameState; f: FieldState }) {
 }
 
 /** Fence and animals belong together: the fence is what lets animals graze. */
-function Grazing({ g, f }: { g: GameState; f: FieldState }) {
-  const act = useStore((s) => s.act);
-  const herds = herdsAt(g, 'field', f.id);
+function Grazing({ g, f }: { g: GameView; f: FieldState }) {
+  const { farm } = g;
+  const send = useStore((s) => s.send);
+  const herds = herdsAt(farm, 'field', f.id);
   // Beehives don't graze: the pasture notes are about the animals that do.
-  const grazers = herds.filter((h) => h.species !== 'bees');
-  const use = stocking(g, f.id);
+  const grazers = grazersOn(farm, f.id);
+  const use = stocking(farm, f.id);
   return (
     <Section title="Grazing" right={f.fenced ? <span className="tag ok">Fenced</span> : null}>
       {!f.fenced && (
@@ -673,8 +559,8 @@ function Grazing({ g, f }: { g: GameState; f: FieldState }) {
               label="Build fence"
               detail={`${Math.round(f.perimeterM)} m around the field`}
               price={formatMoney(fenceCost(f.perimeterM))}
-              disabled={g.money < fenceCost(f.perimeterM)}
-              onClick={() => act((s) => buildFence(s, f.id))}
+              cost={fenceCost(f.perimeterM)}
+              onClick={() => send({ type: 'buildFence', fieldId: f.id })}
             />
           </div>
         </>
@@ -682,10 +568,8 @@ function Grazing({ g, f }: { g: GameState; f: FieldState }) {
       {f.fenced && herds.length === 0 && <p className="muted small">No animals here yet.</p>}
       {herds.map((h) => (
         <div key={h.id} className="kv">
-          <span>
-            {h.count} {(h.count === 1 ? SPECIES[h.species].name : SPECIES[h.species].plural).toLowerCase()}
-          </span>
-          <Bar value={h.health} color={h.health > 0.7 ? 'var(--green)' : 'var(--warn)'} label="Health" />
+          <span>{herdLabel(h.species, h.count)}</span>
+          <LevelBar value={h.health} warnBelow={HERD_HEALTH_OK} label="Health" />
         </div>
       ))}
       {grazers.length > 0 && (

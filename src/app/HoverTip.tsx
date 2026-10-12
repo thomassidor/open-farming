@@ -1,7 +1,7 @@
 import { CROPS } from '../sim/data';
 import { stageLabel } from '../sim/crops';
 import { formatMoney, landPrice } from '../sim/economy';
-import { rivalOwner } from '../sim/state';
+import { ownerOf } from '../sim/state';
 import { useStore } from './store';
 
 export function HoverTip() {
@@ -9,12 +9,13 @@ export function HoverTip() {
   const region = useStore((s) => s.region);
   const placing = useStore((s) => s.placing);
   useStore((s) => s.rev);
-  const g = useStore.getState().game;
+  const { game: g, me } = useStore.getState();
   if (!hover || !region || placing) return null;
   const info = region.info.get(hover.id);
   if (!info) return null;
-  const rival = g && !g.fields[hover.id] ? rivalOwner(g, hover.id) : undefined;
-  const f = g?.fields[hover.id] ?? rival?.fields[hover.id];
+  const owner = g ? ownerOf(g, hover.id) : undefined;
+  const rival = owner && owner.id !== me ? owner : undefined;
+  const f = owner?.fields[hover.id];
   return (
     <div className="hovertip" style={{ left: hover.x + 14, top: hover.y + 14 }}>
       <strong>{info.ha.toFixed(1)} ha</strong>

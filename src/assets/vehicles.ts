@@ -1,15 +1,8 @@
 // Vehicles and implements seen from above, pointing north (front at the top).
-import { circle, mix, noShadow, roundRect, shadow, type Ctx } from './draw';
+import { circle, mix, noShadow, roundRect, shadow, strokeLines, type Ctx, type Shape } from './draw';
 
 /** Tractors and implements are drawn at this many CSS px per metre (a 5.5 m tractor is 32 px long). */
 export const VEHICLE_PX_PER_M = 32 / 5.5;
-
-export interface Shape {
-  /** Size in CSS px. */
-  w: number;
-  h: number;
-  draw(g: Ctx): void;
-}
 
 const TYRE = '#1c1c1c';
 
@@ -195,13 +188,13 @@ export function carGlow(g: Ctx) {
 
 /** A drawbar from the top centre down to the implement's frame at `y`. */
 function drawbar(g: Ctx, w: number, y: number) {
-  g.strokeStyle = '#3a3a3a';
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.moveTo(w / 2 - 4, y);
-  g.lineTo(w / 2, 0.8);
-  g.lineTo(w / 2 + 4, y);
-  g.stroke();
+  strokeLines(g, '#3a3a3a', 1.4, [
+    [
+      [w / 2 - 4, y],
+      [w / 2, 0.8],
+      [w / 2 + 4, y],
+    ],
+  ]);
 }
 
 /** A reversible plough: mouldboards set along a diagonal beam. */
@@ -328,15 +321,18 @@ const spreader: Shape = {
     g.fillStyle = '#9aa3aa';
     circle(g, 6.5, 20, 3.2);
     circle(g, 13.5, 20, 3.2);
-    g.strokeStyle = '#5b636a';
-    g.lineWidth = 0.7;
     for (const x of [6.5, 13.5]) {
-      g.beginPath();
-      g.moveTo(x - 2.6, 20);
-      g.lineTo(x + 2.6, 20);
-      g.moveTo(x, 17.4);
-      g.lineTo(x, 22.6);
-      g.stroke();
+      // spinner vanes
+      strokeLines(g, '#5b636a', 0.7, [
+        [
+          [x - 2.6, 20],
+          [x + 2.6, 20],
+        ],
+        [
+          [x, 17.4],
+          [x, 22.6],
+        ],
+      ]);
     }
   },
 };
@@ -389,14 +385,16 @@ const sprayer: Shape = {
     g.fillRect(1, 18, 42, 1.4);
     g.fillStyle = '#7d6a1a';
     for (let x = 2; x < 43; x += 3) g.fillRect(x, 19.4, 0.6, 1.2); // nozzles
-    g.strokeStyle = '#d0a21e';
-    g.lineWidth = 0.6;
-    g.beginPath();
-    g.moveTo(16, 15);
-    g.lineTo(3, 18);
-    g.moveTo(28, 15);
-    g.lineTo(41, 18);
-    g.stroke();
+    strokeLines(g, '#d0a21e', 0.6, [
+      [
+        [16, 15],
+        [3, 18],
+      ],
+      [
+        [28, 15],
+        [41, 18],
+      ],
+    ]);
   },
 };
 

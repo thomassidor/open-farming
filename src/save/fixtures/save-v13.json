@@ -1,0 +1,176 @@
+{
+  "version": 13,
+  "regionId": "village-b",
+  "difficulty": "hard",
+  "seed": 424242,
+  "rng": -1201398765,
+  "hour": 9000,
+  "money": 873412.25,
+  "loan": 1150000,
+  "startLoanLeft": 950000,
+  "homeFieldId": "f1",
+  "fields": {
+    "f1": {
+      "id": "f1",
+      "tenure": "owned",
+      "ha": 12,
+      "soil": 0.75,
+      "perimeterM": 1450,
+      "value": 1518000,
+      "fenced": false,
+      "status": "growing",
+      "crop": "winterWheat",
+      "growth": 0.18,
+      "health": 1,
+      "sowFactor": 1,
+      "rotation": 1.1,
+      "nitrogen": 0.82,
+      "history": ["springBarley", "winterRapeseed"],
+      "ripeDays": 0,
+      "jobId": null
+    },
+    "f2": {
+      "id": "f2",
+      "tenure": "owned",
+      "ha": 6,
+      "soil": 0.6,
+      "perimeterM": 1000,
+      "value": 731000,
+      "fenced": true,
+      "status": "grass",
+      "crop": "grass",
+      "growth": 0.4,
+      "health": 1,
+      "sowFactor": 1,
+      "rotation": 1,
+      "nitrogen": 0.95,
+      "history": [],
+      "ripeDays": 0,
+      "jobId": null
+    },
+    "f3": {
+      "id": "f3",
+      "tenure": "leased",
+      "ha": 8,
+      "soil": 0.55,
+      "perimeterM": 1200,
+      "value": 948000,
+      "fenced": false,
+      "status": "growing",
+      "crop": "catchCrop",
+      "growth": 0.7,
+      "health": 1,
+      "sowFactor": 1,
+      "rotation": 1,
+      "nitrogen": 0.64,
+      "history": ["oats"],
+      "ripeDays": 0,
+      "jobId": null
+    }
+  },
+  "jobs": {},
+  "machines": [
+    { "id": "m4", "type": "tractorSmall", "boughtFor": 420000, "jobId": null, "hours": 180.5, "condition": 0.28 },
+    { "id": "m5", "type": "plow", "boughtFor": 75000, "jobId": null, "hours": 95, "condition": 0.62 },
+    { "id": "m6", "type": "seeder", "boughtFor": 80750, "jobId": null, "hours": 85.5, "condition": 0.66 }
+  ],
+  "herds": [
+    { "id": "h9", "species": "cow", "count": 20, "health": 0.92, "location": { "kind": "building", "id": "b8" }, "birthAcc": 0 },
+    { "id": "h10", "species": "beef", "count": 6, "health": 0.88, "location": { "kind": "field", "id": "f2" }, "birthAcc": 0, "calves": 5 },
+    { "id": "h11", "species": "pig", "count": 14, "health": 1, "location": { "kind": "field", "id": "f2" }, "birthAcc": 0.62 }
+  ],
+  "buildings": [
+    { "id": "b2", "type": "farmhouse", "fieldId": "f1", "lon": 10.05, "lat": 55.305, "rotation": 15 },
+    { "id": "b3", "type": "barn", "fieldId": "f1", "lon": 10.052, "lat": 55.306, "rotation": 15 },
+    { "id": "b8", "type": "cowshed", "fieldId": "f2", "lon": 10.06, "lat": 55.307, "rotation": 0 }
+  ],
+  "storage": { "wheat": 35.5, "barley": 12, "oats": 0, "rapeseed": 18.25, "potatoes": 0, "hay": 22, "straw": 9 },
+  "manure": 140,
+  "quality": { "wheat": 1.07, "barley": 0.95, "oats": 1, "rapeseed": 1, "potatoes": 1, "hay": 1, "straw": 1 },
+  "priceHistory": {
+    "wheat": [1490, 1512, 1530],
+    "barley": [1320, 1335, 1342],
+    "oats": [1290, 1301, 1288],
+    "rapeseed": [3150, 3201, 3244],
+    "potatoes": [860, 845, 851],
+    "hay": [705, 698, 702],
+    "straw": [452, 449, 455]
+  },
+  "contracts": [
+    { "id": "c40", "commodity": "wheat", "tonnes": 40, "delivered": 10, "pricePerT": 1640, "offeredUntil": 8600, "deliverBy": 12000, "accepted": true }
+  ],
+  "organic": null,
+  "goals": [
+    { "id": "g41", "kind": "harvest", "text": "Bring in 110 t of harvest", "target": 110, "progress": 64.5, "reward": 15000, "done": false },
+    { "id": "g42", "kind": "breakCrop", "text": "Sow a break crop: rapeseed, beans, roots or grass", "target": 1, "progress": 1, "reward": 20000, "done": true },
+    { "id": "g43", "kind": "profit", "text": "End the year with a profit", "target": 1, "progress": 0, "reward": 40000, "done": false }
+  ],
+  "offers": [{ "id": "o44", "kind": "machines", "discount": 0.15, "until": 9100 }],
+  "priceDrift": { "wheat": 1.04, "barley": 0.98, "oats": 1.01, "rapeseed": 1.07, "potatoes": 0.92, "hay": 1, "straw": 0.99 },
+  "livestockDrift": 0.97,
+  "weather": { "kind": "rain", "temp": 7.2, "dryDays": 0, "soilMoisture": 0.71 },
+  "ledger": {
+    "1": { "Starting capital": 900000, "Loan": 1000000, "Home field": -1518000, "Seed & fuel": -21000, "Contractors": -18500, "Crop sales": 96400, "Milk": 210300, "Dairy costs": -155700, "Feed": -24000 },
+    "2": { "Crop sales": 42000, "Milk": 120000, "Dairy costs": -88000, "Loan": 150000, "Interest": -21000, "Land": -731000 }
+  },
+  "finance": {
+    "weekly": [
+      { "hour": 8736, "cash": 901000, "worth": 3105000 },
+      { "hour": 8904, "cash": 880000, "worth": 3120000 }
+    ],
+    "months": { "15": { "Milk": 18000, "Dairy costs": -13000 }, "16": { "Crop sales": 42000 } }
+  },
+  "log": [
+    { "t": 8950, "msg": "Milestone: First harvest! +1 know-how.", "kind": "celebrate", "celebrate": { "kind": "milestone", "id": "harvest" } },
+    { "t": 8990, "msg": "Hard frost is hurting the young winter wheat.", "kind": "warn", "fieldId": "f1" }
+  ],
+  "nextId": 45,
+  "flags": { "job_plow": true, "job_sow": true, "harvested": true, "fenced": true, "animals": true, "sold": true },
+  "reminders": [{ "fieldId": "f3", "crop": "springBarley" }],
+  "rivals": [
+    {
+      "id": "r1",
+      "name": "Østergaard",
+      "colour": 0,
+      "temper": "steady",
+      "rng": 77123,
+      "homeFieldId": "f100",
+      "money": 312000,
+      "loan": 940000,
+      "startLoanLeft": 940000,
+      "fields": {
+        "f100": {
+          "id": "f100",
+          "tenure": "owned",
+          "ha": 12,
+          "soil": 0.5,
+          "perimeterM": 800,
+          "value": 1380000,
+          "fenced": false,
+          "status": "stubble",
+          "crop": null,
+          "growth": 0,
+          "health": 1,
+          "sowFactor": 1,
+          "rotation": 1,
+          "nitrogen": 0.7,
+          "history": ["winterWheat"],
+          "ripeDays": 0,
+          "jobId": null
+        }
+      },
+      "prospects": [{ "id": "f101", "ha": 4, "soil": 0.6, "perimeterM": 800, "realCrop": "Vinterhvede" }],
+      "work": {},
+      "harvestedT": 88.5
+    }
+  ],
+  "race": { "target": 10000000, "winner": null, "wonAt": null },
+  "progress": {
+    "points": 2,
+    "earned": 6,
+    "level": 2,
+    "learned": ["soilCare", "grazing", "beefHerd"],
+    "milestones": { "plough": true, "sow": true, "harvest": true },
+    "harvestedT": 64.5
+  }
+}

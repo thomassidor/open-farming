@@ -1,21 +1,22 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
-import { repayLoan, takeLoan } from '../../sim/commands';
-import { annualLease, formatMoney, maxLoan, startLoanInstalment } from '../../sim/economy';
+import { CW, ChartTip, linear, pointerX, polyPoints, roundedBar, short, ticks } from '../charts';
+import { bills, formatMoney, maxLoan } from '../../sim/economy';
 import { formatMonth, formatShortDate, monthIndex, toDate, yearStartHour } from '../../sim/calendar';
 import { ECONOMY } from '../../sim/data';
 import { netWorth, statement, statementOf, worthParts, type StatementGroup, type WorthParts } from '../../sim/finance';
-import type { FinanceSample, GameState } from '../../sim/state';
-import { useGame, useStore } from '../store';
-import { Bar, Section } from '../ui';
+import type { FinanceSample } from '../../sim/state';
+import { useGame, useStore, type GameView } from '../store';
+import { Bar, PriceButton, Section } from '../ui';
 
 export function FinancePanel() {
   const g = useGame();
-  const parts = worthParts(g);
+  const { w, farm } = g;
+  const parts = worthParts(w, farm);
   return (
     <>
       <Summary g={g} parts={parts} />
       <Section title="Net worth">
-        <WorthChart samples={g.finance.weekly} now={{ hour: g.hour, cash: g.money, worth: netWorth(parts) }} />
+        <WorthChart samples={farm.finance.weekly} now={{ hour: w.hour, cash: farm.money, worth: netWorth(parts) }} />
       </Section>
       <Section title="Month by month">
         <MonthBars g={g} />
@@ -46,16 +47,19 @@ function signed(v: number): string {
   return v > 0 ? `+${formatMoney(v)}` : formatMoney(v);
 }
 
-function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
-  const year = toDate(g.hour).year;
+function Summary({ g, parts }: { g: GameView; parts: WorthParts }) {
+  const { w, farm } = g;
+  const year = toDate(w.hour).year;
   const worth = netWorth(parts);
   // The first sample of the year is the baseline; a fresh farm has none yet.
-  const start = g.finance.weekly.find((w) => w.hour >= yearStartHour(year));
-  const st = statement(g, year);
-  const max = maxLoan(g);
+  const start = farm.finance.weekly.find((w) => w.hour >= yearStartHour(year));
+  const st = statement(farm, year);
+  const max = maxLoan(farm);
+  // Share of the borrowing limit in use; with no limit at all, any loan counts as full.
+  const used = max > 0 ? farm.loan / max : farm.loan > 0 ? 1 : 0;
   return (
     <div className="tiles">
-      <Tile label="Cash" value={formatMoney(g.money)} tone={g.money < 0 ? 'warn' : undefined} />
+      <Tile label="Cash" value={formatMoney(farm.money)} tone={farm.money < 0 ? 'warn' : undefined} />
       <Tile
         label="Net worth"
         value={formatMoney(worth)}
@@ -69,10 +73,10 @@ function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
       />
       <Tile
         label="Loan"
-        value={formatMoney(g.loan)}
+        value={formatMoney(farm.loan)}
         sub={
           <>
-            <Bar value={max ? g.loan / max : 0} color={g.loan / max > 0.8 ? 'var(--warn)' : 'var(--soil)'} />
+            <Bar value={used} color={used > 0.8 ? 'var(--warn)' : 'var(--soil)'} />
             <span>of {formatMoney(max)} limit</span>
           </>
         }
@@ -82,43 +86,6 @@ function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
 }
 
 // ---------- charts ----------
-
-const CW = 520;
-
-/** "1.2m", "850k" and so on, for axis labels. */
-function short(v: number): string {
-  const a = Math.abs(v);
-  const sign = v < 0 ? '−' : '';
-  if (a >= 1e6) return `${sign}${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)}m`;
-  if (a >= 1e3) return `${sign}${Math.round(a / 1e3)}k`;
-  return `${sign}${Math.round(a)}`;
-}
-
-/** About three round gridline values, rounded outwards so the first and last enclose lo..hi. */
-function ticks(lo: number, hi: number): number[] {
-  const raw = (hi - lo) / 3 || 1;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
-  const out: number[] = [];
-  for (let v = Math.floor(lo / step) * step; v < hi + step - 1e-9; v += step) out.push(v);
-  return out;
-}
-
-/** Index of the column under the pointer, for charts drawn across the full width. */
-function pointerX(e: MouseEvent<SVGElement>): number {
-  const r = e.currentTarget.getBoundingClientRect();
-  return ((e.clientX - r.left) / r.width) * CW;
-}
-
-function ChartTip({ x, children }: { x: number; children: ReactNode }) {
-  // Flip to the left of the pointer past the middle so the tip stays inside the panel.
-  const left = x / CW < 0.5;
-  return (
-    <div className="chart-tip" style={left ? { left: `${(x / CW) * 100}%` } : { right: `${100 - (x / CW) * 100}%` }}>
-      {children}
-    </div>
-  );
-}
 
 /** Weekly net worth with cash beneath it, two years at most. */
 function WorthChart({ samples, now }: { samples: FinanceSample[]; now: FinanceSample }) {
@@ -135,9 +102,9 @@ function WorthChart({ samples, now }: { samples: FinanceSample[]; now: FinanceSa
   const hi = grid[grid.length - 1];
   const h0 = pts[0].hour;
   const h1 = pts[pts.length - 1].hour;
-  const x = (h: number) => left + ((h - h0) / (h1 - h0 || 1)) * (CW - left - 4);
-  const y = (v: number) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
-  const line = (k: 'worth' | 'cash') => pts.map((p) => `${x(p.hour).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ');
+  const x = linear(h0, h1, left, CW - 4);
+  const y = linear(lo, hi, bottom, top);
+  const line = (k: 'worth' | 'cash') => polyPoints(pts.map((p) => [x(p.hour), y(p[k])]));
   const years: number[] = [];
   for (let yr = toDate(h0).year + 1; yearStartHour(yr) <= h1; yr++) years.push(yr);
   const onMove = (e: MouseEvent<SVGElement>) => {
@@ -196,13 +163,14 @@ function WorthChart({ samples, now }: { samples: FinanceSample[]; now: FinanceSa
 }
 
 /** The last twelve months: income up, running costs down, the net as a dot. Investments are left out. */
-function MonthBars({ g }: { g: GameState }) {
+function MonthBars({ g }: { g: GameView }) {
+  const { w, farm } = g;
   const [hover, setHover] = useState<number | null>(null);
-  const last = monthIndex(g.hour);
+  const last = monthIndex(w.hour);
   const months = Array.from({ length: 12 }, (_, i) => last - 11 + i).filter((m) => m >= 2); // the game starts in March of year 1
   const data = months.map((m) => {
-    const st = statementOf(g.finance.months[m] ?? {});
-    return { m, income: st.totalIncome, costs: st.totalCosts, net: st.operating, recorded: m in g.finance.months };
+    const st = statementOf(farm.finance.months[m] ?? {});
+    return { m, income: st.totalIncome, costs: st.totalCosts, net: st.operating, recorded: m in farm.finance.months };
   });
   if (!data.some((d) => d.recorded)) return <p className="muted small">Income and costs show here month by month.</p>;
   const H = 150;
@@ -212,7 +180,7 @@ function MonthBars({ g }: { g: GameState }) {
   const grid = ticks(Math.min(0, ...data.map((d) => d.costs)), Math.max(1, ...data.map((d) => d.income)));
   const lo = grid[0];
   const hi = grid[grid.length - 1];
-  const y = (v: number) => bottom - ((v - lo) / (hi - lo || 1)) * (bottom - top);
+  const y = linear(lo, hi, bottom, top);
   const col = (CW - left) / 12;
   const bw = Math.min(22, col * 0.5);
   const cx = (i: number) => left + col * (i + 0.5);
@@ -263,24 +231,16 @@ function MonthBars({ g }: { g: GameState }) {
   );
 }
 
-/** A bar with its far end rounded and the end on the zero line square. */
-function roundedBar(x: number, y: number, w: number, h: number, dir: 'up' | 'down'): string {
-  if (h <= 0) return '';
-  const r = Math.min(4, w / 2, h);
-  return dir === 'up'
-    ? `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`
-    : `M${x},${y} V${y + h - r} Q${x},${y + h} ${x + r},${y + h} H${x + w - r} Q${x + w},${y + h} ${x + w},${y + h - r} V${y} Z`;
-}
-
 // ---------- worth ----------
 
+/** Each kind of wealth, coloured by its `--worth-*` variable in the stylesheet. */
 const WORTH: { key: Exclude<keyof WorthParts, 'loan'>; label: string; color: string }[] = [
-  { key: 'land', label: 'Land', color: '#4f8a34' },
-  { key: 'buildings', label: 'Buildings', color: '#2f6fa8' },
-  { key: 'machines', label: 'Machinery', color: '#c96a3d' },
-  { key: 'animals', label: 'Animals', color: '#8a5fa8' },
-  { key: 'stores', label: 'Crops in store', color: '#b8860b' },
-  { key: 'cash', label: 'Cash', color: '#2a9d8f' },
+  { key: 'land', label: 'Land', color: 'var(--worth-land)' },
+  { key: 'buildings', label: 'Buildings', color: 'var(--worth-buildings)' },
+  { key: 'machines', label: 'Machinery', color: 'var(--worth-machines)' },
+  { key: 'animals', label: 'Animals', color: 'var(--worth-animals)' },
+  { key: 'stores', label: 'Crops in store', color: 'var(--worth-stores)' },
+  { key: 'cash', label: 'Cash', color: 'var(--worth-cash)' },
 ];
 
 function WorthBreakdown({ parts }: { parts: WorthParts }) {
@@ -324,15 +284,16 @@ function WorthBreakdown({ parts }: { parts: WorthParts }) {
 
 // ---------- the year's statement ----------
 
-function YearStatement({ g }: { g: GameState }) {
-  const current = toDate(g.hour).year;
-  const years = Object.keys(g.ledger)
+function YearStatement({ g }: { g: GameView }) {
+  const { w, farm } = g;
+  const current = toDate(w.hour).year;
+  const years = Object.keys(farm.ledger)
     .map(Number)
     .sort((a, b) => b - a);
   const [picked, setPicked] = useState<number | null>(null);
-  const year = picked !== null && g.ledger[picked] ? picked : current;
-  const st = statement(g, year);
-  const prev = g.ledger[year - 1] ? statement(g, year - 1) : null;
+  const year = picked !== null && farm.ledger[picked] ? picked : current;
+  const st = statement(farm, year);
+  const prev = farm.ledger[year - 1] ? statement(farm, year - 1) : null;
   const scale = Math.max(1, ...[...st.income, ...st.costs, ...st.investment].map((x) => Math.abs(x.total)));
   const before = (kind: 'income' | 'costs' | 'investment', group: string) => prev?.[kind].find((x) => x.group === group)?.total;
   return (
@@ -442,31 +403,27 @@ function StatementRows(props: {
 
 // ---------- loan ----------
 
-function LoanSection({ g }: { g: GameState }) {
-  const act = useStore((s) => s.act);
-  const max = maxLoan(g);
-  const lease = Object.values(g.fields)
-    .filter((f) => f.tenure === 'leased')
-    .reduce((a, f) => a + annualLease(f.value), 0);
-  const interest = g.loan * ECONOMY.loanInterest;
-  const instalment = startLoanInstalment(g.startLoanLeft, g.loan);
-  const monthsLeft = Math.ceil(g.startLoanLeft / (ECONOMY.startLoan / (ECONOMY.startLoanYears * 12)) - 1e-6);
+function LoanSection({ g }: { g: GameView }) {
+  const { farm } = g;
+  const send = useStore((s) => s.send);
+  const max = maxLoan(farm);
+  const { lease, leaseYear, interest, instalment, startLoanMonths: monthsLeft } = bills(farm);
   return (
     <Section title="Loan & bills">
       <dl className="facts">
         <dt>Loan</dt>
         <dd>
-          {formatMoney(g.loan)} <span className="muted small">at {(ECONOMY.loanInterest * 100).toFixed(1)}% · you can borrow up to {formatMoney(max)}</span>
+          {formatMoney(farm.loan)} <span className="muted small">at {(ECONOMY.loanInterest * 100).toFixed(1)}% · you can borrow up to {formatMoney(max)}</span>
         </dd>
         <dt>Interest</dt>
-        <dd>{formatMoney(interest / 12)} / month</dd>
+        <dd>{formatMoney(interest)} / month</dd>
         {instalment > 0 && (
           <>
             <dt>Start loan</dt>
             <dd>
               {formatMoney(instalment)} / month{' '}
               <span className="muted small">
-                · {formatMoney(g.startLoanLeft)} left, paid off in {monthsLeft >= 24 ? `${Math.round(monthsLeft / 12)} years` : `${monthsLeft} months`}
+                · {formatMoney(farm.startLoanLeft)} left, paid off in {monthsLeft >= 24 ? `${Math.round(monthsLeft / 12)} years` : `${monthsLeft} months`}
               </span>
             </dd>
           </>
@@ -475,7 +432,7 @@ function LoanSection({ g }: { g: GameState }) {
           <>
             <dt>Leases</dt>
             <dd>
-              {formatMoney(lease / 12)} / month <span className="muted small">· {formatMoney(lease)} a year</span>
+              {formatMoney(lease)} / month <span className="muted small">· {formatMoney(leaseYear)} a year</span>
             </dd>
           </>
         )}
@@ -485,14 +442,14 @@ function LoanSection({ g }: { g: GameState }) {
       </p>
       <div className="btn-row">
         {[100_000, 500_000].map((a) => (
-          <button key={a} className="btn small" disabled={g.loan + a > max} onClick={() => act((s) => takeLoan(s, a))}>
+          <button key={a} className="btn small" disabled={farm.loan + a > max} onClick={() => send({ type: 'takeLoan', amount: a })}>
             Borrow {formatMoney(a)}
           </button>
         ))}
-        {[100_000, g.loan].map((a, i) => (
-          <button key={i} className="btn small" disabled={g.loan <= 0 || g.money < Math.min(a, g.loan)} onClick={() => act((s) => repayLoan(s, a))}>
+        {[100_000, farm.loan].map((a, i) => (
+          <PriceButton key={i} price={Math.min(a, farm.loan)} disabled={farm.loan <= 0} onClick={() => send({ type: 'repayLoan', amount: a })}>
             Repay {i === 1 ? 'all' : formatMoney(a)}
-          </button>
+          </PriceButton>
         ))}
       </div>
     </Section>
