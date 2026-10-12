@@ -265,6 +265,7 @@ export function gameView(st: { game: GameState | null; me: FarmId } = useStore.g
 /** Re-render on game changes and return the game as this browser sees it. Meant for components shown while a game is open. */
 export function useGame(): GameView {
   useStore((s) => s.rev);
+  useStore((s) => s.me);
   return gameView()!;
 }
 
@@ -275,19 +276,19 @@ export function useGame(): GameView {
  */
 export function useGameSelector<T>(fn: (v: GameView) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
   // The game is mutated in place, so the revision (and the game object) says when to look again.
-  const cache = useRef<{ rev: number; game: GameState | null; fn: (v: GameView) => T; value: T } | null>(null);
+  const cache = useRef<{ rev: number; game: GameState | null; me: FarmId; fn: (v: GameView) => T; value: T } | null>(null);
   const snapshot = () => {
     const st = useStore.getState();
-    const { rev, game } = st;
+    const { rev, game, me } = st;
     const c = cache.current;
-    if (c && c.rev === rev && c.game === game && c.fn === fn) return c.value;
+    if (c && c.rev === rev && c.game === game && c.me === me && c.fn === fn) return c.value;
     const v = gameView(st);
     // Closing the game reaches subscribers just before they unmount: keep showing the last value.
     if (!v) return c ? c.value : (undefined as T);
     const value = fn(v);
     // Keep the old value when it is equal, so React sees no change and skips the render.
     const keep = c !== null && isEqual(c.value, value);
-    cache.current = { rev, game, fn, value: keep ? c.value : value };
+    cache.current = { rev, game, me, fn, value: keep ? c.value : value };
     return cache.current.value;
   };
   return useSyncExternalStore(useStore.subscribe, snapshot);

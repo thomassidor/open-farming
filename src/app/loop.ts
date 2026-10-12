@@ -56,6 +56,7 @@ export function startLoop(): () => void {
   let lastSave = performance.now();
   let lastEntry: LogEntry | undefined;
   let lastGame: GameState | null = null;
+  let lastMe = '';
   let raf = 0;
   /** Ticks have run since the UI last re-rendered. */
   let dirty = false;
@@ -71,9 +72,10 @@ export function startLoop(): () => void {
     const me = st.me;
     const farm = g?.farms[me];
     if (!g || !map || !farm) return;
-    if (g !== lastGame) {
-      // new or loaded game
+    if (g !== lastGame || me !== lastMe) {
+      // new or loaded game, or this browser now plays another farm
       lastGame = g;
+      lastMe = me;
       lastKey = '';
       lastEntry = farm.log.at(-1);
       acc = 0;
