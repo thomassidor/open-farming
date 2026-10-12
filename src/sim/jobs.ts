@@ -25,7 +25,7 @@ import { JOB_LABEL } from './labels';
 import { fieldLabel } from './query';
 import { rand } from './rng';
 import { inputPerHa, jobBlocker, jobStint, manureNeeded, quoteJob, type JobOpts } from './work';
-import { log, nextId, tuning, type GameState, type Job } from './state';
+import { log, nextId, tuning, type GameState, type Job, type Trip } from './state';
 
 /** The ledger category for what was bought for a job. */
 function inputCategory(kind: JobKind, opts: JobOpts): LedgerCategory {
@@ -50,7 +50,7 @@ export function startJob(
   kind: JobKind,
   contractor: boolean,
   crop: CropId | null = null,
-  trip: { from: [number, number]; hours: number } | null = null,
+  trip: Trip | null = null,
   opts: JobOpts = {},
 ): string | null {
   const f = s.fields[fieldId];

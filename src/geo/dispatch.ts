@@ -2,19 +2,13 @@
 // machine depot, and road routes out to each field. Pure geometry; the sim only stores the result.
 import type { FeatureCollection, Polygon } from 'geojson';
 import { TRAVEL } from '../sim/data';
-import type { GameState } from '../sim/state';
+import type { GameState, Trip } from '../sim/state';
 import { buildingDensity } from './density';
 import { fieldPath, pathPoint, type FieldPath } from './fieldLanes';
 import { metresPerDeg, type XY } from './local';
 import { ringArea, ringCentre } from './polygon';
 import type { Region } from './region';
 import { RoadNet, type Polyline } from './roads';
-
-/** A trip as `startJob` takes it: where the machines set off from and how long they drive. */
-export interface Trip {
-  from: XY;
-  hours: number;
-}
 
 /** Buildings closer than this belong to the same yard. */
 const YARD_LINK_M = 45;

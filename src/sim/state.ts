@@ -214,6 +214,20 @@ export interface RivalWork {
   doneHour: number;
 }
 
+/**
+ * Which farm a command is for. Today there is one player farm, `PLAYER`; once the state is split
+ * into world and farms (docs/multiplayer.md), every farm gets an id like this.
+ */
+export type FarmId = string;
+/** The player's farm. */
+export const PLAYER: FarmId = 'p1';
+
+/** Where a job's machines set off from (lon, lat) and how many game hours they drive to the field. */
+export interface Trip {
+  from: [number, number];
+  hours: number;
+}
+
 /** A neighbouring farm run by the game (see `rivals.ts`). */
 export interface Rival {
   id: string;
