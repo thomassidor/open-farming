@@ -26,6 +26,8 @@ export interface MachineDef {
   /** Tractors: work speed multiplier. Implements/self-propelled: hectares per hour. */
   capacity: number;
   needsTractor: boolean;
+  /** A tractor: pulls the implements that need one. */
+  tractor?: boolean;
   /** Visual sprite. */
   sprite: 'tractor' | 'combine';
   /** Working width in metres (only used for the look of work strips). */
@@ -33,8 +35,8 @@ export interface MachineDef {
 }
 
 export const MACHINES: Record<MachineType, MachineDef> = {
-  tractorSmall: { type: 'tractorSmall', name: 'Small tractor', price: 420_000, capacity: 1, needsTractor: false, sprite: 'tractor', width: 0 },
-  tractorLarge: { type: 'tractorLarge', name: 'Large tractor', price: 950_000, capacity: 1.7, needsTractor: false, sprite: 'tractor', width: 0 },
+  tractorSmall: { type: 'tractorSmall', name: 'Small tractor', price: 420_000, capacity: 1, needsTractor: false, tractor: true, sprite: 'tractor', width: 0 },
+  tractorLarge: { type: 'tractorLarge', name: 'Large tractor', price: 950_000, capacity: 1.7, needsTractor: false, tractor: true, sprite: 'tractor', width: 0 },
   plow: { type: 'plow', name: 'Plough', price: 75_000, capacity: 1.2, needsTractor: true, sprite: 'tractor', width: 3 },
   seeder: { type: 'seeder', name: 'Seed drill', price: 95_000, capacity: 2.4, needsTractor: true, sprite: 'tractor', width: 4 },
   mower: { type: 'mower', name: 'Mower', price: 55_000, capacity: 2.5, needsTractor: true, sprite: 'tractor', width: 3 },

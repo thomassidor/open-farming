@@ -947,7 +947,7 @@ describe('finance', () => {
     const s = farm(9);
     tickHours(s, 24 * 400);
     for (const y of Object.keys(s.ledger).map(Number)) {
-      for (const cat of Object.keys(s.ledger[y])) expect(CATEGORY_GROUPS[cat], cat).toBeDefined();
+      for (const cat of Object.keys(s.ledger[y])) expect(Object.hasOwn(CATEGORY_GROUPS, cat), cat).toBe(true);
       expect(statement(s, y).result).toBeCloseTo(yearResult(s, y));
     }
   });
