@@ -4,7 +4,7 @@
 import { BUILDINGS, FARMSTEAD, HONEY, SPECIES, WING_SIDES, type BuildingType, type WingSide } from './data';
 import { addMoney, formatMoney, price, repairCost } from './economy';
 import { lockedReason } from './progress';
-import { log, nextId, type Building, type Farm, type Machine, type World } from './state';
+import { log, nextId, type Building, type Farm, type GameState, type Machine, type World } from './state';
 import type { GameDate } from './calendar';
 
 /** Where a building stands: its field, centre and rotation. */
@@ -25,9 +25,10 @@ export function hasWing(farm: Farm, type: BuildingType): boolean {
   return farm.buildings.some((b) => b.type === type && !!b.wing);
 }
 
-/** The farmhouse's sides with no wing yet. */
+/** The farmhouse's sides kept for wings (those with room for one) that have no wing yet. */
 export function freeSides(farm: Farm): WingSide[] {
-  return WING_SIDES.filter((side) => !farm.buildings.some((b) => b.wing === side));
+  const kept = farmhouseOf(farm)?.slots;
+  return WING_SIDES.filter((side) => !farm.buildings.some((b) => b.wing === side) && (!kept || kept.includes(side)));
 }
 
 /** The farmhouse's wings. */
@@ -47,13 +48,26 @@ export function buildWing(w: World, farm: Farm, type: BuildingType, side: WingSi
   const locked = lockedReason(farm, 'building', type);
   if (locked) return locked;
   if (hasWing(farm, type)) return `You already have a ${def.name.toLowerCase()}.`;
-  if (!freeSides(farm).includes(side)) return 'There is already a wing on that side.';
+  if (farm.buildings.some((b) => b.wing === side)) return 'There is already a wing on that side.';
+  if (house.slots && !house.slots.includes(side)) return 'There is no room for a wing on that side of the farmhouse.';
   if (farm.fields[house.fieldId]?.jobId) return 'Wait for the field work to finish.';
   if (farm.money < def.price) return 'Not enough money.';
   addMoney(w, farm, -def.price, 'Buildings');
   farm.buildings.push({ id: nextId(farm, 'b'), type, ...pose, wing: side });
   log(w, farm, `Built a ${def.name.toLowerCase()} onto the farmhouse.`, 'good');
   return null;
+}
+
+/**
+ * Fill in the sides kept for wings on farmhouses that don't record them (games from before they
+ * were kept), from `room`: where the region says a wing would fit. A wing already built keeps its side.
+ */
+export function refreshFarmsteads(s: GameState, room: (farm: Farm, house: Building) => WingSide[]) {
+  for (const farm of Object.values(s.farms)) {
+    const house = farmhouseOf(farm);
+    if (!house || house.slots) continue;
+    house.slots = [...new Set([...room(farm, house), ...wingsOf(farm).map((b) => b.wing!)])].sort();
+  }
 }
 
 /** What servicing a machine costs this farm: less with a workshop of its own. */

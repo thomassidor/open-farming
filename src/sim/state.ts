@@ -144,6 +144,8 @@ export interface Building {
   rotation: number;
   /** A wing of the farmhouse: the side of the courtyard it stands on. It moves with the farmhouse. */
   wing?: WingSide;
+  /** The farmhouse: the sides of its courtyard kept for wings, those with room for one where it stands. */
+  slots?: WingSide[];
 }
 
 export type Weather = 'sun' | 'cloud' | 'rain' | 'storm' | 'snow' | 'frost';

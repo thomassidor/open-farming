@@ -101,6 +101,11 @@ export interface ApplyContext {
   wingPlacement(farm: Readonly<Farm>, side: WingSide): Pose | string;
   /** Where the wing on `side` stands by a farmhouse at `house`. Pure geometry, for moving the farmhouse. */
   wingPose(house: Pose, side: WingSide): Pose;
+  /**
+   * The sides of a farmhouse at `house` with room for a wing, which are kept for wings. `moving` is
+   * the farm's farmhouse when it is being moved, so neither it nor its wings are in the way.
+   */
+  wingRoom(farm: Readonly<Farm>, house: Pose, moving?: string): WingSide[];
   /** Homes and nearby prospects for `n` neighbours around a player's home field, fixed by the seed. */
   rivalSeeds(homeFieldId: string, n: number, seed: number): RivalSeed[];
 }
@@ -228,7 +233,11 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return sellMachine(w, farm, cmd.machineId);
     case 'placeBuilding': {
       const { building, fieldId, lon, lat, rotation } = cmd;
-      return ctx.placementError(farm, { building, fieldId, lon, lat, rotation }) ?? placeBuilding(w, farm, building, fieldId, lon, lat, rotation);
+      const err = ctx.placementError(farm, { building, fieldId, lon, lat, rotation });
+      if (err) return err;
+      // A farmhouse keeps the sides of its courtyard that have room for wings.
+      const slots = building === 'farmhouse' ? ctx.wingRoom(farm, { fieldId, lon, lat, rotation }) : undefined;
+      return placeBuilding(w, farm, building, fieldId, lon, lat, rotation, slots);
     }
     case 'moveBuilding': {
       const { buildingId, fieldId, lon, lat, rotation } = cmd;
@@ -238,7 +247,8 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       if (err) return err;
       const house = { fieldId, lon, lat, rotation };
       const wings = b.type === 'farmhouse' ? Object.fromEntries(wingsOf(farm).map((x) => [x.wing!, ctx.wingPose(house, x.wing!)])) : {};
-      return moveBuilding(w, farm, buildingId, fieldId, lon, lat, rotation, wings);
+      const slots = b.type === 'farmhouse' ? ctx.wingRoom(farm, house, b.id) : undefined;
+      return moveBuilding(w, farm, buildingId, fieldId, lon, lat, rotation, wings, slots);
     }
     case 'buildWing': {
       const pose = ctx.wingPlacement(farm, cmd.side);

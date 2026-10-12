@@ -88,6 +88,26 @@ export class RoadNet {
     return best;
   }
 
+  /** The nearest point on a road of the main network to `p`, and how far away it is in metres. */
+  closestPoint(p: XY): { at: XY; dist: number } {
+    let best: XY = p, bd = Infinity;
+    for (const u of this.main) {
+      const a = this.nodes[u];
+      for (const e of this.adj[u]) {
+        if (e.to < u) continue; // each segment once
+        const b = this.nodes[e.to];
+        // Project in metres, so the nearest point is right away from the equator too.
+        const [ax, ay, bx, by, px, py] = [a[0] * this.kx, a[1] * this.ky, b[0] * this.kx, b[1] * this.ky, p[0] * this.kx, p[1] * this.ky];
+        const len2 = (bx - ax) ** 2 + (by - ay) ** 2;
+        const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / len2)) : 0;
+        const q: XY = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const d = this.dist(p, q);
+        if (d < bd) [best, bd] = [q, d];
+      }
+    }
+    return { at: best, dist: bd };
+  }
+
   /** Shortest drive from `a` to `b`: straight onto the nearest road, along the network, straight off again. */
   route(a: XY, b: XY): Polyline {
     const pts: XY[] = [a];

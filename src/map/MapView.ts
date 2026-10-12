@@ -3,13 +3,14 @@ import type { GeoJSONSource, Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre finds its worker relative to its own module URL, which breaks under bundling.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { Feature, FeatureCollection, MultiLineString, Polygon } from 'geojson';
+import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Polygon } from 'geojson';
 import { BUILDINGS, type BuildingType, type WingSide } from '../sim/data';
 import { landPrice } from '../sim/economy';
 import type { Farm, FarmId, FieldState, GameState } from '../sim/state';
 import { fieldAngle } from '../geo/fieldLanes';
 import { dispatchFor, type Dispatch } from '../geo/dispatch';
-import { buildingFootprint, courtyardFootprint, insetOutline } from '../geo/placement';
+import { buildingFootprint, courtyardFootprint, insetOutline, wingFootprint } from '../geo/placement';
+import { carvedField, driveway } from '../geo/farmstead';
 import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
 import { MAP_PIXEL_RATIO, directedPattern, mapAssetIds, mapImage, patternDir, patternId } from '../assets';
@@ -48,6 +49,8 @@ export class MapView {
   private rivalIds: string[] = [];
   /** Row direction of each field's texture, along its working lanes. */
   private rowDirs = new Map<string, number>();
+  /** The farm whose animals are drawn, so they graze its fields as carved round its farmstead. */
+  private herdFarm: Farm | undefined;
   /** Each hedged field's outline drawn just inside its edge, made once (it is a polygon buffer). */
   private hedgeLines = new Map<string, MultiLineString | null>();
   /** What the moving layers last showed while paused, so a still frame isn't re-sent. */
@@ -65,7 +68,8 @@ export class MapView {
     this.region = region;
     this.traffic = new Traffic(region.roads, region.buildings);
     this.dispatch = dispatchFor(region);
-    this.herds = new Herds((id) => region.feature.get(id));
+    // Animals graze the field as it is farmed: the largest piece left round the farmstead.
+    this.herds = new Herds((id) => carvedField(region, this.dispatch.net, id, this.herdFarm)?.main);
     this.machines = new Machines(this.dispatch);
     const [w, s, e, n] = region.bbox;
     const pad = 0.01;
@@ -132,6 +136,7 @@ export class MapView {
     m.addSource('work', { type: 'geojson', data: EMPTY });
     m.addSource('farm-buildings', { type: 'geojson', data: EMPTY });
     m.addSource('courtyards', { type: 'geojson', data: EMPTY });
+    m.addSource('driveways', { type: 'geojson', data: EMPTY });
     m.addSource('hedges', { type: 'geojson', data: EMPTY });
     m.addSource('farm-building-roofs', { type: 'geojson', data: EMPTY });
     m.addSource('ghost', { type: 'geojson', data: EMPTY });
@@ -245,12 +250,15 @@ export class MapView {
     for (const id of prev) {
       if (!mine.fields[id]) m.setFeatureState({ source: 'fields', id: numericId(id) }, { owned: false, tenure: null });
     }
-    const feats: Feature<Polygon>[] = [];
+    // Crops, grazing and fences stop at the farmstead: each farm's fields are drawn with its yard and driveway carved out.
+    const shape = (farm: Farm, id: string) => carvedField(this.region, this.dispatch.net, id, farm)?.shape.geometry;
+    const feats: Feature<Polygon | MultiPolygon>[] = [];
     for (const f of Object.values(mine.fields)) {
       m.setFeatureState({ source: 'fields', id: numericId(f.id) }, { owned: true, tenure: f.tenure });
       const geo = this.region.feature.get(f.id);
-      if (!geo) continue;
-      feats.push({ type: 'Feature', geometry: geo.geometry, properties: { id: f.id, pattern: this.fieldPattern(f, geo.geometry), fenced: f.fenced, rival: false } });
+      const carved = shape(mine, f.id);
+      if (!geo || !carved) continue;
+      feats.push({ type: 'Feature', geometry: carved, properties: { id: f.id, pattern: this.fieldPattern(f, geo.geometry), fenced: f.fenced, rival: false } });
     }
     // Everyone else's fields: outlined in their colour, with their crops showing.
     const others = Object.keys(s.farms)
@@ -265,7 +273,8 @@ export class MapView {
         prevRival.delete(f.id);
         m.setFeatureState({ source: 'fields', id: numericId(f.id) }, { rival: r.colour });
         const geo = this.region.feature.get(f.id);
-        if (geo) feats.push({ type: 'Feature', geometry: geo.geometry, properties: { id: f.id, pattern: this.fieldPattern(f, geo.geometry), fenced: false, rival: true } });
+        const carved = shape(r, f.id);
+        if (geo && carved) feats.push({ type: 'Feature', geometry: carved, properties: { id: f.id, pattern: this.fieldPattern(f, geo.geometry), fenced: false, rival: true } });
       }
     }
     for (const id of prevRival) m.setFeatureState({ source: 'fields', id: numericId(id) }, { rival: -1 });
@@ -294,10 +303,22 @@ export class MapView {
         properties: { id: b.id, roof: BUILDINGS[b.type].roof, kind: BUILDINGS[b.type].kind, type: b.type },
       })),
     });
-    // Every farmhouse has its gravel courtyard in front.
+    // Every farmhouse has its gravel courtyard in front, a mown lawn where wings may go, and a driveway out to the road.
+    const houses = buildings.filter(({ b }) => b.type === 'farmhouse').map(({ b }) => b);
+    const built = new Set(buildings.flatMap(({ b }) => (b.wing ? [`${b.fieldId}:${b.wing}`] : [])));
     (m.getSource('courtyards') as GeoJSONSource).setData({
       type: 'FeatureCollection',
-      features: buildings.filter(({ b }) => b.type === 'farmhouse').map(({ b }) => ({ type: 'Feature', geometry: courtyardFootprint(b), properties: {} })),
+      features: houses.flatMap((h) => [
+        { type: 'Feature' as const, geometry: courtyardFootprint(h), properties: { kind: 'gravel' } },
+        ...(h.slots ?? []).filter((side) => !built.has(`${h.fieldId}:${side}`)).map((side) => ({ type: 'Feature' as const, geometry: wingFootprint(h, side), properties: { kind: 'lawn' } })),
+      ]),
+    });
+    (m.getSource('driveways') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: houses.flatMap((h) => {
+        const d = driveway(this.dispatch.net, h);
+        return d ? [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: d }, properties: {} }] : [];
+      }),
     });
     (m.getSource('farm-building-roofs') as GeoJSONSource).setData({
       type: 'FeatureCollection',
@@ -338,6 +359,7 @@ export class MapView {
     const mach = this.machines.step(s.world, farm, fracHour);
     const water = (fieldId: string) =>
       farm.buildings.filter((b) => b.fieldId === fieldId && BUILDINGS[b.type].kind === 'water').map((b): [number, number] => [b.lon, b.lat]);
+    this.herdFarm = farm;
     const animals = this.herds.step(farm.herds, animDt, water);
     // Cars speed up with the game, but gently: at full speed they would just be streaks.
     if (animDt > 0) this.traffic.step(Math.sqrt(animDt * dt), (s.world.hour + fracHour) % 24);

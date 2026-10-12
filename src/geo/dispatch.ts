@@ -10,6 +10,7 @@ import { ringArea, ringCentre } from './polygon';
 import type { Region } from './region';
 import { insideCircle } from './regions';
 import { RoadNet, type Polyline } from './roads';
+import { carvedField, driveway } from './farmstead';
 
 /** Buildings closer than this belong to the same yard. */
 const YARD_LINK_M = 45;
@@ -82,7 +83,8 @@ export function contractorYards(buildings: FeatureCollection<Polygon>, net: Road
 export class Dispatch {
   readonly net: RoadNet;
   readonly yards: XY[];
-  private paths = new Map<string, FieldPath>();
+  /** Work routes by the field shape they cover, so a field carved by a farmstead gets its own. */
+  private paths = new WeakMap<object, FieldPath>();
   private routes = new Map<string, Polyline>();
 
   constructor(private region: Region) {
@@ -90,27 +92,27 @@ export class Dispatch {
     this.yards = contractorYards(region.buildings, this.net, region.center, region.radiusM);
   }
 
-  /** The field's work route (cached). */
-  fieldPath(fieldId: string): FieldPath | null {
-    let p = this.paths.get(fieldId);
-    if (!p) {
-      const f = this.region.feature.get(fieldId);
-      if (!f) return null;
-      p = fieldPath(f.geometry);
-      this.paths.set(fieldId, p);
-    }
+  /**
+   * The field's work route (cached), round `farm`'s farmstead and driveway when they are on it:
+   * the machines work the largest piece of the field that is left.
+   */
+  fieldPath(fieldId: string, farm?: Readonly<Farm>): FieldPath | null {
+    const f = carvedField(this.region, this.net, fieldId, farm)?.main;
+    if (!f) return null;
+    let p = this.paths.get(f);
+    if (!p) this.paths.set(f, (p = fieldPath(f.geometry)));
     return p;
   }
 
   /** A point well inside the field, for markers. */
-  fieldMarker(fieldId: string): XY | null {
-    const p = this.fieldPath(fieldId);
+  fieldMarker(fieldId: string, farm?: Readonly<Farm>): XY | null {
+    const p = this.fieldPath(fieldId, farm);
     return p ? pathPoint(p, 0.5).pos : null;
   }
 
   /** Where the farm keeps its machines: the machine shed nearest the field, else the farmhouse. */
   depot(farm: Readonly<Farm>, fieldId: string): XY | null {
-    const to = this.fieldPath(fieldId)?.coords[0];
+    const to = this.fieldPath(fieldId, farm)?.coords[0];
     if (!to) return null;
     const sheds = farm.buildings.filter((b) => b.type === 'machineShed');
     const pool = sheds.length ? sheds : farm.buildings.filter((b) => b.type === 'farmhouse');
@@ -120,29 +122,44 @@ export class Dispatch {
   }
 
   /** The contractor yard nearest the field by road; across a fjord the nearest as the crow flies can be a long way round. */
-  yard(fieldId: string): XY | null {
-    if (!this.fieldPath(fieldId) || !this.yards.length) return null;
-    const len = (y: XY) => this.route(y, fieldId)?.length ?? Infinity;
+  yard(fieldId: string, farm?: Readonly<Farm>): XY | null {
+    if (!this.fieldPath(fieldId, farm) || !this.yards.length) return null;
+    const len = (y: XY) => this.route(y, fieldId, farm)?.length ?? Infinity;
     return this.yards.reduce((a, b) => (len(a) <= len(b) ? a : b));
   }
 
-  /** The road route from `from` to where work starts on the field (cached). */
-  route(from: XY, fieldId: string): Polyline | null {
-    const k = `${from[0]},${from[1]}>${fieldId}`;
+  /**
+   * The road route from `from` to where work starts on `farm`'s field (cached). Machines leaving
+   * the farmhouse go down its driveway to the road first.
+   */
+  route(from: XY, fieldId: string, farm?: Readonly<Farm>): Polyline | null {
+    const to = this.fieldPath(fieldId, farm)?.coords[0];
+    if (!to) return null;
+    const house = farm?.buildings.find((b) => b.type === 'farmhouse' && b.lon === from[0] && b.lat === from[1]);
+    const drive = house ? driveway(this.net, house) : null;
+    const k = `${from[0]},${from[1]}>${to[0]},${to[1]}${drive ? `|${drive.flat().join(',')}` : ''}`;
     let r = this.routes.get(k);
     if (!r) {
-      const to = this.fieldPath(fieldId)?.coords[0];
-      if (!to) return null;
-      r = this.net.route(from, to);
+      r = drive ? this.viaDrive(from, drive, to) : this.net.route(from, to);
       this.routes.set(k, r);
     }
     return r;
   }
 
+  /** From the farmhouse out along its driveway, then by road. */
+  private viaDrive(from: XY, drive: XY[], to: XY): Polyline {
+    const road = this.net.route(drive[1], to);
+    const head = [from, drive[0], drive[1]];
+    const coords: XY[] = [...head, ...road.coords.slice(1)];
+    const lead = this.net.dist(from, drive[0]) + this.net.dist(drive[0], drive[1]);
+    const dist = [0, this.net.dist(from, drive[0]), lead, ...road.dist.slice(1).map((d) => d + lead)];
+    return { coords, dist, length: lead + road.length };
+  }
+
   /** The trip for a new job, or null when there is nowhere to set off from (no farmhouse yet). */
   plan(farm: Readonly<Farm>, fieldId: string, contractor: boolean): Trip | null {
-    const from = contractor ? this.yard(fieldId) : this.depot(farm, fieldId);
-    const r = from && this.route(from, fieldId);
+    const from = contractor ? this.yard(fieldId, farm) : this.depot(farm, fieldId);
+    const r = from && this.route(from, fieldId, farm);
     if (!from || !r) return null;
     return { from, hours: TRAVEL.setupHours + r.length / 1000 / TRAVEL.kmPerHour };
   }

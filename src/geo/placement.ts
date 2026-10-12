@@ -1,6 +1,6 @@
 import * as turf from '@turf/turf';
 import type { Feature, MultiLineString, Polygon } from 'geojson';
-import { BUILDINGS, COURTYARD, WING_SIZE, WING_SLOTS, type BuildingType, type WingSide } from '../sim/data';
+import { BUILDINGS, COURTYARD, WING_SIDES, WING_SIZE, WING_SLOTS, type BuildingType, type WingSide } from '../sim/data';
 import type { Building } from '../sim/state';
 import { frameAt, rotate, toLonLat, type XY } from './local';
 import type { Region } from './region';
@@ -53,9 +53,11 @@ export function wingFootprint(house: Spot, side: WingSide): Polygon {
   return rect(s, WING_SIZE[0], WING_SIZE[1]);
 }
 
-/** What a building's footprint may not touch: the farm's buildings, and the courtyard of its farmhouse. */
+/** What a building's footprint may not touch: the farm's buildings, and its farmhouse's courtyard and the sides kept for wings. */
 function obstacles(existing: Building[]): Polygon[] {
-  return existing.flatMap((b) => (b.type === 'farmhouse' ? [buildingFootprint(b), courtyardFootprint(b)] : [buildingFootprint(b)]));
+  return existing.flatMap((b) =>
+    b.type === 'farmhouse' ? [buildingFootprint(b), courtyardFootprint(b), ...(b.slots ?? []).map((side) => wingFootprint(b, side))] : [buildingFootprint(b)],
+  );
 }
 
 /** Why a shape can't stand in a field: it must lie inside it, clear of `others` and of the roads. */
@@ -128,6 +130,16 @@ export function insetOutline(field: Feature<Polygon>, insetM: number): MultiLine
   const g = inner.geometry;
   const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
   return polys.length ? { type: 'MultiLineString', coordinates: polys.flat() } : null;
+}
+
+/**
+ * The sides of a farmhouse at `house` (in `fieldId`) with room for a wing: inside the field and
+ * clear of roads and of `existing`, which leaves out the farmhouse itself. These sides are kept
+ * for wings, so nothing else is built there.
+ */
+export function wingRoom(region: Region, existing: Building[], house: { fieldId: string; lon: number; lat: number; rotation: number }): WingSide[] {
+  const h: Building = { id: 'new-farmhouse', type: 'farmhouse', ...house };
+  return WING_SIDES.filter((side) => !('error' in validateWing(region, existing, h, side)));
 }
 
 /** Random point inside a polygon (rejection sampling with a supplied RNG). */

@@ -3,14 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { apply } from './apply';
 import { buildFence, buyAnimals, buyMachine, moveBuilding, placeBuilding } from './commands';
 import { builtArea, effectiveHa } from './crops';
-import { BUILDINGS, COURTYARD, FARMSTEAD, SPECIES, WEAR } from './data';
-import { serviceCost } from './farmstead';
+import { BUILDINGS, COURTYARD, FARMSTEAD, SPECIES, WEAR, WING_SIZE } from './data';
+import { refreshFarmsteads, serviceCost } from './farmstead';
 import { startJob } from './jobs';
 import { repairCost } from './economy';
 import { tickHours } from './tick';
 import { WORK_END } from './calendar';
 import { jobWorking } from './work';
-import { PLAYER } from './state';
+import { PLAYER, newGame } from './state';
+import { unlockAll } from './progress';
 import { HOME, farm, fresh, runUntil, testContext, waterField } from './testkit';
 
 const CTX = testContext([HOME]);
@@ -23,6 +24,27 @@ describe('farmstead', () => {
     const [w, h] = BUILDINGS.farmhouse.size;
     expect(builtArea(s.farms.p1, 'f1')).toBe(w * h + COURTYARD.w * COURTYARD.h);
     expect(effectiveHa(s.farms.p1, s.farms.p1.fields.f1)).toBeCloseTo(HOME.ha - (w * h + COURTYARD.w * COURTYARD.h) / 1e4, 6);
+  });
+
+  it('keeps the sides with room for wings out of the field, and builds only there', () => {
+    const s = newGame('test', 3);
+    unlockAll(s.farms.p1);
+    expect(apply(s, PLAYER, { type: 'startFarm', fieldId: HOME.id }, CTX)).toBeNull();
+    s.farms.p1.money = 1e7;
+    const narrow = { ...CTX, wingRoom: () => ['back' as const] };
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'farmhouse', fieldId: 'f1', lon: 11.88, lat: 55.7, rotation: 0 }, narrow)).toBeNull();
+    const house = s.farms.p1.buildings[0];
+    expect(house.slots).toEqual(['back']);
+    const [w, h] = BUILDINGS.farmhouse.size;
+    const plot = w * h + COURTYARD.w * COURTYARD.h + WING_SIZE[0] * WING_SIZE[1];
+    expect(builtArea(s.farms.p1, 'f1')).toBe(plot);
+    expect(wing(s, 'hayloft', 'left')).toMatch(/no room/);
+    expect(wing(s, 'hayloft', 'back')).toBeNull();
+    expect(builtArea(s.farms.p1, 'f1')).toBe(plot); // the wing stands where the land was already kept
+    // A game from before sides were kept learns them when it opens.
+    delete house.slots;
+    refreshFarmsteads(s, () => ['left']);
+    expect(house.slots).toEqual(['back', 'left']);
   });
 
   it('builds one wing of each kind on each free side, once learned', () => {

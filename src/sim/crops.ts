@@ -1,14 +1,21 @@
-import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, COURTYARD, HEDGE, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
+import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, COURTYARD, HEDGE, WING_SIZE, type BuildingType, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
 import { SEASON_MONTHS, inMonths, inWindow, type GameDate } from './calendar';
 import { isDroughtDay } from './weather';
 import { hiveCount } from './query';
 import { log, tuning, type Farm, type FieldState, type World } from './state';
 
-/** Square metres of a field built on: building footprints, and the farmhouse's courtyard. */
+/**
+ * Square metres of a field built on: building footprints, and the farmhouse's courtyard and the
+ * sides kept for wings not yet built (a built wing counts as a building).
+ */
 export function builtArea(farm: Farm, fieldId: string): number {
-  return farm.buildings
-    .filter((b) => b.fieldId === fieldId)
-    .reduce((a, b) => a + BUILDINGS[b.type].size[0] * BUILDINGS[b.type].size[1] + (b.type === 'farmhouse' ? COURTYARD.w * COURTYARD.h : 0), 0);
+  const here = farm.buildings.filter((b) => b.fieldId === fieldId);
+  const area = (t: BuildingType) => BUILDINGS[t].size[0] * BUILDINGS[t].size[1];
+  return here.reduce((a, b) => {
+    if (b.type !== 'farmhouse') return a + area(b.type);
+    const kept = (b.slots ?? []).filter((side) => !farm.buildings.some((x) => x.wing === side)).length;
+    return a + area(b.type) + COURTYARD.w * COURTYARD.h + kept * WING_SIZE[0] * WING_SIZE[1];
+  }, 0);
 }
 
 /** Hectares of a field's shelterbelt: a strip round its edge. */
