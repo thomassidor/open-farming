@@ -72,7 +72,7 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
 - **sowFactor** is set when sowing: ×1 in season, less out of season or when sown on stubble without ploughing (`SOWING`).
 - **Grass** is perennial. It regrows from April to October, and mowing yields hay in proportion to growth (from `GRASS.mowFrom`).
 
-## Field work (`jobs.ts`)
+## Field work (`jobs.ts`, `work.ts`)
 - Kinds: `plow`, `sow`, `harvest`, `mow`, `spread`, `spray` and `weed`. `implementFor(kind, crop)` picks the machine: plough, seed drill, mower, spreader, sprayer, row hoe, combine, root harvester or forage harvester.
 - `jobBlocker(s, f, kind, crop?)` says why a job can't start:
   - A field with animals can't be ploughed.

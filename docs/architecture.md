@@ -84,8 +84,8 @@ UI state that the map also shows goes through store actions, which keep the two 
 |---|---|
 | `sim/data/` | **All content and balance numbers**, one file per topic (`difficulty`, `crops`, `soil`, `market`, `machines`, `animals`, `buildings`, `ledger`, `progression`), re-exported from `data/index.ts`. Start here to tune the game. |
 | `sim/state.ts` | Types for the whole save, `newGame(regionId, seed, difficulty)`, `fillCommodities()`, `nextId()`, `log()` (keeps the last 120 entries). |
-| `sim/commands.ts` | Every player action except field work: buy or lease land, fence, buildings, machines, animals, market, loans. |
-| `sim/jobs.ts` | Field work: `jobBlocker`, `quoteJob` (own machines or contractor), `startJob`, hourly progress, completion. |
+| `sim/commands.ts` | Every player action except field work: buy or lease land, fence, buildings, machines, animals, market, loans. Their read-only rules (`fieldPrice`, `machinePrice`, `machineSlots`, `relocateCost`, `locationError`) are in `sim/rules.ts`. |
+| `sim/jobs.ts`, `sim/work.ts` | Field work. `jobs.ts` changes the game: `startJob`, hourly progress, wear, completion. `work.ts` is read-only: `jobBlocker`, `quoteJob` (own machines or contractor), `contractorWait`, `jobStint`/`jobPhase` (where a crew is). |
 | `sim/crops.ts`, `sim/fields.ts` | Growth, yield, rotation and `harvestField` (shared with the neighbours); `makeField` for a newly acquired field. |
 | `sim/economy.ts`, `sim/finance.ts` | Money (`addMoney`), market, storage, land, loans, contractor prices, machine values; the statement, net worth and `yearResult`. |
 | `sim/tick.ts` | `tickHour`/`tickHours`: the hourly tick that runs field work and the daily and monthly rules. |

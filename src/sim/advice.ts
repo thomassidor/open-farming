@@ -3,7 +3,7 @@
 // so the field panel and the fields list agree, and the rules can be tested without the UI.
 import { CROPS, GRASS, LIME, SPRAYS, SPREADS, type CropId, type SprayProduct, type SpreadSource } from './data';
 import { BREAK_CROP_BONUS, rotationFactor } from './crops';
-import { jobActive, jobStint, jobWorking, manureNeeded } from './jobs';
+import { jobActive, jobStint, jobWorking, manureNeeded } from './work';
 import { grazersOn } from './animals';
 import { organicStatus } from './economy';
 import { sprayBlocker } from './protection';

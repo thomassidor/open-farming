@@ -1,7 +1,8 @@
 // Crops and soil: the growing season, rotation, fertility and lime, weather damage, and crop content.
 import { describe, expect, it } from 'vitest';
 import { buyField, sell, setSowReminder, startOrganic } from './commands';
-import { jobBlocker, quoteJob, startJob } from './jobs';
+import { startJob } from './jobs';
+import { jobBlocker, quoteJob } from './work';
 import { tickHours } from './tick';
 import { areaPayment, storageCapacity } from './economy';
 import { dailyCrops, effectiveHa, expectedYield, isBreakCrop, limeFactor, realCropId, rotationFactor } from './crops';

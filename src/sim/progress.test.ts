@@ -1,7 +1,8 @@
 // The farm book: unlocks, learning nodes, milestones and levels.
 import { describe, expect, it } from 'vitest';
 import { acceptContract, buildFence, buyAnimals, buyMachine, placeBuilding, startOrganic } from './commands';
-import { quoteJob, startJob } from './jobs';
+import { startJob } from './jobs';
+import { quoteJob } from './work';
 import { goalEvent } from './goals';
 import { checkMilestones, learnNode, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
 import { fresh } from './testkit';

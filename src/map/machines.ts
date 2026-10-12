@@ -1,7 +1,7 @@
 // Field machines on the map: waiting badges, the drive out along the roads, the work route
 // across the field with the strip worked so far, and the drive home. Visual only.
 import type { Feature, LineString, Point } from 'geojson';
-import { jobPhase } from '../sim/jobs';
+import { jobPhase } from '../sim/work';
 import type { GameState } from '../sim/state';
 import { pathPoint, type FieldPath } from '../geo/fieldLanes';
 import type { Dispatch } from '../geo/dispatch';

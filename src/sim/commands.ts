@@ -6,7 +6,7 @@ import { herdsAt, mergeIntoHerd, spaceFor } from './animals';
 import { rollWeather } from './weather';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
-import { landDiscount, machineDiscount } from './offers';
+import { fieldPrice, locationError, machinePrice, machineSlots, relocateCost } from './rules';
 import { lockedReason } from './progress';
 import { log, nextId, rivalOwner, type FieldInfo, type GameState, type Herd } from './state';
 import { toDate } from './calendar';
@@ -31,16 +31,6 @@ export function startFarm(s: GameState, home: FieldInfo): string | null {
   offerContracts(s, CONTRACT_DUE.spring);
   rollGoals(s);
   return null;
-}
-
-/** What buying a field costs today, with any discount from a retiring neighbour. */
-export function fieldPrice(s: GameState, info: FieldInfo): number {
-  return Math.round(landPrice(info.ha, info.soil) * landDiscount(s));
-}
-
-/** What a new machine costs today, with any dealer's sale. */
-export function machinePrice(s: GameState, type: MachineType): number {
-  return Math.round(MACHINES[type].price * machineDiscount(s));
 }
 
 export function buyField(s: GameState, info: FieldInfo): string | null {
@@ -93,10 +83,6 @@ export function buildFence(s: GameState, fieldId: string): string | null {
   log(s, `Put up ${Math.round(f.perimeterM)} m of fence.`);
   s.flags.fenced = true;
   return null;
-}
-
-export function machineSlots(s: GameState) {
-  return s.buildings.reduce((a, b) => a + BUILDINGS[b.type].machineSlots, 0);
 }
 
 export function buyMachine(s: GameState, type: MachineType): string | null {
@@ -181,11 +167,6 @@ export function setSowReminder(s: GameState, fieldId: string, crop: CropId, on: 
   return null;
 }
 
-/** What moving a building costs. The farmhouse is free to build but not to move. */
-export function relocateCost(type: BuildingType): number {
-  return Math.max(ECONOMY.relocateMin, Math.round(BUILDINGS[type].price * ECONOMY.relocateShare));
-}
-
 /** Move a building to a new spot. Animals and machines inside move with it. */
 export function moveBuilding(s: GameState, id: string, fieldId: string, lon: number, lat: number, rotation: number): string | null {
   const b = s.buildings.find((x) => x.id === id);
@@ -198,22 +179,6 @@ export function moveBuilding(s: GameState, id: string, fieldId: string, lon: num
   addMoney(s, -cost, 'Buildings');
   Object.assign(b, { fieldId, lon, lat, rotation });
   log(s, `Moved the ${BUILDINGS[b.type].name.toLowerCase()}.`);
-  return null;
-}
-
-export function locationError(s: GameState, sp: Species, loc: Herd['location']): string | null {
-  if (loc.kind === 'field') {
-    const f = s.fields[loc.id];
-    if (!f) return 'Not your field.';
-    if (sp === 'bees') return null; // hives stand anywhere, among crops too
-    if (!f.fenced) return 'The field needs a fence first.';
-    if (f.status === 'growing' || f.status === 'ripe') return 'The animals would eat your crop!';
-    if (f.jobId) return 'Field work is in progress.';
-    return null;
-  }
-  const b = s.buildings.find((x) => x.id === loc.id);
-  if (!b) return 'No such building.';
-  if (BUILDINGS[b.type].type !== SPECIES[sp].housedIn) return `${SPECIES[sp].plural} can't live in a ${BUILDINGS[b.type].name.toLowerCase()}.`;
   return null;
 }
 

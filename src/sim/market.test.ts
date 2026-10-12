@@ -1,7 +1,8 @@
 // Buildings and land, the market, contracts and organic premiums, and the year's goals and events.
 import { describe, expect, it } from 'vitest';
 import { newGame } from './state';
-import { acceptContract, buildFence, buyField, buyMachine, deliverContract, demolishBuilding, fieldPrice, machinePrice, moveBuilding, placeBuilding, relocateCost, startOrganic, stopOrganic } from './commands';
+import { acceptContract, buildFence, buyField, buyMachine, deliverContract, demolishBuilding, moveBuilding, placeBuilding, startOrganic, stopOrganic } from './commands';
+import { fieldPrice, machinePrice, relocateCost } from './rules';
 import { startJob } from './jobs';
 import { tickHours } from './tick';
 import { DRIFT_MAX, DRIFT_MIN, addMoney, landPrice, areaPayment, fenceCost, gradeLabel, organicStatus, price, salePrice, storageCapacity, store, updateMarket } from './economy';

@@ -1,55 +1,31 @@
+// Field work that changes the game: ordering a job (`startJob`) and running jobs hour by hour.
+// The read-only side (quotes, blockers, where a crew is) is in `work.ts`.
 import {
-  BALE_CONTRACTOR_PER_HA,
   DAMP_QUALITY_LOSS,
   DAMP_SOIL,
   DRYING_PER_T,
   COMMODITIES,
   CROPS,
   MACHINES,
-  MANURE_PER_HA,
-  OWN_COST_PER_HA,
   SPRAYS,
   SPREADS,
-  SPREAD_UNTIL_GROWTH,
-  GRASS,
   WEAR,
   QUALITY,
-  implementFor,
   type CropId,
   type JobKind,
   type LedgerCategory,
-  type MachineType,
-  type SprayProduct,
 } from './data';
-import { isWorkHour, toDate } from './calendar';
-import { addMoney, contractorPerHa, formatMoney, gradeLabel, organicStatus, sellDirect, store } from './economy';
+import { toDate } from './calendar';
+import { addMoney, formatMoney, gradeLabel, organicStatus, sellDirect, store } from './economy';
 import { addLime, addNitrogen, effectiveHa, harvestField, leavesStraw, plowField, prepareSowing, sowField } from './crops';
-import { applyHoeing, applySpray, hoeBlocker, seedWeeds, sprayBlocker } from './protection';
-import { canWork } from './weather';
+import { applyHoeing, applySpray, seedWeeds } from './protection';
 import { goalEvent } from './goals';
-import { addHarvested, lockedReason } from './progress';
-import { herdsAt } from './animals';
+import { addHarvested } from './progress';
 import { JOB_LABEL } from './labels';
 import { fieldLabel } from './query';
-
-export { JOB_LABEL } from './labels';
 import { rand } from './rng';
-import { log, nextId, tuning, type FieldState, type GameState, type Job, type Machine, type SpreadSource } from './state';
-
-/** Extra choices for some jobs: what to spread or spray, and whether to bale the straw behind the combine. */
-export interface JobOpts {
-  source?: SpreadSource;
-  product?: SprayProduct;
-  bale?: boolean;
-}
-
-/** What goes on the field with a job and is bought for it: seed, fertiliser, lime or spray, per hectare. */
-export function inputPerHa(kind: JobKind, crop: CropId | null | undefined, opts: JobOpts): number {
-  if (kind === 'sow' && crop) return CROPS[crop].seedCostPerHa;
-  if (kind === 'spread') return SPREADS[opts.source ?? 'fertiliser'].perHa;
-  if (kind === 'spray') return SPRAYS[opts.product ?? 'herbicide'].perHa;
-  return 0;
-}
+import { inputPerHa, jobBlocker, jobStint, manureNeeded, quoteJob, type JobOpts } from './work';
+import { log, nextId, tuning, type GameState, type Job } from './state';
 
 /** The ledger category for what was bought for a job. */
 function inputCategory(kind: JobKind, opts: JobOpts): LedgerCategory {
@@ -58,147 +34,10 @@ function inputCategory(kind: JobKind, opts: JobOpts): LedgerCategory {
   return 'Seed & fuel';
 }
 
-/** Herds that stand in the way of field work: beehives don't, they are moved aside. */
-function blockingHerd(s: GameState, f: FieldState): boolean {
-  return herdsAt(s, 'field', f.id).some((h) => h.species !== 'bees');
-}
-
 /** "malting barley", "bread wheat", or the plain grade name. */
 function premiumName(crop: CropId, grade: string): string {
   if (grade !== 'Premium') return grade.toLowerCase();
   return CROPS[crop].premiumName ?? 'premium';
-}
-
-/** Tonnes of manure needed to spread a field. */
-export function manureNeeded(s: GameState, f: FieldState): number {
-  return MANURE_PER_HA * effectiveHa(s, f);
-}
-
-
-/** Why a job can't be done on this field right now, or null. */
-export function jobBlocker(s: GameState, f: FieldState, kind: JobKind, crop?: CropId | null, opts: JobOpts = {}): string | null {
-  if (f.jobId) return 'Work is already in progress here.';
-  const hasHerd = blockingHerd(s, f);
-  const cover = f.status === 'growing' && !!f.crop && !!CROPS[f.crop].cover;
-  switch (kind) {
-    case 'plow':
-      if ((f.status === 'growing' && !cover) || f.status === 'ripe') return 'There is a crop on this field.';
-      if (f.status === 'plowed') return 'Already ploughed.';
-      if (hasHerd) return 'Move the animals off this field first.';
-      return null;
-    case 'sow':
-      if (crop && lockedReason(s, 'crop', crop)) return lockedReason(s, 'crop', crop);
-      if (cover) return 'Plough the catch crop in first.';
-      if (f.status === 'growing' || f.status === 'ripe') return 'There is a crop on this field.';
-      if (f.status === 'grass') return 'Plough the grass under first.';
-      // Grass can be drilled straight into stubble around grazing animals; other crops can't.
-      if (hasHerd && crop !== 'grass') return 'Move the animals off first, or sow grass for them to graze.';
-      return null;
-    case 'harvest':
-      return f.status === 'ripe' ? null : 'Nothing ripe to harvest.';
-    case 'mow':
-      if (f.status !== 'grass') return 'Only grass can be mown.';
-      return f.growth < GRASS.mowFrom ? 'The grass is too short to mow.' : null;
-    case 'spread':
-      if (f.status === 'ripe') return 'Harvest the crop first.';
-      if (f.status === 'growing' && f.growth >= SPREAD_UNTIL_GROWTH) return 'The crop is too far grown to spread on.';
-      return null;
-    case 'spray':
-      return sprayBlocker(s, f, opts.product ?? 'herbicide');
-    case 'weed':
-      return hoeBlocker(f);
-  }
-}
-
-function freeMachine(s: GameState, type: MachineType): Machine | undefined {
-  return s.machines.find((m) => m.type === type && !m.jobId);
-}
-
-/** The strongest free tractor (the first of them, if several are alike). */
-function bestFreeTractor(s: GameState): Machine | undefined {
-  let best: Machine | undefined;
-  for (const m of s.machines) {
-    if (m.jobId || !MACHINES[m.type].tractor) continue;
-    if (!best || MACHINES[m.type].capacity > MACHINES[best.type].capacity) best = m;
-  }
-  return best;
-}
-
-/** Worn machines work slower: full speed down to condition 0.5, then down to 60% when worn out. */
-export function conditionSpeed(condition: number): number {
-  return Math.min(1, WEAR.slowest + WEAR.perCondition * condition);
-}
-
-/**
- * Hours until a contractor can start this kind of job, ordered on `dayOfYear`. Harvest contractors
- * are booked up in August; on Challenging the spring rush books up ploughing and sowing too.
- */
-export function contractorWait(s: GameState, kind: JobKind, dayOfYear: number): number {
-  const t = tuning(s);
-  const bell = (centre: number, width: number) => Math.exp(-(((dayOfYear - centre) / width) ** 2));
-  const peak = kind === 'harvest' || kind === 'mow' ? bell(225, 18) : t.springRush ? bell(100, 15) : 0;
-  return Math.round(t.contractorPeakWait * peak);
-}
-
-export interface JobQuote {
-  /** The implement (or self-propelled machine) the job needs. */
-  machine: MachineType;
-  cost: number;
-  hours: number;
-  /** Hours before a booked-up contractor can start. */
-  waitHours?: number;
-  available: boolean;
-  reason?: string;
-  machineIds: string[];
-}
-
-/** The implement (or self-propelled machine) a job on this field needs: for a harvest, the crop decides. */
-function jobMachine(f: FieldState, kind: JobKind): MachineType {
-  return implementFor(kind, kind === 'harvest' ? (f.crop ?? undefined) : undefined);
-}
-
-/** Price and duration for doing a job with own machines or a contractor. */
-export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor: boolean, crop?: CropId | null, opts: JobOpts = {}): JobQuote {
-  const ha = effectiveHa(s, f);
-  const implType = jobMachine(f, kind);
-  const impl = MACHINES[implType];
-  // Seed, fertiliser, lime or spray: bought either way. Manure is your own.
-  const seed = inputPerHa(kind, crop, opts) * ha;
-  const bale = kind === 'harvest' && !!opts.bale && leavesStraw(f.crop);
-  if (contractor) {
-    const perHa = contractorPerHa(kind, f.crop) + (bale ? BALE_CONTRACTOR_PER_HA : 0);
-    const waitHours = contractorWait(s, kind, toDate(s.hour).dayOfYear);
-    return { machine: implType, cost: Math.round(perHa * ha + seed), hours: ha / impl.capacity, waitHours, available: true, machineIds: [] };
-  }
-  const m = freeMachine(s, implType);
-  if (!m) {
-    const owned = s.machines.some((x) => x.type === implType);
-    return { machine: implType, cost: 0, hours: 0, available: false, reason: owned ? `Your ${impl.name.toLowerCase()} is busy.` : `You need a ${impl.name.toLowerCase()}.`, machineIds: [] };
-  }
-  let mult = 1;
-  const ids = [m.id];
-  if (impl.needsTractor) {
-    const t = bestFreeTractor(s);
-    if (!t) {
-      const owned = s.machines.some((x) => MACHINES[x.type].tractor);
-      return { machine: implType, cost: 0, hours: 0, available: false, reason: owned ? 'All tractors are busy.' : 'You need a tractor.', machineIds: [] };
-    }
-    mult = MACHINES[t.type].capacity;
-    ids.push(t.id);
-  }
-  if (bale) {
-    // The baler follows the combine, pulled by a tractor of its own.
-    const b = freeMachine(s, 'baler');
-    const t = bestFreeTractor(s);
-    if (!b || !t) {
-      const reason = !b ? (s.machines.some((x) => x.type === 'baler') ? 'Your baler is busy.' : 'You need a baler to bale straw.') : 'You need a free tractor for the baler.';
-      return { machine: implType, cost: 0, hours: 0, available: false, reason, machineIds: [] };
-    }
-    ids.push(b.id, t.id);
-  }
-  // The crew goes as fast as its most worn machine.
-  const speed = conditionSpeed(Math.min(...ids.map((id) => s.machines.find((x) => x.id === id)!.condition)));
-  return { machine: implType, cost: Math.round(OWN_COST_PER_HA * ha * (bale ? 2 : 1) + seed), hours: ha / (impl.capacity * mult * speed), available: true, machineIds: ids };
 }
 
 /**
@@ -372,50 +211,4 @@ function wear(s: GameState, job: Job, work: number, hour: number) {
       return;
     }
   }
-}
-
-/** True if the job's crew may work in game hour `hour`: daytime, workable weather, and not the hour it was ordered. */
-export function jobWorking(s: GameState, job: Job, hour = s.hour): boolean {
-  if (hour === job.createdHour) return false;
-  if (job.startAfter !== undefined && hour < job.startAfter) return false;
-  if (job.brokenUntil !== undefined && hour < job.brokenUntil) return false;
-  return jobActive(s, job.kind, hour);
-}
-
-/**
- * How the first `x` (0–1) of game hour `hour` is spent: driving out, then working.
- * The sim and the map both use this, so the machines are drawn exactly where the work is.
- */
-export function jobStint(s: GameState, job: Job, x: number, hour = s.hour): { drive: number; work: number } {
-  const working = jobWorking(s, job, hour);
-  // Once on the road they keep driving, even into the evening; they then wait at the field.
-  const onTheRoad = job.travelH > 0 && job.travelH < job.travelTotal;
-  if (!working && !onTheRoad) return { drive: 0, work: 0 };
-  const drive = Math.min(job.travelH, x);
-  return { drive, work: working ? x - drive : 0 };
-}
-
-export type JobPhase =
-  | { kind: 'queued' }
-  /** On the road; `t` is the share of the trip driven. */
-  | { kind: 'driving'; t: number }
-  /** On the field; `t` is the share of the work done. */
-  | { kind: 'working'; t: number }
-  /** Done, and on the way home for `hours`. */
-  | { kind: 'returning'; hours: number };
-
-/** Where a job is at fraction `x` of the current hour. */
-export function jobPhase(s: GameState, job: Job, x: number): JobPhase {
-  const { drive, work } = jobStint(s, job, x);
-  const left = job.travelH - drive;
-  if (job.progress === 0 && left === job.travelTotal && work === 0) return { kind: 'queued' };
-  if (left > 0) return { kind: 'driving', t: 1 - left / job.travelTotal };
-  const t = job.progress + job.rate * work;
-  if (t >= 1) return { kind: 'returning', hours: (t - 1) / job.rate };
-  return { kind: 'working', t };
-}
-
-/** True if field work of this kind can be done in game hour `hour` (daytime and workable weather). */
-export function jobActive(s: GameState, kind: JobKind, hour = s.hour): boolean {
-  return isWorkHour(toDate(hour).hour) && canWork(s.weather, kind);
 }

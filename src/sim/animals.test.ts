@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { type GameState } from './state';
 import { buildFence, buyAnimals, buyField, placeBuilding, sellAnimals } from './commands';
-import { jobBlocker, startJob } from './jobs';
+import { startJob } from './jobs';
+import { jobBlocker } from './work';
 import { tickHours } from './tick';
 import { effectiveHa, pollinationFactor } from './crops';
 import { HONEY, DIFFICULTY, MANURE_PER_HA, N_MAX, SPECIES } from './data';

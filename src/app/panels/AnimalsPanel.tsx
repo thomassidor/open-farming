@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BUILDINGS, HONEY, SPECIES, type Species } from '../../sim/data';
-import { buyAnimals, locationError, moveHerd, sellAnimals } from '../../sim/commands';
+import { buyAnimals, moveHerd, sellAnimals } from '../../sim/commands';
+import { locationError } from '../../sim/rules';
 import { animalPrice, formatMoney } from '../../sim/economy';
 import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/animals';
 import { toDate } from '../../sim/calendar';
