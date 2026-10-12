@@ -46,7 +46,7 @@ The rules on imports and on the sim's purity are enforced by ESLint (`eslint.con
 1. `loadRegion('kirke-hyllinge')` fetches `public/data/regions/kirke-hyllinge.json`, builds `region.info` (`FieldInfo` per field, including perimeter) and `region.feature` (GeoJSON per field id).
 2. `new MapView(container, region, activeProvider(), callbacks)` creates the map, registers every sprite and texture, and adds all sources and layers (`setup()`).
 3. When the map is ready, the store gets `{ region, map }` and `startLoop()` begins.
-4. `StartScreen` either creates a game with `newGame(regionId, Date.now() % 2 ** 31, difficulty)` (then the player picks a home field and calls `startFarm`) or loads a save.
+4. `StartScreen` either creates a game with `newGame(regionId, Date.now() % 2 ** 31, difficulty)` (then the player picks a home field, which sends the `startFarm` command with the chosen neighbours and race target) or loads a save.
 
 ### Each animation frame (`app/loop.ts`)
 1. Accumulate `dt × SPEEDS[speed]` game hours; run `tickHour(g)` for each whole hour (capped at 200 per frame).
