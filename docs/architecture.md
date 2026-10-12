@@ -71,7 +71,8 @@ UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mut
 | Fields, jobs, machines, herds, buildings, money, weather, market, log, onboarding flags, neighbours (`rivals`) and the `race` | `GameState` (`sim/state.ts`) | ✔ IndexedDB and export |
 | Selected field, hover, open panel, placement mode, speed, toasts | Zustand store | ✘ |
 | Day/night toggle, imagery provider choice, imagery token | `localStorage` (per browser) | ✘, per browser |
-| Animal positions, herd anchors, cars, field-route cache | `MapView` instance | ✘ (regenerated) |
+| Animal positions, herd anchors, cars, machine trips | `MapView` and its `Herds`, `Traffic` and `Machines` | ✘ (regenerated) |
+| Field and road routes | `Dispatch` (`geo/dispatch.ts`), one per region | ✘ (regenerated) |
 
 ## Key modules at a glance
 
@@ -81,7 +82,8 @@ UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mut
 | `sim/state.ts` | Types for the whole save, `newGame()`, `nextId()`, `log()` (keeps the last 120 entries). |
 | `sim/commands.ts` | Every player action except field work: buy or lease land, fence, buildings, machines, animals, market, loans. |
 | `sim/jobs.ts` | Field work: `jobBlocker`, `quoteJob` (own machines or contractor), `startJob`, hourly progress, completion. |
-| `map/MapView.ts` | The MapLibre wrapper: layer setup, `syncFarm`, `frame`, interaction, placement ghost, animal behaviour. |
+| `map/MapView.ts` | The MapLibre wrapper: sources, `syncFarm`, `frame`, `destroy`. Layers are in `map/layers.ts`, hover, picking and the placement ghost in `map/interaction.ts`, animals in `map/animals.ts`, machines in `map/machines.ts`. See [map-rendering.md](map-rendering.md#modules-srcmap). |
+| `geo/local.ts`, `geo/polygon.ts` | Metres per degree and a local metric frame; point-in-polygon, segment-inside and ring area helpers. |
 | `geo/fieldLanes.ts` | Driving routes for field work, which stay inside the field. See [map-rendering.md](map-rendering.md). |
 | `app/store.ts` | Zustand store, speeds, `act()`, toasts, day/night toggle. Dev builds expose `window.__of` and `window.__ofsim`. |
 
