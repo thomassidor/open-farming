@@ -4,6 +4,7 @@
 // The id logic here is pure (no DOM), so the game loop can use `patternId` without a canvas.
 import { CROPS, type CropId } from '../sim/data';
 import type { FieldState } from '../sim/state';
+import { inBloom } from '../sim/labels';
 import { circle, ellipse, mix, stroke, type Ctx } from './draw';
 import { DIRS, PATTERN_PX, eachRow, rowFrame, scatter, stamp, type Frame, type Spot } from './tiles';
 
@@ -25,8 +26,7 @@ export function patternId(f: FieldState): string {
     case 'ripe':
       return `p-ripe-${f.crop}`;
     case 'growing': {
-      const c = CROPS[f.crop!];
-      if (c.bloom && f.growth > 0.45 && f.growth < 0.65) return `p-bloom-${f.crop}`;
+      if (inBloom(f)) return `p-bloom-${f.crop}`;
       return `p-grow-${f.crop}-${Math.min(5, Math.floor(f.growth * 6))}`;
     }
   }
