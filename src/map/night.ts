@@ -8,6 +8,7 @@ import { LIGHTS_HASH, hash01 } from '../geo/hash';
 import { metresPerDeg } from '../geo/local';
 import { ringArea, ringCentre } from '../geo/polygon';
 import { isPublicRoad } from '../geo/roadKinds';
+import { LIGHT_BOOST, metresExpr, type Expr } from './scale';
 
 const LAMP_SPACING = 32; // metres between street lamps
 const LAMP_SIDE = 5; // metres from the road centre
@@ -83,21 +84,9 @@ export function farmLights(buildings: Building[], footprint: (b: Building) => Po
 }
 
 /** Night layers: a shade over the ground, then house, farm and street lights, plus car lights under the cars. */
-export function addNightLayers(m: MLMap, mpp: (z: number) => number, before: string, carsLayer: string, carGlowSize: unknown) {
+export function addNightLayers(m: MLMap, lat: number, before: string, carsLayer: string, carGlowSize: unknown) {
   // Lights scale with the map like real objects, but a little larger when zoomed out so towns still twinkle.
-  const metres = (r: number | unknown[]) => [
-    'interpolate',
-    ['exponential', 2],
-    ['zoom'],
-    11,
-    ['max', 1, ['*', r, 4 / mpp(11)]],
-    15,
-    ['*', r, 1.3 / mpp(15)],
-    18,
-    ['*', r, 1 / mpp(18)],
-    22,
-    ['*', r, 1 / mpp(22)],
-  ];
+  const metres = (r: Expr) => metresExpr(lat, r, LIGHT_BOOST, 1);
   const now = { duration: 0, delay: 0 }; // opacity follows the clock every frame; no extra easing
   // A fill over the whole world rather than a background layer, which would hide the imagery.
   m.addSource('night-shade', {

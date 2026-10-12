@@ -18,6 +18,7 @@ import { insideRings } from '../geo/polygon';
 import { PUBLIC_ROADS } from '../geo/roadKinds';
 import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
+import { CAR_BOOST, SPRITE_BOOST, metresExpr, mpp, type Stops } from './scale';
 import { addNightLayers, farmLights, houseLights, setDarkness, streetLamps } from './night';
 import { buildingDensity } from '../geo/density';
 import { BUILDING_PX_PER_M, CAR_GLOW, MAP_PIXEL_RATIO, RIVAL_COLOURS, WORK_COLOR, assetMetresPerPx, directedPattern, jobAsset, mapAssetIds, mapImage, patternDir, patternId } from '../assets';
@@ -64,11 +65,13 @@ function toPick(p: Record<string, any>): MapPick {
 const PICKABLE = ['markers', 'yards', 'entities', 'buildings'];
 /** Pixels of slack around an icon, so small machines are easy to hit. */
 const PICK_SLACK = 7;
-
-/** metres per CSS pixel at a zoom level for this latitude (MapLibre uses 512 px tiles) */
-function mpp(z: number, lat: number) {
-  return (78271.52 * Math.cos((lat * Math.PI) / 180)) / 2 ** z;
-}
+/** Roads are drawn 6 m wide, but never thinner than half a pixel. */
+const ROAD_STOPS: Stops = [
+  [12, 1],
+  [22, 1],
+];
+/** Car sprites: 4.5 m long over 20 px. */
+const CAR_METRES_PER_PX = 4.5 / 20;
 
 interface Agent {
   pos: [number, number];
@@ -225,23 +228,13 @@ export class MapView {
     m.addSource('night-farm', { type: 'geojson', data: EMPTY });
     m.addSource('night-lamps', { type: 'geojson', data: streetLamps(this.region.roads, buildingDensity(this.region.buildings, this.region.bbox)) });
 
-    const metres = (v: number) => [
-      'interpolate',
-      ['exponential', 2],
-      ['zoom'],
-      12,
-      Math.max(0.5, v / mpp(12, lat)),
-      22,
-      v / mpp(22, lat),
-    ];
-
     m.addLayer({
       id: 'roads',
       type: 'line',
       source: 'roads',
       filter: ['in', ['get', 'kind'], ['literal', PUBLIC_ROADS]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#f5f1e6', 'line-opacity': 0.18, 'line-width': metres(6) as any },
+      paint: { 'line-color': '#f5f1e6', 'line-opacity': 0.18, 'line-width': metresExpr(lat, 6, ROAD_STOPS, 0.5) as any },
     });
     m.addLayer({
       id: 'fields-hit',
@@ -341,7 +334,6 @@ export class MapView {
       paint: { 'fill-color': '#000', 'fill-opacity': 0.35, 'fill-translate': [4, 4] },
     });
     // Roofs are detailed sprites drawn to scale: size = (metres per sprite px) / (metres per screen px).
-    const roofSize = (z: number) => 1 / BUILDING_PX_PER_M / mpp(z, lat);
     m.addLayer({
       id: 'buildings',
       type: 'symbol',
@@ -352,7 +344,7 @@ export class MapView {
         'icon-rotation-alignment': 'map',
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
-        'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 10, roofSize(10), 24, roofSize(24)] as any,
+        'icon-size': metresExpr(lat, 1 / BUILDING_PX_PER_M) as any,
       },
     });
     m.addLayer({
@@ -365,11 +357,8 @@ export class MapView {
         'fill-outline-color': '#ffffff',
       },
     });
-    const sizeExpr = (z: number, boost: number) => ['*', ['get', 'k'], boost / mpp(z, lat)];
     // Cars are boosted less than farm sprites so they read as traffic, not blobs, when zoomed out.
-    const carSize = (z: number, boost: number, metresPerPx = 4.5 / 20) => (metresPerPx * boost) / mpp(z, lat);
-    const carScale = (metresPerPx?: number) =>
-      ['interpolate', ['exponential', 2], ['zoom'], 13, carSize(13, 8, metresPerPx), 15, carSize(15, 4, metresPerPx), 17, carSize(17, 2, metresPerPx), 19, carSize(19, 1.3, metresPerPx), 22, carSize(22, 1, metresPerPx)] as any;
+    const carScale = (metresPerPx = CAR_METRES_PER_PX) => metresExpr(lat, metresPerPx, CAR_BOOST) as any;
     m.addLayer({
       id: 'traffic',
       type: 'symbol',
@@ -405,27 +394,14 @@ export class MapView {
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ['get', 'z'],
-        'icon-size': [
-          'interpolate',
-          ['exponential', 2],
-          ['zoom'],
-          13,
-          sizeExpr(13, 14),
-          15,
-          sizeExpr(15, 7),
-          17,
-          sizeExpr(17, 3),
-          19,
-          sizeExpr(19, 1.5),
-          22,
-          sizeExpr(22, 1),
-        ] as any,
+        // `k` is the sprite's metres per px (assetMetresPerPx).
+        'icon-size': metresExpr(lat, ['get', 'k'], SPRITE_BOOST) as any,
       },
     });
 
     m.addLayer({ id: 'markers', type: 'symbol', source: 'markers', layout: markerLayout });
 
-    addNightLayers(m, (z) => mpp(z, lat), 'ghost', 'traffic', carScale(CAR_GLOW.metresPerPx));
+    addNightLayers(m, lat, 'ghost', 'traffic', carScale(CAR_GLOW.metresPerPx));
     this.setupDone = true;
     this.setDarkness(this.darkness);
 
