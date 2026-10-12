@@ -16,7 +16,7 @@ function worldLog(s: GameState, days: number, each?: (s: GameState) => void): st
       tickHours(s, 1);
       each?.(s);
     }
-    out.push(JSON.stringify([s.weather, s.priceDrift, s.livestockDrift]));
+    out.push(JSON.stringify([s.world.weather, s.world.priceDrift, s.world.livestockDrift]));
   }
   return out;
 }
@@ -24,24 +24,24 @@ function worldLog(s: GameState, days: number, each?: (s: GameState) => void): st
 /** A busy farm: cows on pasture, worn machines that break down, field work and contracts. */
 function busy(seed: number): GameState {
   const s = farm(seed);
-  s.difficulty = 'hard';
-  s.money = 5_000_000;
-  expect(buyField(s, PASTURE)).toBeNull();
-  expect(buildFence(s, PASTURE.id)).toBeNull();
-  expect(buyAnimals(s, 'cow', 8, { kind: 'field', id: PASTURE.id })).toBeNull();
-  expect(buyAnimals(s, 'bees', 3, { kind: 'field', id: 'f1' })).toBeNull();
-  expect(buyMachine(s, 'tractorSmall')).toBeNull();
-  expect(buyMachine(s, 'plow')).toBeNull();
-  for (const m of s.machines) m.condition = 0.02;
-  expect(startJob(s, 'f1', 'plow', false)).toBeNull();
+  s.world.difficulty = 'hard';
+  s.farms.p1.money = 5_000_000;
+  expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
+  expect(buildFence(s.world, s.farms.p1, PASTURE.id)).toBeNull();
+  expect(buyAnimals(s.world, s.farms.p1, 'cow', 8, { kind: 'field', id: PASTURE.id })).toBeNull();
+  expect(buyAnimals(s.world, s.farms.p1, 'bees', 3, { kind: 'field', id: 'f1' })).toBeNull();
+  expect(buyMachine(s.world, s.farms.p1, 'tractorSmall')).toBeNull();
+  expect(buyMachine(s.world, s.farms.p1, 'plow')).toBeNull();
+  for (const m of s.farms.p1.machines) m.condition = 0.02;
+  expect(startJob(s.world, s.farms.p1, 'f1', 'plow', false)).toBeNull();
   return s;
 }
 
 describe('random streams', () => {
   it('a new game seeds the farm stream from the seed, apart from the world stream', () => {
     const s = newGame('test', 42);
-    expect(s.farmRng).toBe(streamSeed(42, PLAYER));
-    expect(s.farmRng).not.toBe(s.rng);
+    expect(s.farms.p1.rng).toBe(streamSeed(42, PLAYER));
+    expect(s.farms.p1.rng).not.toBe(s.world.rng);
     expect(streamSeed(42, 'p2')).not.toBe(streamSeed(42, 'p1'));
     expect(streamSeed(43, 'p1')).not.toBe(streamSeed(42, 'p1'));
   });
@@ -54,15 +54,15 @@ describe('random streams', () => {
     const quiet = worldLog(idle, days);
     const breakdowns = new Set<object>();
     const loud = worldLog(active, days, (s) => {
-      for (const e of s.log) if (e.msg.includes('broke down')) breakdowns.add(e);
+      for (const e of s.farms.p1.log) if (e.msg.includes('broke down')) breakdowns.add(e);
     });
     expect(loud).toEqual(quiet);
     // Not even starting a farm draws on the world's stream.
     expect(worldLog(unstarted, days)).toEqual(quiet);
     // And the busy farm really did roll its own dice: a breakdown, and a different farm stream.
     expect(breakdowns.size).toBeGreaterThan(0);
-    expect(active.herds.find((h) => h.species === 'cow')!.count).toBeGreaterThan(8); // calves
-    expect(active.farmRng).not.toBe(idle.farmRng);
-    expect(active.rng).toBe(idle.rng);
+    expect(active.farms.p1.herds.find((h) => h.species === 'cow')!.count).toBeGreaterThan(8); // calves
+    expect(active.farms.p1.rng).not.toBe(idle.farms.p1.rng);
+    expect(active.world.rng).toBe(idle.world.rng);
   });
 });

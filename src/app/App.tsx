@@ -20,7 +20,7 @@ import { Celebration } from './Celebration';
 export function App() {
   const mapEl = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const hasGame = useStore((s) => !!s.game?.homeFieldId);
+  const hasGame = useStore((s) => !!s.game?.farms[s.me]?.homeFieldId);
   const region = useStore((s) => s.region);
   const regionId = useStore((s) => s.regionId);
   const selectedFieldId = useStore((s) => s.selectedFieldId);
@@ -56,9 +56,10 @@ export function App() {
         await view.whenReady();
         if (cancelled) return;
         const st = useStore.getState();
-        const pending = st.pendingGame?.regionId === region.id ? st.pendingGame : null;
+        const pending = st.pendingGame?.world.regionId === region.id ? st.pendingGame : null;
         useStore.setState({ region, map: view, ...(pending ? { game: pending, pendingGame: null, rev: st.rev + 1 } : {}) });
-        if (pending?.homeFieldId) view.flyToField(pending.homeFieldId);
+        const home = pending?.farms[st.me]?.homeFieldId;
+        if (home) view.flyToField(home);
         stop = startLoop();
       })
       .catch((e) => setError(String(e?.message ?? e)));
@@ -90,7 +91,7 @@ export function App() {
         else st.selectField(null);
       } else if ((e.key === 'r' || e.key === 'R') && st.placing) {
         st.setPlacing({ ...st.placing, rotation: (st.placing.rotation + (e.shiftKey ? -15 : 15)) % 360 });
-      } else if (e.key === ' ' && st.game?.homeFieldId) {
+      } else if (e.key === ' ' && st.game?.farms[st.me]?.homeFieldId) {
         e.preventDefault();
         if (st.speed === 0) useStore.setState({ speed: prevSpeed || 2 });
         else {
@@ -99,7 +100,7 @@ export function App() {
         }
       } else if (e.key === 'n' || e.key === 'N') {
         st.toggleDayNight();
-      } else if (e.key >= '1' && e.key <= '4' && st.game?.homeFieldId) {
+      } else if (e.key >= '1' && e.key <= '4' && st.game?.farms[st.me]?.homeFieldId) {
         useStore.setState({ speed: Number(e.key) });
       }
     };

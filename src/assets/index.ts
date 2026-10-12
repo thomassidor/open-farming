@@ -4,7 +4,7 @@
 // drop `src/assets/files/<id>.png` (or .webp, .svg, .jpg) in and it is used everywhere
 // that asset appears, at the asset's size. See src/assets/files/README.md.
 import { BUILDINGS, MACHINES, implementFor, type BuildingType, type CropId, type MachineType, type Species } from '../sim/data';
-import type { GameState, Job } from '../sim/state';
+import type { Farm, Job } from '../sim/state';
 import { allPatternIds, cropPatternId, directedPattern, drawPattern, hasRows, PATTERN_DIRS, PATTERN_PX } from './crops';
 import { roof } from './buildings';
 import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
@@ -114,12 +114,12 @@ export const cropAsset = (crop: CropId) => cropPatternId(crop);
  * The machines working a job, as one sprite: a combine, or a tractor with the implement hitched on.
  * Contractors bring large tractors; your own job uses a large one if it has it.
  */
-export function jobAsset(s: Pick<GameState, 'machines'>, job: Job): string {
+export function jobAsset(farm: Pick<Farm, 'machines'>, job: Job): string {
   const owner: Owner = job.contractor ? 'hire' : 'own';
   const impl = implementFor(job.kind, job.crop ?? undefined);
   if (impl === 'forageHarvester') return `forager-${owner}`;
   if (MACHINES[impl].sprite === 'combine') return `combine-${owner}`;
-  const large = job.contractor || job.machineIds.some((id) => s.machines.find((m) => m.id === id)?.type === 'tractorLarge');
+  const large = job.contractor || job.machineIds.some((id) => farm.machines.find((m) => m.id === id)?.type === 'tractorLarge');
   return `rig-${owner}-${large ? 'large' : 'small'}-${impl as ImplementType}`;
 }
 

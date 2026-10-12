@@ -1,19 +1,19 @@
 import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type JobKind, type LedgerCategory, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
-import { log, type FieldState, type GameState, type Machine } from './state';
+import { log, type Farm, type FieldState, type Machine, type World } from './state';
 import { buyerPremium } from './offers';
 
 // ---------- money & ledger ----------
 
-/** Change the farm's money, booking it in the ledger and the Finance panel's monthly history. */
-export function addMoney(s: GameState, amount: number, category: LedgerCategory) {
-  s.money += amount;
-  const year = toDate(s.hour).year;
-  const y = (s.ledger[year] ??= {});
+/** Change a farm's money, booking it in its ledger and its Finance panel's monthly history. */
+export function addMoney(w: World, farm: Farm, amount: number, category: LedgerCategory) {
+  farm.money += amount;
+  const year = toDate(w.hour).year;
+  const y = (farm.ledger[year] ??= {});
   y[category] = (y[category] ?? 0) + amount;
-  const m = monthIndex(s.hour);
-  const months = s.finance.months;
+  const m = monthIndex(w.hour);
+  const months = farm.finance.months;
   if (!months[m]) {
     months[m] = {};
     // Prune on a new month only, so most calls stay a lookup.
@@ -25,8 +25,8 @@ export function addMoney(s: GameState, amount: number, category: LedgerCategory)
 /** How many months of income and costs the Finance panel keeps. */
 export const MONTHS_KEPT = 24;
 
-export function canAfford(s: GameState, amount: number) {
-  return s.money >= amount;
+export function canAfford(farm: Farm, amount: number) {
+  return farm.money >= amount;
 }
 
 export function formatMoney(v: number): string {
@@ -41,27 +41,27 @@ function seasonal(month: number): number {
   return 1 + 0.07 * Math.cos(((month - 5) / 12) * 2 * Math.PI);
 }
 
-export function price(s: GameState, c: Commodity): number {
-  const m = toDate(s.hour).month;
-  return Math.round(COMMODITIES[c].basePrice * seasonal(m) * s.priceDrift[c]);
+export function price(w: World, c: Commodity): number {
+  const m = toDate(w.hour).month;
+  return Math.round(COMMODITIES[c].basePrice * seasonal(m) * w.priceDrift[c]);
 }
 
 export type OrganicStatus = 'none' | 'converting' | 'certified';
 
 /** Where the farm is on the way to organic certification. */
-export function organicStatus(s: GameState): OrganicStatus {
-  if (!s.organic) return 'none';
-  return s.hour - s.organic.since < ORGANIC.conversionYears * 365 * 24 ? 'converting' : 'certified';
+export function organicStatus(w: World, farm: Farm): OrganicStatus {
+  if (!farm.organic) return 'none';
+  return w.hour - farm.organic.since < ORGANIC.conversionYears * 365 * 24 ? 'converting' : 'certified';
 }
 
 /** Organic premium on a commodity (straw is straw either way). */
-export function organicFactor(s: GameState, c: Commodity): number {
-  return organicStatus(s) === 'certified' && c !== 'straw' ? ORGANIC.cropPremium : 1;
+export function organicFactor(w: World, farm: Farm, c: Commodity): number {
+  return organicStatus(w, farm) === 'certified' && c !== 'straw' ? ORGANIC.cropPremium : 1;
 }
 
 /** What a tonne from your store fetches today: market price × its quality × any organic premium. */
-export function salePrice(s: GameState, c: Commodity): number {
-  return price(s, c) * (s.quality[c] ?? 1) * organicFactor(s, c) * buyerPremium(s, c);
+export function salePrice(w: World, farm: Farm, c: Commodity): number {
+  return price(w, c) * (farm.quality[c] ?? 1) * organicFactor(w, farm, c) * buyerPremium(w, farm, c);
 }
 
 /** "Premium", "Standard" or "Feed grade", for the stored quality of a commodity. */
@@ -70,19 +70,19 @@ export function gradeLabel(q: number): 'Premium' | 'Standard' | 'Feed grade' {
 }
 
 /** Keep one price sample a week, for a year. */
-export function samplePrices(s: GameState) {
-  for (const c of Object.keys(s.priceHistory) as Commodity[]) {
-    s.priceHistory[c].push(price(s, c));
-    if (s.priceHistory[c].length > 52) s.priceHistory[c].shift();
+export function samplePrices(w: World) {
+  for (const c of Object.keys(w.priceHistory) as Commodity[]) {
+    w.priceHistory[c].push(price(w, c));
+    if (w.priceHistory[c].length > 52) w.priceHistory[c].shift();
   }
 }
 
 /** The EU area payment due on 1 December: per hectare farmed, plus the eco bonus for green cover. */
-export function areaPayment(s: GameState): number {
-  return areaPaymentFor(Object.values(s.fields));
+export function areaPayment(farm: Farm): number {
+  return areaPaymentFor(Object.values(farm.fields));
 }
 
-/** The area payment for any set of fields; the neighbours' farms get it too. */
+/** The area payment for any set of fields. */
 export function areaPaymentFor(fields: FieldState[]): number {
   let total = 0;
   for (const f of fields) {
@@ -93,45 +93,45 @@ export function areaPaymentFor(fields: FieldState[]): number {
   return Math.round(total);
 }
 
-export function payAreaSupport(s: GameState) {
-  const amount = areaPayment(s);
+export function payAreaSupport(w: World, farm: Farm) {
+  const amount = areaPayment(farm);
   if (amount <= 0) return;
-  addMoney(s, amount, 'Subsidies');
-  log(s, `The EU area payment arrived: ${formatMoney(amount)}.`, 'money');
+  addMoney(w, farm, amount, 'Subsidies');
+  log(w, farm, `The EU area payment arrived: ${formatMoney(amount)}.`, 'money');
 }
 
-export function animalPrice(s: GameState, sp: Species, side: 'buy' | 'sell'): number {
+export function animalPrice(w: World, sp: Species, side: 'buy' | 'sell'): number {
   const base = side === 'buy' ? SPECIES[sp].buyPrice : SPECIES[sp].sellPrice;
-  return Math.round(base * s.livestockDrift);
+  return Math.round(base * w.livestockDrift);
 }
 
 export const DRIFT_MIN = 0.8;
 export const DRIFT_MAX = 1.25;
 
 /** Daily gentle random walk, pulled back towards 1. */
-export function updateMarket(s: GameState) {
+export function updateMarket(w: World) {
   const step = (v: number) => {
-    const next = v + randn(s) * 0.012 + (1 - v) * 0.02;
+    const next = v + randn(w) * 0.012 + (1 - v) * 0.02;
     return Math.min(DRIFT_MAX, Math.max(DRIFT_MIN, next));
   };
-  for (const c of Object.keys(s.priceDrift) as Commodity[]) s.priceDrift[c] = step(s.priceDrift[c]);
-  s.livestockDrift = step(s.livestockDrift);
+  for (const c of Object.keys(w.priceDrift) as Commodity[]) w.priceDrift[c] = step(w.priceDrift[c]);
+  w.livestockDrift = step(w.livestockDrift);
 }
 
 // ---------- storage ----------
 
-export function storageCapacity(s: GameState): number {
-  return s.buildings.reduce((sum, b) => sum + BUILDINGS[b.type].storage, 0);
+export function storageCapacity(farm: Farm): number {
+  return farm.buildings.reduce((sum, b) => sum + BUILDINGS[b.type].storage, 0);
 }
 
-export function storageUsed(s: GameState): number {
-  return Object.values(s.storage).reduce((a, b) => a + b, 0);
+export function storageUsed(farm: Farm): number {
+  return Object.values(farm.storage).reduce((a, b) => a + b, 0);
 }
 
 /** Deliver a harvest straight to the factory at today's price (sugar beet). Returns the income. */
-export function sellDirect(s: GameState, c: Commodity, tonnes: number, quality = 1): number {
-  const income = tonnes * price(s, c) * quality * organicFactor(s, c);
-  addMoney(s, income, 'Crop sales');
+export function sellDirect(w: World, farm: Farm, c: Commodity, tonnes: number, quality = 1): number {
+  const income = tonnes * price(w, c) * quality * organicFactor(w, farm, c);
+  addMoney(w, farm, income, 'Crop sales');
   return income;
 }
 
@@ -139,26 +139,26 @@ export function sellDirect(s: GameState, c: Commodity, tonnes: number, quality =
  * Stores what fits, mixing its quality into what is already there; the rest is sold straight off
  * the field at a discount. Returns tonnes stored.
  */
-export function store(s: GameState, c: Commodity, tonnes: number, quality = 1): number {
-  const free = Math.max(0, storageCapacity(s) - storageUsed(s));
+export function store(w: World, farm: Farm, c: Commodity, tonnes: number, quality = 1): number {
+  const free = Math.max(0, storageCapacity(farm) - storageUsed(farm));
   const kept = Math.min(free, tonnes);
-  const had = s.storage[c];
-  if (had + kept > 1e-9) s.quality[c] = ((s.quality[c] ?? 1) * had + quality * kept) / (had + kept);
-  s.storage[c] += kept;
+  const had = farm.storage[c];
+  if (had + kept > 1e-9) farm.quality[c] = ((farm.quality[c] ?? 1) * had + quality * kept) / (had + kept);
+  farm.storage[c] += kept;
   const overflow = tonnes - kept;
   if (overflow > 0.01) {
-    const income = overflow * price(s, c) * quality * organicFactor(s, c) * ECONOMY.overflowSellFactor;
-    addMoney(s, income, 'Crop sales');
+    const income = overflow * price(w, c) * quality * organicFactor(w, farm, c) * ECONOMY.overflowSellFactor;
+    addMoney(w, farm, income, 'Crop sales');
   }
   return kept;
 }
 
-export function sellCommodity(s: GameState, c: Commodity, tonnes: number) {
-  const t = Math.min(tonnes, s.storage[c]);
+export function sellCommodity(w: World, farm: Farm, c: Commodity, tonnes: number) {
+  const t = Math.min(tonnes, farm.storage[c]);
   if (t <= 0) return 0;
-  const income = t * salePrice(s, c);
-  s.storage[c] -= t;
-  addMoney(s, income, 'Crop sales');
+  const income = t * salePrice(w, farm, c);
+  farm.storage[c] -= t;
+  addMoney(w, farm, income, 'Crop sales');
   return income;
 }
 
@@ -196,9 +196,9 @@ export function fenceCost(perimeterM: number): number {
   return Math.round(perimeterM * ECONOMY.fencePerMetre);
 }
 
-/** What the player's own land is worth. */
-export function landValue(s: GameState): number {
-  return ownedLandValue(s.fields);
+/** What a farm's own land is worth (leased land isn't counted). */
+export function landValue(farm: Farm): number {
+  return ownedLandValue(farm.fields);
 }
 
 /** What the owned fields among these are worth (leased land isn't yours to count). */
@@ -209,8 +209,8 @@ export function ownedLandValue(fields: Record<string, FieldState>): number {
 }
 
 /** The credit line: whatever is left of the start loan, plus a base and a share of the land owned. */
-export function maxLoan(s: GameState): number {
-  return creditLine(s.startLoanLeft, landValue(s));
+export function maxLoan(farm: Farm): number {
+  return creditLine(farm.startLoanLeft, landValue(farm));
 }
 
 export function creditLine(startLoanLeft: number, ownedLand: number): number {
@@ -234,7 +234,7 @@ export interface MonthlyCharges {
   instalment: number;
 }
 
-/** What a farm owes this month. The player and the neighbours pay by the same rules. */
+/** What a farm owes this month. Players and neighbours pay by the same rules. */
 export function monthlyCharges(fields: Record<string, FieldState>, loan: number, startLoanLeft: number): MonthlyCharges {
   const lease = Object.values(fields)
     .filter((f) => f.tenure === 'leased')
@@ -251,10 +251,10 @@ export interface Bills extends MonthlyCharges {
 }
 
 /** The farm's running bills, from the same charges `monthlyBills` takes on the 1st of the month. */
-export function bills(s: GameState): Bills {
-  const charges = monthlyCharges(s.fields, s.loan, s.startLoanLeft);
+export function bills(farm: Farm): Bills {
+  const charges = monthlyCharges(farm.fields, farm.loan, farm.startLoanLeft);
   const perMonth = ECONOMY.startLoan / (ECONOMY.startLoanYears * 12);
-  return { ...charges, leaseYear: charges.lease * 12, startLoanMonths: Math.max(0, Math.ceil(s.startLoanLeft / perMonth - 1e-6)) };
+  return { ...charges, leaseYear: charges.lease * 12, startLoanMonths: Math.max(0, Math.ceil(farm.startLoanLeft / perMonth - 1e-6)) };
 }
 
 /** Pay `amount` off a loan. Paying early goes off the start loan first, so its instalments end sooner. */
@@ -264,16 +264,16 @@ export function reduceLoan(debtor: { loan: number; startLoanLeft: number }, amou
 }
 
 /** Monthly bills: lease and loan interest. */
-export function monthlyBills(s: GameState) {
-  const { lease, interest, instalment: due } = monthlyCharges(s.fields, s.loan, s.startLoanLeft);
-  if (lease > 0) addMoney(s, -lease, 'Lease');
-  if (interest > 0) addMoney(s, -interest, 'Interest');
+export function monthlyBills(w: World, farm: Farm) {
+  const { lease, interest, instalment: due } = monthlyCharges(farm.fields, farm.loan, farm.startLoanLeft);
+  if (lease > 0) addMoney(w, farm, -lease, 'Lease');
+  if (interest > 0) addMoney(w, farm, -interest, 'Interest');
   if (due > 0) {
-    reduceLoan(s, due);
-    addMoney(s, -due, 'Loan');
-    if (s.startLoanLeft < 1) {
-      s.startLoanLeft = 0;
-      log(s, 'Your start loan is paid off.', 'good');
+    reduceLoan(farm, due);
+    addMoney(w, farm, -due, 'Loan');
+    if (farm.startLoanLeft < 1) {
+      farm.startLoanLeft = 0;
+      log(w, farm, 'Your start loan is paid off.', 'good');
     }
   }
 }

@@ -4,14 +4,17 @@ import { saveGame, AUTOSAVE } from '../save/persistence';
 import { patternId } from '../assets/crops';
 import { SPEEDS, useStore } from './store';
 import { SAVE_FAILED } from './saving';
-import type { GameState } from '../sim/state';
+import type { FarmId, GameState, LogEntry } from '../sim/state';
 
-/** Cheap fingerprint of everything that changes how the farm is drawn. */
-function visualKey(s: GameState): string {
-  let k = `${s.buildings.length}|`;
-  for (const f of Object.values(s.fields)) k += `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure};`;
-  for (const b of s.buildings) k += b.id;
-  for (const r of s.rivals) for (const f of Object.values(r.fields)) k += `|${r.colour}${f.id}:${patternId(f)}`;
+/** Cheap fingerprint of everything that changes how the farms are drawn: `me`'s in full, the others' fields and buildings. */
+function visualKey(s: GameState, me: FarmId): string {
+  let k = `${me}|`;
+  for (const id of Object.keys(s.farms).sort()) {
+    const farm = s.farms[id];
+    k += `#${id}${farm.colour}|${farm.buildings.length}|`;
+    for (const f of Object.values(farm.fields)) k += id === me ? `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure};` : `${f.id}:${patternId(f)};`;
+    for (const b of farm.buildings) k += b.id;
+  }
   return k;
 }
 
@@ -34,7 +37,7 @@ export function startLoop(): () => void {
   // Say so once when autosaving starts failing, not every 20 seconds; again only after a save has worked.
   let saveFailing = false;
   const autosave = (g: GameState) =>
-    saveGame(AUTOSAVE, g).then(
+    saveGame(AUTOSAVE, g, useStore.getState().me).then(
       () => {
         saveFailing = false;
       },
@@ -51,7 +54,7 @@ export function startLoop(): () => void {
   let last = performance.now();
   let lastKey = '';
   let lastSave = performance.now();
-  let lastEntry: GameState['log'][number] | undefined;
+  let lastEntry: LogEntry | undefined;
   let lastGame: GameState | null = null;
   let raf = 0;
   /** Ticks have run since the UI last re-rendered. */
@@ -65,16 +68,18 @@ export function startLoop(): () => void {
     const st = useStore.getState();
     const g = st.game;
     const map = st.map;
-    if (!g || !map) return;
+    const me = st.me;
+    const farm = g?.farms[me];
+    if (!g || !map || !farm) return;
     if (g !== lastGame) {
       // new or loaded game
       lastGame = g;
       lastKey = '';
-      lastEntry = g.log.at(-1);
+      lastEntry = farm.log.at(-1);
       acc = 0;
     }
 
-    const hoursPerSec = g.homeFieldId ? SPEEDS[st.speed] : 0;
+    const hoursPerSec = farm.homeFieldId ? SPEEDS[st.speed] : 0;
     acc += dt * hoursPerSec;
     let ticks = 0;
     while (acc >= 1 && ticks < MAX_TICKS_PER_FRAME) {
@@ -85,14 +90,14 @@ export function startLoop(): () => void {
     if (ticks === MAX_TICKS_PER_FRAME) acc = 0;
 
     if (ticks > 0) dirty = true;
-    const key = visualKey(g);
+    const key = visualKey(g, me);
     if (key !== lastKey || st.rev === 0) {
-      map.syncFarm(g);
+      map.syncFarm(g, me);
       lastKey = key;
     }
     const [lon, lat] = st.region?.center ?? [9.94, 55.255];
     const cycle = st.dayNight && hoursPerSec < MAX_DAYNIGHT_HOURS_PER_SEC;
-    const target = cycle ? darkness(g.hour + acc, lat, lon) : 0;
+    const target = cycle ? darkness(g.world.hour + acc, lat, lon) : 0;
     // Follow the clock exactly, but ease across jumps (toggle, very fast speed, new or loaded game).
     if (`${cycle}` !== lightMode || g !== lastLightGame) {
       lightMode = `${cycle}`;
@@ -104,12 +109,12 @@ export function startLoop(): () => void {
       if (Math.abs(target - dark) < 0.02) easing = false;
     } else dark = target;
     map.setDarkness(dark);
-    map.frame(g, acc, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
+    map.frame(g, me, acc, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
 
-    // surface new log entries as toasts
+    // surface new entries in this farm's diary as toasts
     let news = false;
-    if (g.log.at(-1) !== lastEntry) {
-      const fresh = g.log.slice(g.log.indexOf(lastEntry!) + 1);
+    if (farm.log.at(-1) !== lastEntry) {
+      const fresh = farm.log.slice(farm.log.indexOf(lastEntry!) + 1);
       // Reminders stay until dismissed, so none may be lost in a busy frame at high speed.
       for (const e of fresh) if (e.kind === 'reminder') st.notify(e.msg, e.fieldId);
       // Big moments gather into one card, however many arrive in a frame; milestones get a golden toast.
@@ -117,7 +122,7 @@ export function startLoop(): () => void {
       if (big.length) st.celebrate({ levels: big.filter((c) => c.kind === 'level').map((c) => Number(c.id)), nodes: big.filter((c) => c.kind === 'node').map((c) => c.id) });
       for (const e of fresh) if (e.celebrate?.kind === 'milestone') st.toast(e.msg, 'celebrate');
       for (const e of fresh.filter((e) => e.kind !== 'reminder' && e.kind !== 'celebrate').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
-      lastEntry = g.log.at(-1);
+      lastEntry = farm.log.at(-1);
       news = true;
     }
 
@@ -129,7 +134,7 @@ export function startLoop(): () => void {
       st.bump();
     }
 
-    if (now - lastSave > AUTOSAVE_MS && g.homeFieldId) {
+    if (now - lastSave > AUTOSAVE_MS && farm.homeFieldId) {
       lastSave = now;
       void autosave(g);
     }
@@ -137,8 +142,8 @@ export function startLoop(): () => void {
   raf = requestAnimationFrame(frame);
 
   const onHide = () => {
-    const g = useStore.getState().game;
-    if (document.visibilityState === 'hidden' && g?.homeFieldId) void autosave(g);
+    const { game: g, me } = useStore.getState();
+    if (document.visibilityState === 'hidden' && g?.farms[me]?.homeFieldId) void autosave(g);
   };
   document.addEventListener('visibilitychange', onHide);
   return () => {

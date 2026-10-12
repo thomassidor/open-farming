@@ -6,9 +6,9 @@ import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/
 import { toDate } from '../../sim/calendar';
 import { fieldLabel as fieldNumber } from '../../sim/query';
 import { tuning } from '../../sim/state';
-import type { GameState, Herd } from '../../sim/state';
+import type { Herd } from '../../sim/state';
 import type { Region } from '../../geo/region';
-import { useGame, useStore } from '../store';
+import { useGame, useStore, type GameView } from '../store';
 import { AssetIcon, HERD_HEALTH_OK, LevelBar, PriceButton, ShopTile, TileArt } from '../ui';
 import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
 import { animalAsset } from '../../assets';
@@ -40,26 +40,28 @@ const parseLoc = (k: string): Loc => {
   return { kind: kind as Loc['kind'], id };
 };
 
-function locations(g: GameState, region: Region | null, sp: Species) {
+function locations(g: GameView, region: Region | null, sp: Species) {
+  const { farm } = g;
   const out: { loc: Loc; label: string }[] = [];
-  for (const f of Object.values(g.fields)) {
+  for (const f of Object.values(farm.fields)) {
     if (!f.fenced && sp !== 'bees') continue; // hives need no fence
     out.push({ loc: { kind: 'field', id: f.id }, label: `${fieldLabel(region, f.id)}${f.status === 'grass' ? ' (grass)' : ''}` });
   }
-  for (const b of g.buildings) {
+  for (const b of farm.buildings) {
     if (BUILDINGS[b.type].type === SPECIES[sp].housedIn) out.push({ loc: { kind: 'building', id: b.id }, label: BUILDINGS[b.type].name });
   }
-  return out.filter((o) => !locationError(g, sp, o.loc));
+  return out.filter((o) => !locationError(farm, sp, o.loc));
 }
 
 export function AnimalsPanel() {
   const g = useGame();
+  const { w, farm } = g;
   const region = useStore((s) => s.region);
   const send = useStore((s) => s.send);
   const [pickedSp, setSp] = useState<Species>('sheep');
   // Until sheep are learned, show the first species the farm can keep (if any).
-  const sp = isUnlocked(g, 'species', pickedSp) ? pickedSp : ((Object.keys(SPECIES) as Species[]).find((x) => isUnlocked(g, 'species', x)) ?? pickedSp);
-  const spLocked = !isUnlocked(g, 'species', sp);
+  const sp = isUnlocked(farm, 'species', pickedSp) ? pickedSp : ((Object.keys(SPECIES) as Species[]).find((x) => isUnlocked(farm, 'species', x)) ?? pickedSp);
+  const spLocked = !isUnlocked(farm, 'species', sp);
   const [count, setCount] = useState(10);
   const locs = locations(g, region, sp);
   const selectedField = useStore((s) => s.selectedFieldId);
@@ -69,14 +71,14 @@ export function AnimalsPanel() {
   const locK = pick.forField === selectedField ? pick.key : selectedField ? `field:${selectedField}` : '';
   const setLocK = (key: string) => setPick({ forField: selectedField, key });
   const chosen = locs.find((l) => locKey(l.loc) === locK) ?? locs[0];
-  const space = chosen ? spaceFor(g, sp, chosen.loc) : 0;
-  const price = animalPrice(g, sp, 'buy');
+  const space = chosen ? spaceFor(farm, sp, chosen.loc) : 0;
+  const price = animalPrice(w, sp, 'buy');
   const maxBuy = MAX_BUY[sp] ?? 500;
   const housing = SPECIES[sp].housedIn;
 
   const where = (h: Herd) => {
     if (h.location.kind === 'field') return fieldLabel(region, h.location.id);
-    const b = g.buildings.find((x) => x.id === h.location.id);
+    const b = farm.buildings.find((x) => x.id === h.location.id);
     return b ? BUILDINGS[b.type].name : '?';
   };
 
@@ -85,7 +87,7 @@ export function AnimalsPanel() {
       <div className="species">
         {(Object.keys(SPECIES) as Species[]).map((s) => {
           const node = unlockedBy('species', s);
-          const locked = !!node && !isUnlocked(g, 'species', s);
+          const locked = !!node && !isUnlocked(farm, 'species', s);
           return (
             <ShopTile
               key={s}
@@ -94,7 +96,7 @@ export function AnimalsPanel() {
               description={BLURB[s]}
               lockedBy={locked ? TREE[node].name : null}
               on={sp === s}
-              priceLabel={`${formatMoney(animalPrice(g, s, 'buy'))} each`}
+              priceLabel={`${formatMoney(animalPrice(w, s, 'buy'))} each`}
               onClick={() => setSp(s)}
             />
           );
@@ -125,18 +127,18 @@ export function AnimalsPanel() {
         </div>
       )}
 
-      {g.herds.length > 0 && (
+      {farm.herds.length > 0 && (
         <>
           <h3>Your animals</h3>
           <WinterNote g={g} />
           <ul className="list herds">
-            {g.herds.map((h) => (
+            {farm.herds.map((h) => (
               <HerdRow key={h.id} g={g} h={h} where={where(h)} region={region} />
             ))}
           </ul>
           <p className="muted small">
-            Manure in store: {Math.floor(g.manure)} / {manureCapacity(g)} t. Spread it on your fields from the field panel.
-            {manureCapacity(g) === 0 && ' Housed animals need a cowshed or pigsty to keep their manure.'}
+            Manure in store: {Math.floor(farm.manure)} / {manureCapacity(farm)} t. Spread it on your fields from the field panel.
+            {manureCapacity(farm) === 0 && ' Housed animals need a cowshed or pigsty to keep their manure.'}
           </p>
         </>
       )}
@@ -145,15 +147,16 @@ export function AnimalsPanel() {
 }
 
 /** From mid-October, warn about dairy cows and goats that will spend the winter out without shelter. */
-function WinterNote({ g }: { g: GameState }) {
-  const d = toDate(g.hour);
+function WinterNote({ g }: { g: GameView }) {
+  const { w, farm } = g;
+  const d = toDate(w.hour);
   const soon = isWinterGrazing(d.month) || (d.month === 10 && d.day >= 15);
   if (!soon || d.month === 3) return null;
-  const out = g.herds.filter((h) => (h.species === 'cow' || h.species === 'goat') && !sheltered(g, h));
+  const out = farm.herds.filter((h) => (h.species === 'cow' || h.species === 'goat') && !sheltered(farm, h));
   if (!out.length) return null;
   return (
     <p className="warn small">
-      ❄️ Dairy cows and goats out on pasture in winter give {Math.round(tuning(g).winterMilkLoss * 100)}% less milk. Move them indoors, or build a cowshed or barn on their field.
+      ❄️ Dairy cows and goats out on pasture in winter give {Math.round(tuning(w).winterMilkLoss * 100)}% less milk. Move them indoors, or build a cowshed or barn on their field.
     </p>
   );
 }
@@ -163,7 +166,7 @@ function wholeCount(v: string, max: number): number {
   return Math.max(1, Math.min(max, Math.floor(Number(v)) || 1));
 }
 
-function HerdRow({ g, h, where, region }: { g: GameState; h: Herd; where: string; region: Region | null }) {
+function HerdRow({ g, h, where, region }: { g: GameView; h: Herd; where: string; region: Region | null }) {
   const send = useStore((s) => s.send);
   const [n, setN] = useState(Math.min(5, h.count));
   const targets = locations(g, region, h.species).filter((l) => locKey(l.loc) !== locKey(h.location));

@@ -18,12 +18,12 @@ export function regionContext(region: Region): ApplyContext {
 function makeContext(region: Region): ApplyContext {
   return {
     fieldInfo: (id) => region.info.get(id),
-    planTrip: (s, fieldId, contractor) => dispatchFor(region).plan(s, fieldId, contractor),
-    placementError(s, p) {
-      const owned = Object.values(s.fields)
+    planTrip: (farm, fieldId, contractor) => dispatchFor(region).plan(farm, fieldId, contractor),
+    placementError(farm, p) {
+      const owned = Object.values(farm.fields)
         .filter((f) => f.tenure === 'owned')
         .map((f) => f.id);
-      const others = p.moving ? s.buildings.filter((b) => b.id !== p.moving) : s.buildings;
+      const others = p.moving ? farm.buildings.filter((b) => b.id !== p.moving) : farm.buildings;
       const v = validatePlacement(region, owned, others, p.building, p.lon, p.lat, p.rotation);
       if ('error' in v) return v.error;
       return v.fieldId === p.fieldId ? null : 'Build on a field you own.';

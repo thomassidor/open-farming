@@ -7,14 +7,14 @@ import { useGame, useStore } from '../store';
 import { ConfirmButton } from '../ui';
 
 export function SavesPanel() {
-  const g = useGame();
+  const g = useGame().s;
   const toast = useStore((s) => s.toast);
   const [saves, setSaves] = useState<SaveMeta[]>([]);
   const [name, setName] = useState('My farm');
   const refresh = () => void listSaves().then(setSaves);
   useEffect(refresh, []);
 
-  const use = (s: typeof g) => useStore.getState().openGame(s);
+  const use = (loaded: typeof g) => useStore.getState().openGame(loaded);
 
   return (
     <>

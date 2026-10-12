@@ -1,7 +1,7 @@
 import { useRef, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import type { BuildingType } from '../sim/data';
-import { PLAYER, type GameState, type LogEntry } from '../sim/state';
+import { PLAYER, type Farm, type FarmId, type GameState, type LogEntry, type World } from '../sim/state';
 import type { Command } from '../sim/apply';
 import { applyLogged, replayRecord, type CommandEntry, type ReplayRecord } from '../sim/replay';
 import type { Region } from '../geo/region';
@@ -49,6 +49,8 @@ interface Store {
   /** A loaded game waiting for its region's map to load. */
   pendingGame: GameState | null;
   game: GameState | null;
+  /** The farm this browser plays: UI state, never game state. Single-player is farm `PLAYER`. */
+  me: FarmId;
   map: MapView | null;
   /**
    * Bumped whenever the game state changes, so components re-render: at once after a player
@@ -135,6 +137,7 @@ export const useStore = create<Store>((set, get) => ({
   region: null,
   pendingGame: null,
   game: null,
+  me: PLAYER,
   map: null,
   rev: 0,
   speed: 2,
@@ -153,7 +156,7 @@ export const useStore = create<Store>((set, get) => ({
     const { game: g, region } = get();
     if (!g || !region) return false;
     if (session?.game !== g) session = { game: g, start: structuredClone(g), entries: [] };
-    const err = applyLogged(g, session.entries, PLAYER, cmd, regionContext(region));
+    const err = applyLogged(g, session.entries, get().me, cmd, regionContext(region));
     if (err) {
       get().toast(err, 'error');
       return false;
@@ -163,7 +166,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   replay() {
     const g = get().game;
-    return session && session.game === g ? replayRecord(session.start, session.entries, g.hour) : null;
+    return session && session.game === g ? replayRecord(session.start, session.entries, g.world.hour) : null;
   },
   notify(msg, fieldId) {
     set((s) => ({ notices: [...s.notices, { id: toastId++, msg, fieldId }] }));
@@ -209,16 +212,18 @@ export const useStore = create<Store>((set, get) => ({
   },
   openGame(g) {
     const st = get();
-    if (g.regionId === st.region?.id) {
+    const regionId = g.world.regionId;
+    if (regionId === st.region?.id) {
       set({ ...FRESH_UI, game: g, rev: st.rev + 1 });
       st.map?.setSelected(null);
       st.map?.setPlacement(null);
-      if (g.homeFieldId) st.map?.flyToField(g.homeFieldId);
+      const home = g.farms[st.me]?.homeFieldId;
+      if (home) st.map?.flyToField(home);
       return;
     }
-    if (!REGIONS[g.regionId]) return st.toast('This save is from a place the game no longer knows.', 'error');
+    if (!REGIONS[regionId]) return st.toast('This save is from a place the game no longer knows.', 'error');
     // The map is rebuilt for the save's region; App hands over the game once it's ready.
-    set({ ...FRESH_UI, game: null, pendingGame: g, regionId: g.regionId });
+    set({ ...FRESH_UI, game: null, pendingGame: g, regionId });
   },
   closeGame() {
     const st = get();
@@ -239,10 +244,26 @@ export const useStore = create<Store>((set, get) => ({
   },
 }));
 
-/** Re-render on game changes and return the current state. */
-export function useGame(): GameState {
+/** The game as this browser sees it: the whole state, the shared world, and this browser's farm. */
+export interface GameView {
+  s: GameState;
+  w: World;
+  /** This browser's farm, `s.farms[me]`. */
+  farm: Farm;
+  me: FarmId;
+}
+
+/** The game as this browser sees it, or null when no game is open. */
+export function gameView(st: { game: GameState | null; me: FarmId } = useStore.getState()): GameView | null {
+  const s = st.game;
+  const farm = s?.farms[st.me];
+  return s && farm ? { s, w: s.world, farm, me: st.me } : null;
+}
+
+/** Re-render on game changes and return the game as this browser sees it. Meant for components shown while a game is open. */
+export function useGame(): GameView {
   useStore((s) => s.rev);
-  return useStore.getState().game!;
+  return gameView()!;
 }
 
 /**
@@ -250,16 +271,18 @@ export function useGame(): GameState {
  * `Object.is`). Cheaper than `useGame()` for small, hot bits of the HUD such as the money or
  * the date, which otherwise re-render with every revision. Meant for components shown while a game is loaded.
  */
-export function useGameSelector<T>(fn: (g: GameState) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
+export function useGameSelector<T>(fn: (v: GameView) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
   // The game is mutated in place, so the revision (and the game object) says when to look again.
-  const cache = useRef<{ rev: number; game: GameState | null; fn: (g: GameState) => T; value: T } | null>(null);
+  const cache = useRef<{ rev: number; game: GameState | null; fn: (v: GameView) => T; value: T } | null>(null);
   const snapshot = () => {
-    const { rev, game } = useStore.getState();
+    const st = useStore.getState();
+    const { rev, game } = st;
     const c = cache.current;
     if (c && c.rev === rev && c.game === game && c.fn === fn) return c.value;
+    const v = gameView(st);
     // Closing the game reaches subscribers just before they unmount: keep showing the last value.
-    if (!game) return c ? c.value : (undefined as T);
-    const value = fn(game);
+    if (!v) return c ? c.value : (undefined as T);
+    const value = fn(v);
     // Keep the old value when it is equal, so React sees no change and skips the render.
     const keep = c !== null && isEqual(c.value, value);
     cache.current = { rev, game, fn, value: keep ? c.value : value };

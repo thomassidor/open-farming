@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { apply } from '../sim/apply';
 import { landPrice, startBudget } from '../sim/economy';
-import { PLAYER, newGame } from '../sim/state';
+import { PLAYER, newGame, npcFarms } from '../sim/state';
 import { regionContext } from './context';
 import { fieldPath, pathPoint } from './fieldLanes';
 import { regionFromData } from './region';
@@ -22,9 +22,9 @@ function started() {
 describe('regionContext', () => {
   it('starts a farm with neighbours from the region', () => {
     const s = started();
-    expect(s.fields[home.id].ha).toBe(home.ha);
-    expect(s.rivals).toHaveLength(2);
-    expect(s.rivals.every((r) => !r.fields[home.id])).toBe(true);
+    expect(s.farms.p1.fields[home.id].ha).toBe(home.ha);
+    expect(npcFarms(s)).toHaveLength(2);
+    expect(npcFarms(s).every((r) => !r.fields[home.id])).toBe(true);
   });
 
   it('checks building placement against the real field shapes', () => {
@@ -33,19 +33,19 @@ describe('regionContext', () => {
     expect(place(home.id, lon + 0.05, lat + 0.05)).toBe('Build on a field you own.');
     const other = [...region.info.keys()].find((id) => id !== home.id)!;
     expect(place(other, lon, lat)).toBe('Build on a field you own.');
-    expect(s.buildings).toHaveLength(0);
+    expect(s.farms.p1.buildings).toHaveLength(0);
     expect(place(home.id, lon, lat)).toBeNull();
     // A building may be moved onto (part of) where it stands, but nothing may be built on top of it.
-    const house = s.buildings[0];
+    const house = s.farms.p1.buildings[0];
     expect(apply(s, PLAYER, { type: 'moveBuilding', buildingId: house.id, fieldId: home.id, lon, lat, rotation: 10 }, ctx)).toBeNull();
-    s.money = 1e7;
+    s.farms.p1.money = 1e7;
     expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'barn', fieldId: home.id, lon, lat, rotation: 0 }, ctx)).toBe('Too close to another building.');
   });
 
   it('sends contractors from a yard by road', () => {
     const s = started();
     expect(apply(s, PLAYER, { type: 'startJob', fieldId: home.id, kind: 'plow', contractor: true }, ctx)).toBeNull();
-    const job = Object.values(s.jobs)[0];
+    const job = Object.values(s.farms.p1.jobs)[0];
     expect(job.from).not.toBeNull();
     expect(job.travelTotal).toBeGreaterThan(0);
   });

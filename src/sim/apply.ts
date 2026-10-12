@@ -32,7 +32,7 @@ import { startJob } from './jobs';
 import { learnNode } from './progress';
 import { MAX_RIVALS, addRivals, type RivalSeed } from './rivals';
 import type { JobOpts } from './work';
-import { PLAYER, type FarmId, type FieldInfo, type GameState, type Herd, type Trip } from './state';
+import type { Farm, FarmId, FieldInfo, GameState, Herd, Trip, World } from './state';
 
 /** Where animals go: a fenced field or a building, by id. */
 export type HerdLocation = Herd['location'];
@@ -79,14 +79,14 @@ export type CommandType = Command['type'];
 export interface ApplyContext {
   /** The region's facts about a field (area, soil, perimeter), or undefined if there is no such field. */
   fieldInfo(fieldId: string): FieldInfo | undefined;
-  /** Where the machines for a new job set off from and how long they drive, or null to start at the field. */
-  planTrip(s: Readonly<GameState>, fieldId: string, contractor: boolean): Trip | null;
+  /** Where `farm`'s machines for a new job set off from and how long they drive, or null to start at the field. */
+  planTrip(farm: Readonly<Farm>, fieldId: string, contractor: boolean): Trip | null;
   /**
-   * Why a building can't stand here, or null: the footprint must lie inside `fieldId`, a field the
-   * farm owns, and clear of roads and of the other buildings (the one `moving`, if any, excepted).
+   * Why a building of `farm`'s can't stand here, or null: the footprint must lie inside `fieldId`, a
+   * field the farm owns, and clear of roads and of its other buildings (the one `moving`, if any, excepted).
    */
-  placementError(s: Readonly<GameState>, p: { building: BuildingType; fieldId: string; lon: number; lat: number; rotation: number; moving?: string }): string | null;
-  /** Homes and nearby prospects for `n` neighbours around the player's home field, fixed by the seed. */
+  placementError(farm: Readonly<Farm>, p: { building: BuildingType; fieldId: string; lon: number; lat: number; rotation: number; moving?: string }): string | null;
+  /** Homes and nearby prospects for `n` neighbours around a player's home field, fixed by the seed. */
   rivalSeeds(homeFieldId: string, n: number, seed: number): RivalSeed[];
 }
 
@@ -159,80 +159,84 @@ function wellFormed(c: Command): boolean {
 }
 
 /**
- * Apply one player command to the game for farm `farmId`. Returns null when it was done, or a
- * player-facing reason when it was refused; a refused command changes nothing. Checks everything
- * itself (shape, ownership, money, placement geometry), because the sender may be anyone.
+ * Apply one player command to the game for farm `farmId`, any player's farm (`'p1'`, `'p2'`, …;
+ * the computer neighbours aren't sent commands). Returns null when it was done, or a player-facing
+ * reason when it was refused; a refused command changes nothing. Checks everything itself (shape,
+ * ownership, money, placement geometry), because the sender may be anyone. A command changes only
+ * its own farm, and the world through the land commands (who farms which field).
  */
 export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyContext): string | null {
-  if (farmId !== PLAYER) return 'No such farm.';
+  const farm = Object.hasOwn(s.farms, farmId) ? s.farms[farmId] : undefined;
+  if (!farm || farm.controller.kind !== 'human') return 'No such farm.';
   if (!cmd || typeof cmd !== 'object' || !wellFormed(cmd)) return BAD;
-  if (cmd.type !== 'startFarm' && !s.homeFieldId) return 'Choose your home field first.';
+  if (cmd.type !== 'startFarm' && !farm.homeFieldId) return 'Choose your home field first.';
+  const w: World = s.world;
   switch (cmd.type) {
     case 'startFarm': {
-      if (s.homeFieldId) return 'Your farm has already begun.';
+      if (farm.homeFieldId) return 'Your farm has already begun.';
       const home = ctx.fieldInfo(cmd.fieldId);
       if (!home) return 'No such field.';
-      const err = startFarm(s, home);
-      if (!err && cmd.rivals) addRivals(s, ctx.rivalSeeds(home.id, cmd.rivals, s.seed), cmd.raceTarget);
+      const err = startFarm(s, farm, home);
+      if (!err && cmd.rivals) addRivals(s, ctx.rivalSeeds(home.id, cmd.rivals, w.seed), cmd.raceTarget);
       return err;
     }
     case 'buyField':
     case 'leaseField': {
       const info = ctx.fieldInfo(cmd.fieldId);
       if (!info) return 'No such field.';
-      return cmd.type === 'buyField' ? buyField(s, info) : leaseField(s, info);
+      return cmd.type === 'buyField' ? buyField(s, farm, info) : leaseField(s, farm, info);
     }
     case 'releaseField':
-      return releaseField(s, cmd.fieldId);
+      return releaseField(s, farm, cmd.fieldId);
     case 'buildFence':
-      return buildFence(s, cmd.fieldId);
+      return buildFence(w, farm, cmd.fieldId);
     case 'startJob': {
-      if (!s.fields[cmd.fieldId]) return 'You do not own this field.';
-      const trip = ctx.planTrip(s, cmd.fieldId, cmd.contractor);
-      return startJob(s, cmd.fieldId, cmd.kind, cmd.contractor, cmd.crop ?? null, trip, cmd.opts ?? {});
+      if (!farm.fields[cmd.fieldId]) return 'You do not own this field.';
+      const trip = ctx.planTrip(farm, cmd.fieldId, cmd.contractor);
+      return startJob(w, farm, cmd.fieldId, cmd.kind, cmd.contractor, cmd.crop ?? null, trip, cmd.opts ?? {});
     }
     case 'setSowReminder':
-      return setSowReminder(s, cmd.fieldId, cmd.crop, cmd.on);
+      return setSowReminder(farm, cmd.fieldId, cmd.crop, cmd.on);
     case 'buyMachine':
-      return buyMachine(s, cmd.machine);
+      return buyMachine(w, farm, cmd.machine);
     case 'repairMachine':
-      return repairMachine(s, cmd.machineId);
+      return repairMachine(w, farm, cmd.machineId);
     case 'sellMachine':
-      return sellMachine(s, cmd.machineId);
+      return sellMachine(w, farm, cmd.machineId);
     case 'placeBuilding': {
       const { building, fieldId, lon, lat, rotation } = cmd;
-      return ctx.placementError(s, { building, fieldId, lon, lat, rotation }) ?? placeBuilding(s, building, fieldId, lon, lat, rotation);
+      return ctx.placementError(farm, { building, fieldId, lon, lat, rotation }) ?? placeBuilding(w, farm, building, fieldId, lon, lat, rotation);
     }
     case 'moveBuilding': {
       const { buildingId, fieldId, lon, lat, rotation } = cmd;
-      const b = s.buildings.find((x) => x.id === buildingId);
+      const b = farm.buildings.find((x) => x.id === buildingId);
       if (!b) return 'No such building.';
-      return ctx.placementError(s, { building: b.type, fieldId, lon, lat, rotation, moving: b.id }) ?? moveBuilding(s, buildingId, fieldId, lon, lat, rotation);
+      return ctx.placementError(farm, { building: b.type, fieldId, lon, lat, rotation, moving: b.id }) ?? moveBuilding(w, farm, buildingId, fieldId, lon, lat, rotation);
     }
     case 'demolishBuilding':
-      return demolishBuilding(s, cmd.buildingId);
+      return demolishBuilding(w, farm, cmd.buildingId);
     case 'buyAnimals':
-      return buyAnimals(s, cmd.species, cmd.count, { kind: cmd.location.kind, id: cmd.location.id });
+      return buyAnimals(w, farm, cmd.species, cmd.count, { kind: cmd.location.kind, id: cmd.location.id });
     case 'sellAnimals':
-      return sellAnimals(s, cmd.herdId, cmd.count);
+      return sellAnimals(w, farm, cmd.herdId, cmd.count);
     case 'moveHerd':
-      return moveHerd(s, cmd.herdId, { kind: cmd.location.kind, id: cmd.location.id });
+      return moveHerd(w, farm, cmd.herdId, { kind: cmd.location.kind, id: cmd.location.id });
     case 'sell':
-      return sell(s, cmd.commodity, cmd.tonnes);
+      return sell(w, farm, cmd.commodity, cmd.tonnes);
     case 'acceptContract':
-      return acceptContract(s, cmd.contractId);
+      return acceptContract(w, farm, cmd.contractId);
     case 'deliverContract':
-      return deliverContract(s, cmd.contractId);
+      return deliverContract(w, farm, cmd.contractId);
     case 'startOrganic':
-      return startOrganic(s);
+      return startOrganic(w, farm);
     case 'stopOrganic':
-      return stopOrganic(s);
+      return stopOrganic(w, farm);
     case 'takeLoan':
-      return takeLoan(s, cmd.amount);
+      return takeLoan(w, farm, cmd.amount);
     case 'repayLoan':
-      return repayLoan(s, cmd.amount);
+      return repayLoan(w, farm, cmd.amount);
     case 'learnNode':
-      return learnNode(s, cmd.node);
+      return learnNode(w, farm, cmd.node);
     default: {
       const never: never = cmd;
       return never;

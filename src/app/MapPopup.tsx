@@ -6,10 +6,9 @@ import { machineSlots, relocateCost } from '../sim/rules';
 import { formatMoney, storageCapacity, storageUsed } from '../sim/economy';
 import { herdsAt } from '../sim/animals';
 import { jobStint } from '../sim/work';
-import type { GameState } from '../sim/state';
 import type { MapPick } from '../map/MapView';
 import { dispatchFor } from '../geo/dispatch';
-import { useStore } from './store';
+import { gameView, useStore, type GameView } from './store';
 import { waitingReason } from '../sim/advice';
 import { fieldName, herdLabel, jobWhat } from '../sim/labels';
 import { AssetIcon, PriceButton } from './ui';
@@ -48,7 +47,7 @@ export function MapPopup() {
     };
   }, [map, picked, el]);
 
-  const g = useStore.getState().game;
+  const g = gameView();
   if (!picked || !g) return null;
   return createPortal(<PickInfo g={g} pick={picked.pick} />, el);
 }
@@ -58,12 +57,13 @@ function openField(id: string) {
   useStore.getState().selectField(id);
 }
 
-function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
+function PickInfo({ g, pick }: { g: GameView; pick: MapPick }) {
+  const { w, farm } = g;
   const region = useStore((s) => s.region);
   switch (pick.pick) {
     case 'yard': {
       const yard = region ? dispatchFor(region).yards[pick.index] : null;
-      const out = Object.values(g.jobs).filter((j) => j.contractor && yard && j.from && j.from[0] === yard[0] && j.from[1] === yard[1]);
+      const out = Object.values(farm.jobs).filter((j) => j.contractor && yard && j.from && j.from[0] === yard[0] && j.from[1] === yard[1]);
       return (
         <>
           <Head icon="mk-yard">Contractor yard</Head>
@@ -77,7 +77,7 @@ function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
       );
     }
     case 'waiting': {
-      const job = g.jobs[pick.jobId];
+      const job = farm.jobs[pick.jobId];
       if (!job) return <p>The machines have set off.</p>;
       return (
         <>
@@ -85,7 +85,7 @@ function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
           <p>
             {job.contractor ? 'A contractor is booked for' : 'Your machines are booked for'} {jobWhat(job)} {fieldName(job.fieldId)}.
           </p>
-          <p className="muted">{waitingReason(g, job)}</p>
+          <p className="muted">{waitingReason(w, job)}</p>
           <button className="btn small" onClick={() => openField(job.fieldId)}>
             Open field
           </button>
@@ -93,29 +93,29 @@ function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
       );
     }
     case 'machine': {
-      const job = g.jobs[pick.jobId];
+      const job = farm.jobs[pick.jobId];
       if (!job || pick.home) {
         return (
           <>
-            <Head icon={job ? jobAsset(g, job) : null}>{pick.contractor ? "Contractor's machine" : 'Your machine'}</Head>
+            <Head icon={job ? jobAsset(farm, job) : null}>{pick.contractor ? "Contractor's machine" : 'Your machine'}</Head>
             <p>Work done. Driving back to {pick.contractor ? 'the contractor yard' : 'the farm'}.</p>
           </>
         );
       }
-      const own = job.machineIds.map((id) => g.machines.find((m) => m.id === id)).filter((m) => !!m);
+      const own = job.machineIds.map((id) => farm.machines.find((m) => m.id === id)).filter((m) => !!m);
       const title = job.contractor
         ? `Contractor's ${job.sprite === 'combine' ? 'combine harvester' : 'tractor'}`
         : `Your ${own.map((m) => MACHINES[m.type].name.toLowerCase()).join(' with ')}`;
-      const stint = jobStint(g, job, 1);
+      const stint = jobStint(w, job, 1);
       const status =
         job.travelH > 0
           ? `On the way to ${fieldName(job.fieldId)}.`
           : stint.work === 0
-            ? `Parked at ${fieldName(job.fieldId)}. ${waitingReason(g, job)}`
+            ? `Parked at ${fieldName(job.fieldId)}. ${waitingReason(w, job)}`
             : `${capital(jobWhat(job))} ${fieldName(job.fieldId)} · ${Math.round(job.progress * 100)}% done.`;
       return (
         <>
-          <Head icon={jobAsset(g, job)}>{title}</Head>
+          <Head icon={jobAsset(farm, job)}>{title}</Head>
           <p>{status}</p>
           <button className="btn small" onClick={() => openField(job.fieldId)}>
             Open field
@@ -126,7 +126,7 @@ function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
     case 'building':
       return <BuildingInfo key={pick.buildingId} g={g} id={pick.buildingId} />;
     case 'herd': {
-      const h = g.herds.find((x) => x.id === pick.herdId);
+      const h = farm.herds.find((x) => x.id === pick.herdId);
       if (!h) return <p>These animals have moved.</p>;
       return (
         <>
@@ -149,13 +149,14 @@ function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
 }
 
 /** What a building is and holds, with moving and demolishing. */
-function BuildingInfo({ g, id }: { g: GameState; id: string }) {
+function BuildingInfo({ g, id }: { g: GameView; id: string }) {
+  const { farm } = g;
   const send = useStore((s) => s.send);
   const [confirm, setConfirm] = useState(false);
-  const b = g.buildings.find((x) => x.id === id);
+  const b = farm.buildings.find((x) => x.id === id);
   if (!b) return <p>This building is gone.</p>;
   const def = BUILDINGS[b.type];
-  const herds = herdsAt(g, 'building', b.id);
+  const herds = herdsAt(farm, 'building', b.id);
   const move = () => {
     useStore.setState({ picked: null });
     useStore.getState().setPlacing({ type: b.type, rotation: b.rotation, moving: b.id });
@@ -167,12 +168,12 @@ function BuildingInfo({ g, id }: { g: GameState; id: string }) {
       <p>{def.description}</p>
       {def.storage > 0 && (
         <p className="muted">
-          Farm storage: {Math.round(storageUsed(g))} of {Math.round(storageCapacity(g))} t used
+          Farm storage: {Math.round(storageUsed(farm))} of {Math.round(storageCapacity(farm))} t used
         </p>
       )}
       {def.machineSlots > 0 && (
         <p className="muted">
-          Machine room: {g.machines.length} of {machineSlots(g)} places used
+          Machine room: {farm.machines.length} of {machineSlots(farm)} places used
         </p>
       )}
       {herds.map((h) => (

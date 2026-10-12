@@ -14,10 +14,10 @@ import { deserialize } from '../save/persistence';
 const FILE = new URL('./outcomes.golden.json', import.meta.url);
 
 // ---- The only part that knows the state's shape ----
-const world = (s: GameState) => s as any;
-const player = (s: GameState) => s as any;
-const neighbours = (s: GameState) => (s as any).rivals as any[];
-const harvested = (r: any) => r.harvestedT;
+const world = (s: GameState) => s.world as any;
+const player = (s: GameState) => s.farms.p1 as any;
+const neighbours = (s: GameState) => Object.keys(s.farms).sort().map((id) => s.farms[id]).filter((f) => f.controller.kind === 'npc') as any[];
+const harvested = (r: any) => r.progress.harvestedT;
 // ----
 
 const fieldView = (fields: Record<string, any>) =>

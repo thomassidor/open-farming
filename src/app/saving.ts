@@ -10,7 +10,7 @@ export const LOAD_FAILED = 'That save could not be loaded.';
 /** Save to a slot; on failure show a toast and resolve false. */
 export async function trySave(slot: string, g: GameState): Promise<boolean> {
   try {
-    await saveGame(slot, g);
+    await saveGame(slot, g, useStore.getState().me);
     return true;
   } catch {
     useStore.getState().toast(SAVE_FAILED, 'error');

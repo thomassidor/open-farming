@@ -2,7 +2,7 @@
 // machine depot, and road routes out to each field. Pure geometry; the sim only stores the result.
 import type { FeatureCollection, Polygon } from 'geojson';
 import { TRAVEL } from '../sim/data';
-import type { GameState, Trip } from '../sim/state';
+import type { Farm, Trip } from '../sim/state';
 import { buildingDensity } from './density';
 import { fieldPath, pathPoint, type FieldPath } from './fieldLanes';
 import { metresPerDeg, type XY } from './local';
@@ -106,11 +106,11 @@ export class Dispatch {
   }
 
   /** Where the farm keeps its machines: the machine shed nearest the field, else the farmhouse. */
-  depot(s: GameState, fieldId: string): XY | null {
+  depot(farm: Readonly<Farm>, fieldId: string): XY | null {
     const to = this.fieldPath(fieldId)?.coords[0];
     if (!to) return null;
-    const sheds = s.buildings.filter((b) => b.type === 'machineShed');
-    const pool = sheds.length ? sheds : s.buildings.filter((b) => b.type === 'farmhouse');
+    const sheds = farm.buildings.filter((b) => b.type === 'machineShed');
+    const pool = sheds.length ? sheds : farm.buildings.filter((b) => b.type === 'farmhouse');
     let best: XY | null = null;
     for (const b of pool) if (!best || this.net.dist([b.lon, b.lat], to) < this.net.dist(best, to)) best = [b.lon, b.lat];
     return best;
@@ -137,8 +137,8 @@ export class Dispatch {
   }
 
   /** The trip for a new job, or null when there is nowhere to set off from (no farmhouse yet). */
-  plan(s: GameState, fieldId: string, contractor: boolean): Trip | null {
-    const from = contractor ? this.yard(fieldId) : this.depot(s, fieldId);
+  plan(farm: Readonly<Farm>, fieldId: string, contractor: boolean): Trip | null {
+    const from = contractor ? this.yard(fieldId) : this.depot(farm, fieldId);
     const r = from && this.route(from, fieldId);
     if (!from || !r) return null;
     return { from, hours: TRAVEL.setupHours + r.length / 1000 / TRAVEL.kmPerHour };

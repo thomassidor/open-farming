@@ -33,7 +33,7 @@ export interface ReplayRecord {
  */
 export function applyLogged(s: GameState, log: CommandEntry[], farmId: FarmId, cmd: Command, ctx: ApplyContext): string | null {
   const err = apply(s, farmId, cmd, ctx);
-  if (!err) log.push({ hour: s.hour, farmId, cmd: structuredClone(cmd) });
+  if (!err) log.push({ hour: s.world.hour, farmId, cmd: structuredClone(cmd) });
   return err;
 }
 
@@ -41,9 +41,9 @@ export function applyLogged(s: GameState, log: CommandEntry[], farmId: FarmId, c
 export function replayRecord(start: GameState, entries: readonly CommandEntry[], endHour: number): ReplayRecord {
   return {
     kind: 'open-farming-replay',
-    regionId: start.regionId,
-    seed: start.seed,
-    difficulty: start.difficulty,
+    regionId: start.world.regionId,
+    seed: start.world.seed,
+    difficulty: start.world.difficulty,
     start: structuredClone(start),
     entries: structuredClone([...entries]),
     endHour,
@@ -58,12 +58,12 @@ export function replayRecord(start: GameState, entries: readonly CommandEntry[],
 export function replay(start: GameState, entries: readonly CommandEntry[], ctx: ApplyContext, toHour?: number): GameState {
   const s = structuredClone(start);
   for (const [i, e] of entries.entries()) {
-    if (e.hour < s.hour) throw new Error(`Replay entry ${i} is at hour ${e.hour}, but the game is already at ${s.hour}.`);
-    tickHours(s, e.hour - s.hour);
+    if (e.hour < s.world.hour) throw new Error(`Replay entry ${i} is at hour ${e.hour}, but the game is already at ${s.world.hour}.`);
+    tickHours(s, e.hour - s.world.hour);
     const err = apply(s, e.farmId, e.cmd, ctx);
     if (err) throw new Error(`Replay diverged at entry ${i} (hour ${e.hour}, ${e.cmd.type}): ${err}`);
   }
-  if (toHour !== undefined && toHour > s.hour) tickHours(s, toHour - s.hour);
+  if (toHour !== undefined && toHour > s.world.hour) tickHours(s, toHour - s.world.hour);
   return s;
 }
 

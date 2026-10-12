@@ -4,18 +4,19 @@ import { bills, formatMoney, maxLoan } from '../../sim/economy';
 import { formatMonth, formatShortDate, monthIndex, toDate, yearStartHour } from '../../sim/calendar';
 import { ECONOMY } from '../../sim/data';
 import { netWorth, statement, statementOf, worthParts, type StatementGroup, type WorthParts } from '../../sim/finance';
-import type { FinanceSample, GameState } from '../../sim/state';
-import { useGame, useStore } from '../store';
+import type { FinanceSample } from '../../sim/state';
+import { useGame, useStore, type GameView } from '../store';
 import { Bar, PriceButton, Section } from '../ui';
 
 export function FinancePanel() {
   const g = useGame();
-  const parts = worthParts(g);
+  const { w, farm } = g;
+  const parts = worthParts(w, farm);
   return (
     <>
       <Summary g={g} parts={parts} />
       <Section title="Net worth">
-        <WorthChart samples={g.finance.weekly} now={{ hour: g.hour, cash: g.money, worth: netWorth(parts) }} />
+        <WorthChart samples={farm.finance.weekly} now={{ hour: w.hour, cash: farm.money, worth: netWorth(parts) }} />
       </Section>
       <Section title="Month by month">
         <MonthBars g={g} />
@@ -46,18 +47,19 @@ function signed(v: number): string {
   return v > 0 ? `+${formatMoney(v)}` : formatMoney(v);
 }
 
-function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
-  const year = toDate(g.hour).year;
+function Summary({ g, parts }: { g: GameView; parts: WorthParts }) {
+  const { w, farm } = g;
+  const year = toDate(w.hour).year;
   const worth = netWorth(parts);
   // The first sample of the year is the baseline; a fresh farm has none yet.
-  const start = g.finance.weekly.find((w) => w.hour >= yearStartHour(year));
-  const st = statement(g, year);
-  const max = maxLoan(g);
+  const start = farm.finance.weekly.find((w) => w.hour >= yearStartHour(year));
+  const st = statement(farm, year);
+  const max = maxLoan(farm);
   // Share of the borrowing limit in use; with no limit at all, any loan counts as full.
-  const used = max > 0 ? g.loan / max : g.loan > 0 ? 1 : 0;
+  const used = max > 0 ? farm.loan / max : farm.loan > 0 ? 1 : 0;
   return (
     <div className="tiles">
-      <Tile label="Cash" value={formatMoney(g.money)} tone={g.money < 0 ? 'warn' : undefined} />
+      <Tile label="Cash" value={formatMoney(farm.money)} tone={farm.money < 0 ? 'warn' : undefined} />
       <Tile
         label="Net worth"
         value={formatMoney(worth)}
@@ -71,7 +73,7 @@ function Summary({ g, parts }: { g: GameState; parts: WorthParts }) {
       />
       <Tile
         label="Loan"
-        value={formatMoney(g.loan)}
+        value={formatMoney(farm.loan)}
         sub={
           <>
             <Bar value={used} color={used > 0.8 ? 'var(--warn)' : 'var(--soil)'} />
@@ -161,13 +163,14 @@ function WorthChart({ samples, now }: { samples: FinanceSample[]; now: FinanceSa
 }
 
 /** The last twelve months: income up, running costs down, the net as a dot. Investments are left out. */
-function MonthBars({ g }: { g: GameState }) {
+function MonthBars({ g }: { g: GameView }) {
+  const { w, farm } = g;
   const [hover, setHover] = useState<number | null>(null);
-  const last = monthIndex(g.hour);
+  const last = monthIndex(w.hour);
   const months = Array.from({ length: 12 }, (_, i) => last - 11 + i).filter((m) => m >= 2); // the game starts in March of year 1
   const data = months.map((m) => {
-    const st = statementOf(g.finance.months[m] ?? {});
-    return { m, income: st.totalIncome, costs: st.totalCosts, net: st.operating, recorded: m in g.finance.months };
+    const st = statementOf(farm.finance.months[m] ?? {});
+    return { m, income: st.totalIncome, costs: st.totalCosts, net: st.operating, recorded: m in farm.finance.months };
   });
   if (!data.some((d) => d.recorded)) return <p className="muted small">Income and costs show here month by month.</p>;
   const H = 150;
@@ -281,15 +284,16 @@ function WorthBreakdown({ parts }: { parts: WorthParts }) {
 
 // ---------- the year's statement ----------
 
-function YearStatement({ g }: { g: GameState }) {
-  const current = toDate(g.hour).year;
-  const years = Object.keys(g.ledger)
+function YearStatement({ g }: { g: GameView }) {
+  const { w, farm } = g;
+  const current = toDate(w.hour).year;
+  const years = Object.keys(farm.ledger)
     .map(Number)
     .sort((a, b) => b - a);
   const [picked, setPicked] = useState<number | null>(null);
-  const year = picked !== null && g.ledger[picked] ? picked : current;
-  const st = statement(g, year);
-  const prev = g.ledger[year - 1] ? statement(g, year - 1) : null;
+  const year = picked !== null && farm.ledger[picked] ? picked : current;
+  const st = statement(farm, year);
+  const prev = farm.ledger[year - 1] ? statement(farm, year - 1) : null;
   const scale = Math.max(1, ...[...st.income, ...st.costs, ...st.investment].map((x) => Math.abs(x.total)));
   const before = (kind: 'income' | 'costs' | 'investment', group: string) => prev?.[kind].find((x) => x.group === group)?.total;
   return (
@@ -399,16 +403,17 @@ function StatementRows(props: {
 
 // ---------- loan ----------
 
-function LoanSection({ g }: { g: GameState }) {
+function LoanSection({ g }: { g: GameView }) {
+  const { farm } = g;
   const send = useStore((s) => s.send);
-  const max = maxLoan(g);
-  const { lease, leaseYear, interest, instalment, startLoanMonths: monthsLeft } = bills(g);
+  const max = maxLoan(farm);
+  const { lease, leaseYear, interest, instalment, startLoanMonths: monthsLeft } = bills(farm);
   return (
     <Section title="Loan & bills">
       <dl className="facts">
         <dt>Loan</dt>
         <dd>
-          {formatMoney(g.loan)} <span className="muted small">at {(ECONOMY.loanInterest * 100).toFixed(1)}% · you can borrow up to {formatMoney(max)}</span>
+          {formatMoney(farm.loan)} <span className="muted small">at {(ECONOMY.loanInterest * 100).toFixed(1)}% · you can borrow up to {formatMoney(max)}</span>
         </dd>
         <dt>Interest</dt>
         <dd>{formatMoney(interest)} / month</dd>
@@ -418,7 +423,7 @@ function LoanSection({ g }: { g: GameState }) {
             <dd>
               {formatMoney(instalment)} / month{' '}
               <span className="muted small">
-                · {formatMoney(g.startLoanLeft)} left, paid off in {monthsLeft >= 24 ? `${Math.round(monthsLeft / 12)} years` : `${monthsLeft} months`}
+                · {formatMoney(farm.startLoanLeft)} left, paid off in {monthsLeft >= 24 ? `${Math.round(monthsLeft / 12)} years` : `${monthsLeft} months`}
               </span>
             </dd>
           </>
@@ -437,12 +442,12 @@ function LoanSection({ g }: { g: GameState }) {
       </p>
       <div className="btn-row">
         {[100_000, 500_000].map((a) => (
-          <button key={a} className="btn small" disabled={g.loan + a > max} onClick={() => send({ type: 'takeLoan', amount: a })}>
+          <button key={a} className="btn small" disabled={farm.loan + a > max} onClick={() => send({ type: 'takeLoan', amount: a })}>
             Borrow {formatMoney(a)}
           </button>
         ))}
-        {[100_000, g.loan].map((a, i) => (
-          <PriceButton key={i} price={Math.min(a, g.loan)} disabled={g.loan <= 0} onClick={() => send({ type: 'repayLoan', amount: a })}>
+        {[100_000, farm.loan].map((a, i) => (
+          <PriceButton key={i} price={Math.min(a, farm.loan)} disabled={farm.loan <= 0} onClick={() => send({ type: 'repayLoan', amount: a })}>
             Repay {i === 1 ? 'all' : formatMoney(a)}
           </PriceButton>
         ))}

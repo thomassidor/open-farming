@@ -17,6 +17,7 @@ function placeName(meta: SaveMeta): string {
 
 export function StartScreen() {
   const game = useStore((s) => s.game);
+  const me = useStore((s) => s.me);
   const region = useStore((s) => s.region)!;
   const [saves, setSaves] = useState<SaveMeta[]>([]);
   const [difficulty, setDifficulty] = useState<Difficulty>('cozy');
@@ -43,7 +44,7 @@ export function StartScreen() {
     }
   };
 
-  if (game && !game.homeFieldId) return <PickHome rivals={rivals} target={target} />;
+  if (game && !game.farms[me]?.homeFieldId) return <PickHome rivals={rivals} target={target} />;
 
   const auto = saves.find((s) => s.slot === AUTOSAVE);
   return (

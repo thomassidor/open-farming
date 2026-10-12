@@ -7,7 +7,7 @@ import { yearResult } from './finance';
 import { farmRand } from './rng';
 import { earnKnowHow, hasPerk, isUnlocked } from './progress';
 import { animalCount, farmHa } from './query';
-import { log, nextId, type GameState, type Goal } from './state';
+import { log, nextId, type Farm, type Goal, type World } from './state';
 
 type Kind = Goal['kind'];
 /** Fertility the UI calls "good". */
@@ -16,8 +16,8 @@ const GOOD_FERTILITY = 0.75;
 const round = (v: number, to: number) => Math.max(to, Math.round(v / to) * to);
 
 /** Build one goal of a kind for this farm, or null if it doesn't fit the farm right now. */
-function makeGoal(s: GameState, kind: Kind): Omit<Goal, 'id' | 'progress' | 'done'> | null {
-  const ha = farmHa(s);
+function makeGoal(farm: Farm, kind: Kind): Omit<Goal, 'id' | 'progress' | 'done'> | null {
+  const ha = farmHa(farm);
   switch (kind) {
     case 'harvest': {
       const target = round(ha * 4, 10);
@@ -29,16 +29,16 @@ function makeGoal(s: GameState, kind: Kind): Omit<Goal, 'id' | 'progress' | 'don
       return { kind, target: 1, reward: 15_000, text: 'Sow a catch crop after harvest' };
     case 'fertility':
       // Only worth setting when some field needs it, or it would pay out on day one.
-      if (Object.values(s.fields).every((f) => f.nitrogen >= GOOD_FERTILITY)) return null;
+      if (Object.values(farm.fields).every((f) => f.nitrogen >= GOOD_FERTILITY)) return null;
       return { kind, target: 1, reward: 25_000, text: 'Bring every field to good fertility' };
     case 'contract':
-      if (!hasPerk(s, 'contracts')) return null;
+      if (!hasPerk(farm, 'contracts')) return null;
       return { kind, target: 1, reward: 20_000, text: 'Fulfil a forward contract' };
     case 'profit':
       return { kind, target: 1, reward: 40_000, text: 'End the year with a profit' };
     case 'herd': {
-      const now = animalCount(s);
-      if (!(Object.keys(SPECIES) as Species[]).some((sp) => isUnlocked(s, 'species', sp))) return null;
+      const now = animalCount(farm);
+      if (!(Object.keys(SPECIES) as Species[]).some((sp) => isUnlocked(farm, 'species', sp))) return null;
       if (now === 0) return { kind, target: 10, reward: 15_000, text: 'Keep a herd of at least 10 animals' };
       const target = round(now * 1.5, 10);
       return { kind, target, reward: 30_000, text: `Grow your herds to ${target} animals` };
@@ -53,67 +53,67 @@ function makeGoal(s: GameState, kind: Kind): Omit<Goal, 'id' | 'progress' | 'don
 const KINDS: Kind[] = ['harvest', 'breakCrop', 'catchCrop', 'fertility', 'contract', 'profit', 'herd', 'land'];
 
 /** Pick three different goals for the coming farm year. */
-export function rollGoals(s: GameState) {
+export function rollGoals(w: World, farm: Farm) {
   const pool = [...KINDS];
-  s.goals = [];
-  while (s.goals.length < 3 && pool.length) {
-    const kind = pool.splice(Math.floor(farmRand(s) * pool.length), 1)[0];
-    const g = makeGoal(s, kind);
-    if (g) s.goals.push({ ...g, id: nextId(s, 'g'), progress: 0, done: false });
+  farm.goals = [];
+  while (farm.goals.length < 3 && pool.length) {
+    const kind = pool.splice(Math.floor(farmRand(farm) * pool.length), 1)[0];
+    const g = makeGoal(farm, kind);
+    if (g) farm.goals.push({ ...g, id: nextId(farm, 'g'), progress: 0, done: false });
   }
-  log(s, `New goals for the year: ${s.goals.map((g) => g.text.toLowerCase()).join('; ')}.`, 'reminder');
+  log(w, farm, `New goals for the year: ${farm.goals.map((g) => g.text.toLowerCase()).join('; ')}.`, 'reminder');
 }
 
-function complete(s: GameState, g: Goal) {
+function complete(w: World, farm: Farm, g: Goal) {
   if (g.done) return;
   g.done = true;
   g.progress = g.target;
-  addMoney(s, g.reward, 'Grants');
-  log(s, `Goal met: ${g.text.toLowerCase()}. A grant of ${formatMoney(g.reward)} is paid out, and +1 know-how.`, 'good');
-  earnKnowHow(s, 1);
+  addMoney(w, farm, g.reward, 'Grants');
+  log(w, farm, `Goal met: ${g.text.toLowerCase()}. A grant of ${formatMoney(g.reward)} is paid out, and +1 know-how.`, 'good');
+  earnKnowHow(w, farm, 1);
 }
 
 /** Report something that happened, for goals that count events. */
-export function goalEvent(s: GameState, e: { kind: 'harvest'; tonnes: number } | { kind: 'sow'; crop: CropId } | { kind: 'contract' }) {
-  for (const g of s.goals ?? []) {
+export function goalEvent(w: World, farm: Farm, e: { kind: 'harvest'; tonnes: number } | { kind: 'sow'; crop: CropId } | { kind: 'contract' }) {
+  for (const g of farm.goals ?? []) {
     if (g.done) continue;
     if (e.kind === 'harvest' && g.kind === 'harvest') {
       g.progress += e.tonnes;
-      if (g.progress >= g.target) complete(s, g);
-    } else if (e.kind === 'sow' && g.kind === 'breakCrop' && isBreakCrop(e.crop)) complete(s, g);
-    else if (e.kind === 'sow' && g.kind === 'catchCrop' && CROPS[e.crop].cover) complete(s, g);
-    else if (e.kind === 'contract' && g.kind === 'contract') complete(s, g);
+      if (g.progress >= g.target) complete(w, farm, g);
+    } else if (e.kind === 'sow' && g.kind === 'breakCrop' && isBreakCrop(e.crop)) complete(w, farm, g);
+    else if (e.kind === 'sow' && g.kind === 'catchCrop' && CROPS[e.crop].cover) complete(w, farm, g);
+    else if (e.kind === 'contract' && g.kind === 'contract') complete(w, farm, g);
   }
 }
 
 /** Once a day: goals about the state of the farm. */
-export function checkGoals(s: GameState) {
-  for (const g of s.goals) {
+export function checkGoals(w: World, farm: Farm) {
+  for (const g of farm.goals) {
     if (g.done) continue;
     if (g.kind === 'fertility') {
-      const fields = Object.values(s.fields);
+      const fields = Object.values(farm.fields);
       g.progress = fields.filter((f) => f.nitrogen >= GOOD_FERTILITY).length / Math.max(1, fields.length);
-      if (fields.length && g.progress >= 1) complete(s, g);
+      if (fields.length && g.progress >= 1) complete(w, farm, g);
     } else if (g.kind === 'herd') {
-      g.progress = animalCount(s);
-      if (g.progress >= g.target) complete(s, g);
+      g.progress = animalCount(farm);
+      if (g.progress >= g.target) complete(w, farm, g);
     } else if (g.kind === 'land') {
-      g.progress = Math.floor(farmHa(s));
-      if (farmHa(s) >= g.target) complete(s, g);
+      g.progress = Math.floor(farmHa(farm));
+      if (farmHa(farm) >= g.target) complete(w, farm, g);
     }
   }
 }
 
 /** On 1 January: settle the profit goal, sum up the year, and set new goals. */
-export function newGoalYear(s: GameState, endedYear: number) {
-  const profit = s.goals.find((g) => g.kind === 'profit' && !g.done);
-  if (profit && yearResult(s, endedYear) > 0) complete(s, profit);
-  if (s.goals.length) {
-    const met = s.goals.filter((g) => g.done).length;
-    if (met === s.goals.length) s.flags.allGoals = true;
-    log(s, `Year ${endedYear} is over: you met ${met} of ${s.goals.length} goals.`, met === s.goals.length ? 'good' : 'info');
+export function newGoalYear(w: World, farm: Farm, endedYear: number) {
+  const profit = farm.goals.find((g) => g.kind === 'profit' && !g.done);
+  if (profit && yearResult(farm, endedYear) > 0) complete(w, farm, profit);
+  if (farm.goals.length) {
+    const met = farm.goals.filter((g) => g.done).length;
+    if (met === farm.goals.length) farm.flags.allGoals = true;
+    log(w, farm, `Year ${endedYear} is over: you met ${met} of ${farm.goals.length} goals.`, met === farm.goals.length ? 'good' : 'info');
   }
-  rollGoals(s);
+  rollGoals(w, farm);
 }
 
 export { goalProgressText } from './labels';

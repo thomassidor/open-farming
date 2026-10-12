@@ -16,12 +16,12 @@ const ITEMS: { id: PanelId; icon: string; label: string }[] = [
 export function Dock() {
   const panel = useStore((s) => s.panel);
   const setPanel = useStore((s) => s.setPanel);
-  const rivals = useStore((s) => s.game?.rivals.length ?? 0);
+  const racing = useStore((s) => !!s.game?.world.race);
   // A dot on the farm book while there is something to learn.
-  const canLearn = useGameSelector((g) => learnable(g).length > 0);
+  const canLearn = useGameSelector(({ farm }) => learnable(farm).length > 0);
   return (
     <nav className="dock">
-      {ITEMS.filter((i) => i.id !== 'rivals' || rivals > 0).map((i) => (
+      {ITEMS.filter((i) => i.id !== 'rivals' || racing).map((i) => (
         <button key={i.id} className={`dock-btn ${panel === i.id ? 'on' : ''}`} onClick={() => setPanel(i.id)}>
           <span className="dock-icon">
             {i.icon}

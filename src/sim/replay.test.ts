@@ -22,15 +22,15 @@ function play(): { start: GameState; log: CommandEntry[]; end: GameState } {
   send({ type: 'buyField', fieldId: SPARE.id }); // may be refused for want of money: then it isn't logged
   send({ type: 'buyField', fieldId: 'f404' }); // refused: no such field
   for (let day = 0; day < 365; day++) {
-    for (const id of Object.keys(s.fields)) {
-      const f = s.fields[id];
+    for (const id of Object.keys(s.farms.p1.fields)) {
+      const f = s.farms.p1.fields[id];
       if (f.jobId) continue;
       if (f.status === 'ripe') send({ type: 'startJob', fieldId: id, kind: 'harvest', contractor: true });
       else if (f.status === 'stubble' || f.status === 'grass') send({ type: 'startJob', fieldId: id, kind: 'plow', contractor: true });
-      else if (f.status === 'plowed' && inWindow(toDate(s.hour).dayOfYear, CROPS.springBarley.sowWindow))
+      else if (f.status === 'plowed' && inWindow(toDate(s.world.hour).dayOfYear, CROPS.springBarley.sowWindow))
         send({ type: 'startJob', fieldId: id, kind: 'sow', contractor: true, crop: 'springBarley' });
     }
-    if (day % 30 === 20) send({ type: 'sell', commodity: 'barley', tonnes: s.storage.barley });
+    if (day % 30 === 20) send({ type: 'sell', commodity: 'barley', tonnes: s.farms.p1.storage.barley });
     if (day === 40) send({ type: 'takeLoan', amount: 50_000 });
     // Commands at odd hours too, not only at midnight.
     tickHours(s, 7 + (day % 5));
@@ -50,12 +50,12 @@ describe('replay', () => {
   });
 
   it('plays the log again to exactly the same state', () => {
-    const again = replay(run.start, run.log, CTX, run.end.hour);
+    const again = replay(run.start, run.log, CTX, run.end.world.hour);
     expect(JSON.stringify(again)).toBe(JSON.stringify(run.end));
   });
 
   it('survives being written out as JSON, like a downloaded bug report', () => {
-    const record = JSON.parse(JSON.stringify(replayRecord(run.start, run.log, run.end.hour)));
+    const record = JSON.parse(JSON.stringify(replayRecord(run.start, run.log, run.end.world.hour)));
     expect(JSON.stringify(replayAll(record, CTX))).toBe(JSON.stringify(run.end));
   });
 

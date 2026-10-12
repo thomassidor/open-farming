@@ -14,41 +14,41 @@ import { HOME, debtFree, farm, runUntil } from './testkit';
 describe('field work', () => {
   it('own machines need the right implement and a tractor', () => {
     const s = farm();
-    expect(startJob(s, 'f1', 'plow', false)).toMatch(/plough/i);
-    expect(buyMachine(s, 'plow')).toBeNull();
-    expect(startJob(s, 'f1', 'plow', false)).toMatch(/tractor/i);
-    expect(buyMachine(s, 'tractorSmall')).toBeNull();
-    expect(startJob(s, 'f1', 'plow', false)).toBeNull();
-    expect(s.machines.every((m) => m.jobId)).toBe(true);
-    runUntil(s, () => s.fields.f1.status === 'plowed', 10);
-    expect(s.machines.every((m) => !m.jobId)).toBe(true);
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', false)).toMatch(/plough/i);
+    expect(buyMachine(s.world, s.farms.p1, 'plow')).toBeNull();
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', false)).toMatch(/tractor/i);
+    expect(buyMachine(s.world, s.farms.p1, 'tractorSmall')).toBeNull();
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', false)).toBeNull();
+    expect(s.farms.p1.machines.every((m) => m.jobId)).toBe(true);
+    runUntil(s, () => s.farms.p1.fields.f1.status === 'plowed', 10);
+    expect(s.farms.p1.machines.every((m) => !m.jobId)).toBe(true);
   });
 
   it('credits work exactly in the hours the map animates it', () => {
     const s = farm();
-    s.hour += 10; // 16:00, so the job runs through an evening and a morning
-    expect(startJob(s, 'f1', 'plow', true)).toBeNull();
-    const job = s.jobs[s.fields.f1.jobId!];
-    for (let i = 0; i < 48 && s.jobs[job.id]; i++) {
+    s.world.hour += 10; // 16:00, so the job runs through an evening and a morning
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', true)).toBeNull();
+    const job = s.farms.p1.jobs[s.farms.p1.fields.f1.jobId!];
+    for (let i = 0; i < 48 && s.farms.p1.jobs[job.id]; i++) {
       const before = job.progress;
-      const working = jobStint(s, job, 1).work > 0;
+      const working = jobStint(s.world, job, 1).work > 0;
       tickHours(s, 1);
-      expect(job.progress > before || !s.jobs[job.id]).toBe(working);
+      expect(job.progress > before || !s.farms.p1.jobs[job.id]).toBe(working);
     }
   });
 
   it('waits overnight, drives out in the morning, then works', () => {
     const s = farm();
-    s.hour += 16; // 22:00
-    expect(startJob(s, 'f1', 'plow', true, null, { from: [9.94, 55.255], hours: 0.6 })).toBeNull();
-    const job = s.jobs[s.fields.f1.jobId!];
-    runUntil(s, () => toDate(s.hour).hour === 5, 1);
-    expect(jobPhase(s, job, 0.5)).toEqual({ kind: 'queued' });
+    s.world.hour += 16; // 22:00
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', true, null, { from: [9.94, 55.255], hours: 0.6 })).toBeNull();
+    const job = s.farms.p1.jobs[s.farms.p1.fields.f1.jobId!];
+    runUntil(s, () => toDate(s.world.hour).hour === 5, 1);
+    expect(jobPhase(s.world, job, 0.5)).toEqual({ kind: 'queued' });
     tickHours(s, 1);
     // a fine morning: early in the first hour they are on the road, later at work
-    s.weather = { ...s.weather, kind: 'sun', soilMoisture: 0.3 };
-    expect(jobPhase(s, job, 0.3)).toMatchObject({ kind: 'driving' });
-    expect(jobPhase(s, job, 0.9)).toMatchObject({ kind: 'working' });
+    s.world.weather = { ...s.world.weather, kind: 'sun', soilMoisture: 0.3 };
+    expect(jobPhase(s.world, job, 0.3)).toMatchObject({ kind: 'driving' });
+    expect(jobPhase(s.world, job, 0.9)).toMatchObject({ kind: 'working' });
     tickHours(s, 1);
     expect(job.travelH).toBe(0);
     expect(job.progress).toBeCloseTo(job.rate * 0.4);
@@ -56,42 +56,42 @@ describe('field work', () => {
 
   it('will not spread manure you do not have', () => {
     const s = farm();
-    expect(startJob(s, 'f1', 'spread', true, null, null, { source: 'manure' })).toMatch(/manure/i);
+    expect(startJob(s.world, s.farms.p1, 'f1', 'spread', true, null, null, { source: 'manure' })).toMatch(/manure/i);
   });
 
   it('bales straw behind the combine, or chops it into the soil', () => {
     const s = farm();
-    const f = s.fields.f1;
+    const f = s.farms.p1.fields.f1;
     Object.assign(f, { status: 'ripe', crop: 'springBarley', growth: 1 });
-    expect(startJob(s, 'f1', 'harvest', false, null, null, { bale: true })).toMatch(/combine/i);
-    expect(startJob(s, 'f1', 'harvest', true, null, null, { bale: true })).toBeNull();
+    expect(startJob(s.world, s.farms.p1, 'f1', 'harvest', false, null, null, { bale: true })).toMatch(/combine/i);
+    expect(startJob(s.world, s.farms.p1, 'f1', 'harvest', true, null, null, { bale: true })).toBeNull();
     runUntil(s, () => f.status === 'stubble', 10);
-    expect(s.storage.straw).toBeGreaterThan(20);
+    expect(s.farms.p1.storage.straw).toBeGreaterThan(20);
 
     // own machines: the baler needs a tractor of its own
-    s.money = 1e8;
-    expect(placeBuilding(s, 'machineShed', 'f1', 9.92, 55.255, 0)).toBeNull();
-    expect(buyMachine(s, 'combine')).toBeNull();
-    expect(buyMachine(s, 'baler')).toBeNull();
+    s.farms.p1.money = 1e8;
+    expect(placeBuilding(s.world, s.farms.p1, 'machineShed', 'f1', 9.92, 55.255, 0)).toBeNull();
+    expect(buyMachine(s.world, s.farms.p1, 'combine')).toBeNull();
+    expect(buyMachine(s.world, s.farms.p1, 'baler')).toBeNull();
     Object.assign(f, { status: 'ripe', crop: 'oats', growth: 1 });
-    expect(startJob(s, 'f1', 'harvest', false, null, null, { bale: true })).toMatch(/tractor/i);
-    expect(buyMachine(s, 'tractorSmall')).toBeNull();
-    expect(startJob(s, 'f1', 'harvest', false, null, null, { bale: true })).toBeNull();
-    expect(s.machines.filter((m) => m.jobId)).toHaveLength(3);
+    expect(startJob(s.world, s.farms.p1, 'f1', 'harvest', false, null, null, { bale: true })).toMatch(/tractor/i);
+    expect(buyMachine(s.world, s.farms.p1, 'tractorSmall')).toBeNull();
+    expect(startJob(s.world, s.farms.p1, 'f1', 'harvest', false, null, null, { bale: true })).toBeNull();
+    expect(s.farms.p1.machines.filter((m) => m.jobId)).toHaveLength(3);
   });
 
   it('grain from wet ground has to be dried', () => {
     const s = farm();
-    const f = s.fields.f1;
+    const f = s.farms.p1.fields.f1;
     Object.assign(f, { status: 'ripe', crop: 'springBarley', growth: 1 });
-    expect(startJob(s, 'f1', 'harvest', true)).toBeNull();
-    const job = s.jobs[f.jobId!];
-    for (let i = 0; i < 24 * 20 && s.jobs[job.id]; i++) {
-      s.weather = { ...s.weather, kind: 'cloud', soilMoisture: 0.7 };
+    expect(startJob(s.world, s.farms.p1, 'f1', 'harvest', true)).toBeNull();
+    const job = s.farms.p1.jobs[f.jobId!];
+    for (let i = 0; i < 24 * 20 && s.farms.p1.jobs[job.id]; i++) {
+      s.world.weather = { ...s.world.weather, kind: 'cloud', soilMoisture: 0.7 };
       tickHour(s);
     }
     expect(f.status).toBe('stubble');
-    expect(s.ledger[1]['Drying']).toBeLessThan(0);
+    expect(s.farms.p1.ledger[1]['Drying']).toBeLessThan(0);
   });
 
   it('soil moisture stays in bounds, and a wet spell stops ploughing', () => {
@@ -113,60 +113,60 @@ describe('field work', () => {
 describe('machinery', () => {
   it('machines wear with work, stay within bounds, and a service restores them', () => {
     const s = farm();
-    s.money = 1e8;
-    expect(buyMachine(s, 'plow')).toBeNull();
-    expect(buyMachine(s, 'tractorSmall')).toBeNull();
-    const [plough, tractor] = s.machines;
-    expect(startJob(s, 'f1', 'plow', false)).toBeNull();
-    runUntil(s, () => s.fields.f1.status === 'plowed', 20);
+    s.farms.p1.money = 1e8;
+    expect(buyMachine(s.world, s.farms.p1, 'plow')).toBeNull();
+    expect(buyMachine(s.world, s.farms.p1, 'tractorSmall')).toBeNull();
+    const [plough, tractor] = s.farms.p1.machines;
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', false)).toBeNull();
+    runUntil(s, () => s.farms.p1.fields.f1.status === 'plowed', 20);
     expect(plough.condition).toBeLessThan(1);
     expect(plough.hours).toBeGreaterThan(5);
     expect(tractor.hours).toBeCloseTo(plough.hours);
     plough.condition = 0.4;
     const cost = repairCost(plough);
-    const before = s.money;
-    expect(repairMachine(s, plough.id)).toBeNull();
-    expect(before - s.money).toBe(cost);
+    const before = s.farms.p1.money;
+    expect(repairMachine(s.world, s.farms.p1, plough.id)).toBeNull();
+    expect(before - s.farms.p1.money).toBe(cost);
     expect(plough.condition).toBe(1);
-    expect(repairMachine(s, plough.id)).toMatch(/perfect/i);
+    expect(repairMachine(s.world, s.farms.p1, plough.id)).toMatch(/perfect/i);
     plough.condition = 0;
     expect(resaleValue(plough)).toBeCloseTo(plough.boughtFor * ECONOMY.machineResale * 0.5);
   });
 
   it('a worn-out machine breaks down and the job waits for the mechanic', () => {
     const s = newGame('test', 4, 'hard');
-    expect(startFarm(s, HOME)).toBeNull();
+    expect(startFarm(s, s.farms.p1, HOME)).toBeNull();
     debtFree(s);
-    expect(placeBuilding(s, 'farmhouse', 'f1', 9.92, 55.255, 0)).toBeNull();
-    expect(buyMachine(s, 'plow')).toBeNull();
-    expect(buyMachine(s, 'tractorSmall')).toBeNull();
-    for (const m of s.machines) m.condition = 0.05;
-    expect(startJob(s, 'f1', 'plow', false)).toBeNull();
-    const job = s.jobs[s.fields.f1.jobId!];
-    runUntil(s, () => job.brokenUntil !== undefined || !s.jobs[job.id], 40);
+    expect(placeBuilding(s.world, s.farms.p1, 'farmhouse', 'f1', 9.92, 55.255, 0)).toBeNull();
+    expect(buyMachine(s.world, s.farms.p1, 'plow')).toBeNull();
+    expect(buyMachine(s.world, s.farms.p1, 'tractorSmall')).toBeNull();
+    for (const m of s.farms.p1.machines) m.condition = 0.05;
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', false)).toBeNull();
+    const job = s.farms.p1.jobs[s.farms.p1.fields.f1.jobId!];
+    runUntil(s, () => job.brokenUntil !== undefined || !s.farms.p1.jobs[job.id], 40);
     expect(job.brokenUntil).toBeDefined();
-    if (s.hour < job.brokenUntil!) expect(jobWorking(s, job)).toBe(false);
-    for (const m of s.machines) expect(m.condition).toBeGreaterThanOrEqual(0);
+    if (s.world.hour < job.brokenUntil!) expect(jobWorking(s.world, job)).toBe(false);
+    for (const m of s.farms.p1.machines) expect(m.condition).toBeGreaterThanOrEqual(0);
   });
 
   it('contractors are booked up in August, and in spring only on Challenging', () => {
     const cozy = farm();
     const hard = newGame('test', 1, 'hard');
-    expect(contractorWait(cozy, 'harvest', 225)).toBe(DIFFICULTY.cozy.contractorPeakWait);
-    expect(contractorWait(cozy, 'harvest', 150)).toBeLessThan(2);
-    expect(contractorWait(cozy, 'plow', 100)).toBe(0);
-    expect(contractorWait(hard, 'plow', 100)).toBe(DIFFICULTY.hard.contractorPeakWait);
-    expect(contractorWait(cozy, 'harvest', 225)).toBe(contractorWait(cozy, 'harvest', 225));
+    expect(contractorWait(cozy.world, 'harvest', 225)).toBe(DIFFICULTY.cozy.contractorPeakWait);
+    expect(contractorWait(cozy.world, 'harvest', 150)).toBeLessThan(2);
+    expect(contractorWait(cozy.world, 'plow', 100)).toBe(0);
+    expect(contractorWait(hard.world, 'plow', 100)).toBe(DIFFICULTY.hard.contractorPeakWait);
+    expect(contractorWait(cozy.world, 'harvest', 225)).toBe(contractorWait(cozy.world, 'harvest', 225));
 
     // ordered at the peak, the contractor starts later
     const s = farm();
-    const f = s.fields.f1;
-    s.hour += 24 * (225 - 60); // mid-August
+    const f = s.farms.p1.fields.f1;
+    s.world.hour += 24 * (225 - 60); // mid-August
     Object.assign(f, { status: 'ripe', crop: 'springBarley', growth: 1 });
-    expect(quoteJob(s, f, 'harvest', true).waitHours).toBeGreaterThan(20);
-    expect(startJob(s, 'f1', 'harvest', true)).toBeNull();
-    const job = s.jobs[f.jobId!];
-    expect(job.startAfter).toBeGreaterThan(s.hour + 20);
+    expect(quoteJob(s.world, s.farms.p1, f, 'harvest', true).waitHours).toBeGreaterThan(20);
+    expect(startJob(s.world, s.farms.p1, 'f1', 'harvest', true)).toBeNull();
+    const job = s.farms.p1.jobs[f.jobId!];
+    expect(job.startAfter).toBeGreaterThan(s.world.hour + 20);
     tickHours(s, 20);
     expect(job.progress).toBe(0);
   });

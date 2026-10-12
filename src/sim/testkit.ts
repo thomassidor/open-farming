@@ -16,18 +16,18 @@ export const PASTURE: FieldInfo = { id: 'f2', ha: 5, soil: 0.6, perimeterM: 900,
 /** A farm that has learned the whole farm book, as most tests are about farming, not progression. */
 export function farm(seed = 42): GameState {
   const s = newGame('test', seed);
-  unlockAll(s);
-  expect(startFarm(s, HOME)).toBeNull();
+  unlockAll(s.farms.p1);
+  expect(startFarm(s, s.farms.p1, HOME)).toBeNull();
   debtFree(s);
-  expect(placeBuilding(s, 'farmhouse', 'f1', 9.92, 55.255, 0)).toBeNull();
+  expect(placeBuilding(s.world, s.farms.p1, 'farmhouse', 'f1', 9.92, 55.255, 0)).toBeNull();
   return s;
 }
 
 /** Most tests are about farming, not the start loan: as if the home field were paid for, with the savings in hand. */
 export function debtFree(s: GameState) {
-  s.money = ECONOMY.startMoney;
-  s.loan = 0;
-  s.startLoanLeft = 0;
+  s.farms.p1.money = ECONOMY.startMoney;
+  s.farms.p1.loan = 0;
+  s.farms.p1.startLoanLeft = 0;
 }
 
 /** Run until the predicate holds, failing after `maxDays`. */
@@ -57,23 +57,23 @@ export function race(seed: number, n = 3, target = 10_000_000): GameState {
 /** A new farm that has learned nothing yet. */
 export function fresh(seed = 42): GameState {
   const s = newGame('test', seed);
-  expect(startFarm(s, HOME)).toBeNull();
+  expect(startFarm(s, s.farms.p1, HOME)).toBeNull();
   debtFree(s);
-  expect(placeBuilding(s, 'farmhouse', 'f1', 9.92, 55.255, 0)).toBeNull();
+  expect(placeBuilding(s.world, s.farms.p1, 'farmhouse', 'f1', 9.92, 55.255, 0)).toBeNull();
   return s;
 }
 
 /** Plough, wait for the sowing window, sow and grow a crop to ripeness on the home field. */
 export function grow(s: GameState, crop: CropId, opts: { spray?: boolean } = {}) {
-  const f = s.fields.f1;
-  expect(startJob(s, 'f1', 'plow', true)).toBeNull();
+  const f = s.farms.p1.fields.f1;
+  expect(startJob(s.world, s.farms.p1, 'f1', 'plow', true)).toBeNull();
   runUntil(s, () => f.status === 'plowed', 20);
-  runUntil(s, () => inWindow(toDate(s.hour).dayOfYear, CROPS[crop].sowWindow), 365);
-  expect(startJob(s, 'f1', 'sow', true, crop)).toBeNull();
+  runUntil(s, () => inWindow(toDate(s.world.hour).dayOfYear, CROPS[crop].sowWindow), 365);
+  expect(startJob(s.world, s.farms.p1, 'f1', 'sow', true, crop)).toBeNull();
   runUntil(s, () => f.status === 'growing', 20);
   if (opts.spray) {
     runUntil(s, () => f.weeds > 0.12 && !f.jobId, 200);
-    expect(startJob(s, 'f1', 'spray', true, null, null, { product: 'herbicide' })).toBeNull();
+    expect(startJob(s.world, s.farms.p1, 'f1', 'spray', true, null, null, { product: 'herbicide' })).toBeNull();
   }
   runUntil(s, () => f.status === 'ripe', 400);
 }
