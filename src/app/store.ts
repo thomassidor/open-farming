@@ -1,16 +1,17 @@
 import { useRef, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import type { BuildingType } from '../sim/data';
+import type { BuildingType, Difficulty } from '../sim/data';
 import { PLAYER, type Farm, type FarmId, type GameState, type LogEntry, type World } from '../sim/state';
 import type { Command } from '../sim/apply';
-import { applyLogged, replayRecord, type CommandEntry, type ReplayRecord } from '../sim/replay';
+import type { ReplayRecord } from '../sim/replay';
 import type { Region } from '../geo/region';
-import { regionContext } from '../geo/context';
 import { DEFAULT_REGION, REGIONS } from '../geo/regions';
+import type { GameHost } from '../host/host';
+import { SPEEDS } from '../host/protocol';
 import type { MapPick, MapView } from '../map/MapView';
 
-/** Game hours per real second for each speed setting. */
-export const SPEEDS = [0, 0.5, 2, 8, 48];
+/** Game hours per real second for each speed setting (the host's clock runs at these). */
+export { SPEEDS };
 export const SPEED_LABELS = ['Pause', 'Calm', 'Normal', 'Fast', 'Very fast'];
 
 export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'rivals' | 'log' | 'settings' | 'saves';
@@ -46,9 +47,18 @@ interface Store {
   /** The region to farm in; the map follows it. Remembered per browser. */
   regionId: string;
   region: Region | null;
-  /** A loaded game waiting for its region's map to load. */
+  /** A loaded game waiting for its region's map (and host) to load. */
   pendingGame: GameState | null;
-  game: GameState | null;
+  /**
+   * Where the game runs (`host/`): in a Web Worker, or in the page. It owns the live game and the
+   * clock; the UI sends it commands and the speed. One per region, made with the map.
+   */
+  host: GameHost | null;
+  /**
+   * The game as the host last sent it: read-only (frozen in development), replaced by every update.
+   * Never change it; send a command.
+   */
+  game: Readonly<GameState> | null;
   /** The farm this browser plays: UI state, never game state. Single-player is farm `PLAYER`. */
   me: FarmId;
   map: MapView | null;
@@ -57,6 +67,7 @@ interface Store {
    * action, and at most about ten times a second while the clock runs (see `loop.ts`).
    */
   rev: number;
+  /** The speed this browser asks the host for (an index into `SPEEDS`). */
   speed: number;
   selectedFieldId: string | null;
   hover: { id: string; x: number; y: number } | null;
@@ -73,13 +84,15 @@ interface Store {
   celebration: Celebration | null;
 
   bump(): void;
+  /** Use this host for the region's games (or none), following its updates. */
+  attachHost(host: GameHost | null): void;
   /**
-   * Send a player command to the game (`sim/apply`), as this browser's farm. A refusal is shown
-   * as a toast and changes nothing; success re-renders at once. Returns whether it was done.
+   * Send a player command to the host, as this browser's farm. A refusal is shown as a toast and
+   * changes nothing; success re-renders at once (the change has arrived by then). Resolves to whether it was done.
    */
-  send(cmd: Command): boolean;
-  /** This session's commands as a replay record (for bug reports), or null before the first command. */
-  replay(): ReplayRecord | null;
+  send(cmd: Command): Promise<boolean>;
+  /** This session's commands as a replay record (for bug reports), or null without a game. */
+  replay(): Promise<ReplayRecord | null>;
   toast(msg: string, kind?: Toast['kind']): void;
   notify(msg: string, fieldId?: string): void;
   dismiss(id: number): void;
@@ -91,8 +104,10 @@ interface Store {
   endCelebration(): void;
   /** Start-screen choice of where to farm. Loads that region's map. */
   chooseRegion(id: string): void;
+  /** Begin a new game in this region, with a fresh seed. The player then picks a home field. */
+  newGame(difficulty: Difficulty): Promise<void>;
   /** Play a loaded or imported game, switching the map to its region if need be. */
-  openGame(g: GameState): void;
+  openGame(g: GameState): Promise<void>;
   /** Leave the game for the title screen. Saving first is up to the caller. */
   closeGame(): void;
   /** Select a field (or none), on the map too; `fly` also moves the map to it. */
@@ -105,13 +120,29 @@ interface Store {
 const FRESH_UI = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null, celebration: null } as const;
 
 let toastId = 1;
+/** Stops following the current host's updates. */
+let unfollow: (() => void) | null = null;
+/** The tab is hidden: the clock waits, as it did when the page ran it from animation frames. */
+let hidden = false;
 
-/**
- * The commands applied to the current game in this session, and the state they started from.
- * Kept outside `GameState` (saves don't grow) and outside React state (nothing renders from it).
- * It starts with the first command after a game is opened, so a loaded save starts it afresh.
- */
-let session: { game: GameState; start: GameState; entries: CommandEntry[] } | null = null;
+/** Tell the host the speed this browser asks for (paused while the tab is hidden). */
+function pushSpeed() {
+  const { host, speed } = useStore.getState();
+  host?.setSpeed(hidden ? 0 : speed);
+}
+
+/** Take the host's latest copy of the game into the store, if it changed. Returns the game. */
+export function pullGame(): Readonly<GameState> | null {
+  const { host, game } = useStore.getState();
+  if (host && host.game !== game) useStore.setState({ game: host.game });
+  return useStore.getState().game;
+}
+
+/** The tab was hidden or shown again. */
+export function setHidden(h: boolean) {
+  hidden = h;
+  pushSpeed();
+}
 
 const REGION_KEY = 'open-farming:region';
 function storedRegion(): string {
@@ -136,6 +167,7 @@ export const useStore = create<Store>((set, get) => ({
   regionId: storedRegion(),
   region: null,
   pendingGame: null,
+  host: null,
   game: null,
   me: PLAYER,
   map: null,
@@ -152,21 +184,34 @@ export const useStore = create<Store>((set, get) => ({
   celebration: null,
 
   bump: () => set((s) => ({ rev: s.rev + 1 })),
-  send(cmd) {
-    const { game: g, region } = get();
-    if (!g || !region) return false;
-    if (session?.game !== g) session = { game: g, start: structuredClone(g), entries: [] };
-    const err = applyLogged(g, session.entries, get().me, cmd, regionContext(region));
+  attachHost(host) {
+    unfollow?.();
+    // A whole new game shows at once; patches are picked up once a frame by the loop (`pullGame`),
+    // since at Very fast they arrive every game hour, faster than anyone could watch.
+    unfollow = host?.subscribe((u) => u.full && set((s) => ({ game: u.game, rev: s.rev + 1 }))) ?? null;
+    set({ host, game: host?.game ?? null });
+    pushSpeed();
+  },
+  async send(cmd) {
+    const { host, game, me } = get();
+    if (!host || !game) return false;
+    let err: string | null;
+    try {
+      err = await host.send(me, cmd);
+    } catch (e) {
+      err = String((e as Error)?.message ?? e);
+    }
     if (err) {
       get().toast(err, 'error');
       return false;
     }
-    get().bump();
+    // The change arrived before the answer: show it at once.
+    set((s) => ({ game: host.game, rev: s.rev + 1 }));
     return true;
   },
-  replay() {
-    const g = get().game;
-    return session && session.game === g ? replayRecord(session.start, session.entries, g.world.hour) : null;
+  async replay() {
+    const r = await get().host?.replay();
+    return r?.record ?? null;
   },
   notify(msg, fieldId) {
     set((s) => ({ notices: [...s.notices, { id: toastId++, msg, fieldId }] }));
@@ -210,26 +255,37 @@ export const useStore = create<Store>((set, get) => ({
       // the choice still holds for this visit
     }
   },
-  openGame(g) {
+  async newGame(difficulty) {
+    const { host, region } = get();
+    if (!host || !region) return;
+    set({ ...FRESH_UI, me: PLAYER });
+    await host.open({ newGame: { regionId: region.id, seed: Date.now() % 2 ** 31, difficulty } });
+    set((s) => ({ rev: s.rev + 1 }));
+  },
+  async openGame(g) {
     const st = get();
     const regionId = g.world.regionId;
     // Keep playing the same farm if the game has it; otherwise the first player's.
     const me = g.farms[st.me] ? st.me : PLAYER;
-    if (regionId === st.region?.id) {
-      set({ ...FRESH_UI, game: g, me, rev: st.rev + 1 });
+    if (regionId === st.region?.id && st.host) {
+      set({ ...FRESH_UI, me });
       st.map?.setSelected(null);
       st.map?.setPlacement(null);
+      await st.host.open({ state: g });
+      set((s) => ({ rev: s.rev + 1 }));
       const home = g.farms[me].homeFieldId;
       if (home) st.map?.flyToField(home);
       return;
     }
     if (!REGIONS[regionId]) return st.toast('This save is from a place the game no longer knows.', 'error');
-    // The map is rebuilt for the save's region; App hands over the game once it's ready.
+    // The map and host are rebuilt for the save's region; App opens the game once they're ready.
     set({ ...FRESH_UI, game: null, pendingGame: g, me, regionId });
   },
   closeGame() {
     const st = get();
-    set({ ...FRESH_UI, game: null, rev: st.rev + 1 });
+    set({ ...FRESH_UI, rev: st.rev + 1 });
+    // The host's copy goes at once (`game` becomes null through the update).
+    void st.host?.close().catch(() => {});
     st.map?.setSelected(null);
     st.map?.setPlacement(null);
   },
@@ -256,7 +312,7 @@ export interface GameView {
 }
 
 /** The game as this browser sees it, or null when no game is open. */
-export function gameView(st: { game: GameState | null; me: FarmId } = useStore.getState()): GameView | null {
+export function gameView(st: { game: Readonly<GameState> | null; me: FarmId } = useStore.getState()): GameView | null {
   const s = st.game;
   const farm = s?.farms[st.me];
   return s && farm ? { s, w: s.world, farm, me: st.me } : null;
@@ -275,24 +331,30 @@ export function useGame(): GameView {
  * the date, which otherwise re-render with every revision. Meant for components shown while a game is loaded.
  */
 export function useGameSelector<T>(fn: (v: GameView) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
-  // The game is mutated in place, so the revision (and the game object) says when to look again.
-  const cache = useRef<{ rev: number; game: GameState | null; me: FarmId; fn: (v: GameView) => T; value: T } | null>(null);
+  // The revision says when to look again: the game itself is replaced by every update (once a
+  // frame while the clock runs), but the revision is bumped at most about ten times a second.
+  const cache = useRef<{ rev: number; me: FarmId; fn: (v: GameView) => T; value: T } | null>(null);
   const snapshot = () => {
     const st = useStore.getState();
-    const { rev, game, me } = st;
+    const { rev, me } = st;
     const c = cache.current;
-    if (c && c.rev === rev && c.game === game && c.me === me && c.fn === fn) return c.value;
+    if (c && c.rev === rev && c.me === me && c.fn === fn) return c.value;
     const v = gameView(st);
     // Closing the game reaches subscribers just before they unmount: keep showing the last value.
     if (!v) return c ? c.value : (undefined as T);
     const value = fn(v);
     // Keep the old value when it is equal, so React sees no change and skips the render.
     const keep = c !== null && isEqual(c.value, value);
-    cache.current = { rev, game, me, fn, value: keep ? c.value : value };
+    cache.current = { rev, me, fn, value: keep ? c.value : value };
     return cache.current.value;
   };
   return useSyncExternalStore(useStore.subscribe, snapshot);
 }
+
+// Speed changes and a new host reach the host's clock.
+useStore.subscribe((s, prev) => {
+  if (s.speed !== prev.speed || s.host !== prev.host) pushSpeed();
+});
 
 // Handy for debugging and automated browser checks (see docs/development.md).
 if (import.meta.env.DEV) {
@@ -303,8 +365,8 @@ if (import.meta.env.DEV) {
       /** This session's replay record: the start state and every command applied since. */
       record: () => useStore.getState().replay(),
       /** Save the record as a JSON file, to attach to a bug report. */
-      download() {
-        const r = useStore.getState().replay();
+      async download() {
+        const r = await useStore.getState().replay();
         if (!r) return false;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' }));
@@ -313,12 +375,18 @@ if (import.meta.env.DEV) {
         URL.revokeObjectURL(a.href);
         return true;
       },
-      /** Play the record again from its start and check it ends where the live game is now. */
-      check() {
-        const { game, region } = useStore.getState();
-        const r = useStore.getState().replay();
-        if (!r || !game || !region) return null;
-        return JSON.stringify(replay.replayAll(r, context.regionContext(region))) === JSON.stringify(game);
+      /** Play the record again from its start and check it ends where the host's game is now. */
+      async check() {
+        const { host, region } = useStore.getState();
+        const r = await host?.replay();
+        if (!r || !region) return null;
+        return JSON.stringify(replay.replayAll(r.record, context.regionContext(region))) === JSON.stringify(r.state);
+      },
+      /** Check that this page's copy of the game equals the host's (pause first, or it may be an update behind). */
+      async mirror() {
+        const { host, game } = useStore.getState();
+        const s = await host?.snapshot();
+        return !!s && JSON.stringify(s) === JSON.stringify(game);
       },
     };
   });

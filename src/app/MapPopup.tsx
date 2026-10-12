@@ -184,7 +184,7 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
       {confirm ? (
         <div className="btn-row">
           <button className="btn small danger" onClick={() => {
-              if (send({ type: 'demolishBuilding', buildingId: b.id })) useStore.setState({ picked: null });
+              void send({ type: 'demolishBuilding', buildingId: b.id }).then((ok) => ok && useStore.setState({ picked: null }));
             }}>
             Demolish · +{formatMoney(refund)}
           </button>

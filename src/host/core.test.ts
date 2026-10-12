@@ -266,11 +266,18 @@ describe('the update protocol', () => {
     host.setSpeed(2);
     host.step(0.2, 1000); // 0.4 game hours: no new hour, so no update; the clock was sent with the speed
     const t0 = performance.now();
-    expect(host.clockAt(t0).hoursPerSec).toBe(2);
-    expect(host.clockAt(t0 + 100).frac).toBeGreaterThan(host.clockAt(t0).frac);
-    expect(host.clockAt(t0 + 10_000).frac).toBeLessThan(1);
+    const a = host.clockAt(t0);
+    expect(a.hoursPerSec).toBe(2);
+    const b = host.clockAt(t0 + 100);
+    expect(b.frac).toBeGreaterThan(a.frac);
+    const ahead = host.clockAt(t0 + 10_000).frac;
+    expect(ahead).toBeLessThan(1);
+    // Pausing tells the clients the host's own time, which is behind what they carried on to:
+    // they hold still rather than step back.
     host.setSpeed(0);
-    expect(host.clockAt(t0 + 10_000).hoursPerSec).toBe(0);
+    const paused = host.clockAt(t0 + 20_000);
+    expect(paused.hoursPerSec).toBe(0);
+    expect(paused.frac).toBe(ahead);
   });
 
   it('applies a patch without changing the state it started from', () => {

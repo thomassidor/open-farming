@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { PLAYER, newGame } from '../sim/state';
 import { DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
 import { landPrice, formatMoney, startBudget } from '../sim/economy';
 import { DIFFICULTY, ECONOMY, type Difficulty } from '../sim/data';
@@ -28,17 +27,15 @@ export function StartScreen() {
     void listSaves().then(setSaves);
   }, []);
 
-  const begin = () => {
-    useStore.setState({ game: newGame(region.id, Date.now() % 2 ** 31, difficulty), me: PLAYER, rev: 1 });
-  };
+  const begin = () => void useStore.getState().newGame(difficulty);
   const load = async (slot: string) => {
     const g = await loadGame(slot);
     if (!g) return useStore.getState().toast(LOAD_FAILED, 'error');
-    useStore.getState().openGame(g);
+    await useStore.getState().openGame(g);
   };
   const onImport = async (file: File) => {
     try {
-      useStore.getState().openGame(await importSave(file));
+      await useStore.getState().openGame(await importSave(file));
     } catch (e: any) {
       useStore.getState().toast(e.message, 'error');
     }
@@ -146,10 +143,10 @@ function PickHome({ rivals, target }: { rivals: number; target: number }) {
     return () => map?.setBudget(null);
   }, [map, budget]);
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!info) return;
     const st = useStore.getState();
-    const started = st.send({ type: 'startFarm', fieldId: info.id, rivals, raceTarget: target });
+    const started = await st.send({ type: 'startFarm', fieldId: info.id, rivals, raceTarget: target });
     if (!started) return;
     // Go straight to placing the farmhouse, aligned with the field.
     st.setPlacing({ type: 'farmhouse', rotation: st.map?.fieldRotation(info.id) ?? 0 });

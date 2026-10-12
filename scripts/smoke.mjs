@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Browser smoke test (dev tool, not shipped). Drives a running `npm run dev` (it starts nothing
 // itself) with Playwright's Chromium: starts a farm, sends a range of commands through the store's
-// `send`, runs at Very fast, pauses, saves and loads through the Saves panel and the start screen,
-// checks that the session replays (`__ofreplay.check()`), plays a second farm (p2) beside the
-// first, collects console errors and takes screenshots. See docs/development.md ("Browser smoke test").
+// `send`, runs at Very fast (measuring frame times and the host's updates), pauses, saves and
+// loads through the Saves panel and the start screen, checks that the session replays
+// (`__ofreplay.check()`) and that the page's copy of the game equals the host's, plays a second
+// farm (p2) beside the first, collects console errors and takes screenshots. See
+// docs/development.md ("Browser smoke test").
 //
-//   node scripts/smoke.mjs [outDir] [url]
+//   node scripts/smoke.mjs [outDir] [url]        # e.g. http://localhost:5173/?host=local for the in-page host
 //
 // Playwright isn't a project dependency: the global install is found through `npm root -g`, or
 // set PLAYWRIGHT_MODULE to its path. Chromium comes from PLAYWRIGHT_BROWSERS_PATH, or set CHROME.
@@ -48,6 +50,10 @@ const IGNORED = [/tile/i, /imagery/i, /arcgis/i, /dataforsyningen/i, /ERR_|net::
 const { chromium } = loadPlaywright();
 const browser = await chromium.launch({ executablePath: chromePath(), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+// Main-thread time spent running scripts and tasks, from the DevTools protocol (the worker's isn't counted).
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Performance.enable');
+const mainThread = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.filter((m) => /^(ScriptDuration|TaskDuration|LayoutDuration)$/.test(m.name)).map((m) => [m.name, m.value]));
 const errors = [];
 const ignored = new Map();
 page.on('console', (m) => {
@@ -70,17 +76,75 @@ const shot = async (name) => {
 };
 
 // In-page helpers: the local farm and the world, whatever the state's shape (before and after the
-// world/farm split), and `send` returning the toast it raised.
+// world/farm split), and `send` returning the toast it raised. Since the game runs behind a host
+// (worker or in-page), `send` resolves once the host has answered and the change has arrived.
 const HELPERS = `
   window.__smoke = {
     me: () => __of.getState().me ?? 'p1',
     farm: (g = __of.getState().game) => (g.farms ? g.farms[__smoke.me()] : g),
     world: (g = __of.getState().game) => (g.world ?? g),
-    send(cmd) {
-      const before = __of.getState().toasts.length;
-      const ok = __of.getState().send(cmd);
+    async send(cmd) {
+      const ok = await __of.getState().send(cmd);
       const t = __of.getState().toasts;
       return { ok, msg: ok ? null : (t[t.length - 1]?.msg ?? '?') };
+    },
+    /** Sample frame intervals (and long tasks) on the main thread until stopped. */
+    sampleFrames() {
+      const frames = [], long = [];
+      let last = performance.now(), on = true;
+      const f = (t) => { frames.push(t - last); last = t; if (on) requestAnimationFrame(f); };
+      requestAnimationFrame((t) => { last = t; requestAnimationFrame(f); });
+      let obs = null;
+      try { obs = new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push(e.duration); }); obs.observe({ type: 'longtask' }); } catch {}
+      const host = __of.getState().host;
+      let updates = 0;
+      const off = host?.subscribe(() => updates++);
+      window.__smokeFrames = () => {
+        on = false; obs?.disconnect(); off?.();
+        const s = [...frames].sort((a, b) => a - b), q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+        const sum = frames.reduce((a, b) => a + b, 0);
+        return { frames: frames.length, seconds: +(sum / 1000).toFixed(1), meanMs: +(sum / frames.length).toFixed(1), p50: +q(0.5).toFixed(1), p95: +q(0.95).toFixed(1), p99: +q(0.99).toFixed(1), maxMs: +s[s.length - 1].toFixed(1), over50: frames.filter((x) => x > 50).length, longTasks: long.length, longTaskMs: Math.round(long.reduce((a, b) => a + b, 0)), updatesPerSec: +(updates / (sum / 1000)).toFixed(1) };
+      };
+    },
+    /** Watch the game time the map is drawn at (hour + fraction) for \`ms\`: it must never go back. */
+    async sampleTime(ms) {
+      const host = __of.getState().host;
+      if (!host?.clockAt) return null;
+      const times = [];
+      let on = true;
+      const f = (now) => {
+        const g = __of.getState().game;
+        if (g) times.push(g.world.hour + host.clockAt(now).frac);
+        // A celebration card pauses the game; close it as a player would (the speed comes back).
+        if (__of.getState().celebration) __of.getState().endCelebration();
+        if (on) requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+      await new Promise((r) => setTimeout(r, ms));
+      on = false;
+      let back = 0, maxStep = 0;
+      for (let i = 1; i < times.length; i++) { const d = times[i] - times[i - 1]; if (d < -1e-9) back++; maxStep = Math.max(maxStep, d); }
+      return { frames: times.length, hours: +(times.at(-1) - times[0]).toFixed(2), backwards: back, maxStepHours: +maxStep.toFixed(2) };
+    },
+    /** Measure the host's messages (as JSON) for \`ms\`: how many, and how big. */
+    async measureUpdates(ms) {
+      const host = __of.getState().host;
+      if (!host?.receive) return null;
+      const sizes = [];
+      let applyMs = 0;
+      const orig = host.receive;
+      host.receive = function (msg) {
+        const t0 = performance.now();
+        const r = orig.call(this, msg);
+        applyMs += performance.now() - t0;
+        if (msg.t === 'patch' || msg.t === 'full') sizes.push(JSON.stringify(msg).length);
+        return r;
+      };
+      await new Promise((r) => setTimeout(r, ms));
+      host.receive = orig;
+      const sum = sizes.reduce((a, b) => a + b, 0);
+      // applyMsPerSec: main-thread time applying updates (patch and dev-mode freeze), per real second.
+      return { perSec: +(sizes.length / (ms / 1000)).toFixed(1), meanBytes: Math.round(sum / Math.max(1, sizes.length)), maxBytes: Math.max(0, ...sizes), bytesPerSec: Math.round(sum / (ms / 1000)), applyMsPerSec: +(applyMs / (ms / 1000)).toFixed(2) };
     },
   };`;
 
@@ -88,6 +152,8 @@ try {
   await page.goto(url);
   await page.waitForFunction(() => window.__of?.getState().map && window.__of.getState().region && window.__ofsim && window.__ofreplay, null, { timeout: 60_000 });
   await page.evaluate(HELPERS);
+  const hostKind = await page.evaluate(() => __of.getState().host?.kind ?? 'none (before step 5)');
+  console.log(`     game host: ${hostKind}`);
   // Daylight all the time, so screenshots don't depend on the hour they are taken at.
   await page.evaluate(() => __of.setState({ dayNight: false }));
   // Fresh browser profile, so no autosave: start a new farm from the start screen.
@@ -111,6 +177,7 @@ try {
   check('found an affordable home field', setup.home, setup.home);
   await page.evaluate((home) => __of.getState().selectField(home, true), setup.home);
   await page.getByRole('button', { name: 'Make this my farm' }).click();
+  await page.waitForFunction(() => __smoke.farm()?.homeFieldId, null, { timeout: 10_000 }).catch(() => {});
   // Use 2 neighbours (the start screen's default).
   const started = await page.evaluate(() => ({ home: __smoke.farm().homeFieldId, rivals: (__smoke.world().race ? 1 : 0), money: __smoke.farm().money }));
   check('startFarm through the UI', started.home === setup.home, JSON.stringify(started));
@@ -118,7 +185,7 @@ try {
   await shot('1-started');
 
   // Commands, as the UI sends them.
-  const out = await page.evaluate(() => {
+  const out = await page.evaluate(async () => {
     const { region } = __of.getState();
     const sim = __ofsim, ctx = sim.regionContext(region);
     const S = __smoke;
@@ -131,16 +198,16 @@ try {
     const ring = feat.geometry.coordinates[0];
     const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    r.badPlace = S.send({ type: 'placeBuilding', building: 'farmhouse', fieldId: home, lon: x0 - 0.01, lat: y0 - 0.01, rotation: 0 });
+    r.badPlace = await S.send({ type: 'placeBuilding', building: 'farmhouse', fieldId: home, lon: x0 - 0.01, lat: y0 - 0.01, rotation: 0 });
     let spot = null;
     for (let i = 1; i < 12 && !spot; i++)
       for (let j = 1; j < 12 && !spot; j++) {
         const p = { building: 'farmhouse', fieldId: home, lon: x0 + ((x1 - x0) * i) / 12, lat: y0 + ((y1 - y0) * j) / 12, rotation: 0 };
         if (!ctx.placementError(__smoke.farm(), p)) spot = p;
       }
-    r.goodPlace = spot ? S.send({ type: 'placeBuilding', ...spot }) : { ok: false, msg: 'no spot found' };
+    r.goodPlace = spot ? await S.send({ type: 'placeBuilding', ...spot }) : { ok: false, msg: 'no spot found' };
 
-    r.loan = S.send({ type: 'takeLoan', amount: 400000 });
+    r.loan = await S.send({ type: 'takeLoan', amount: 400000 });
     // Nearby free fields to buy and lease.
     const c0 = [(x0 + x1) / 2, (y0 + y1) / 2];
     const owned = (id) => Object.values(__of.getState().game.farms ?? {}).some((f) => f.fields[id]) || __smoke.farm().fields[id] || (__of.getState().game.rivals ?? []).some((rv) => rv.fields[id]);
@@ -149,31 +216,31 @@ try {
       .map((f) => { const p = region.feature.get(f.id).geometry.coordinates[0][0]; return { id: f.id, d: Math.hypot(p[0] - c0[0], p[1] - c0[1]) }; })
       .sort((a, b) => a.d - b.d);
     r.buyId = near[0].id; r.leaseId = near[1].id;
-    r.buy = S.send({ type: 'buyField', fieldId: r.buyId });
-    r.buyAgain = S.send({ type: 'buyField', fieldId: r.buyId });
-    r.lease = S.send({ type: 'leaseField', fieldId: r.leaseId });
+    r.buy = await S.send({ type: 'buyField', fieldId: r.buyId });
+    r.buyAgain = await S.send({ type: 'buyField', fieldId: r.buyId });
+    r.lease = await S.send({ type: 'leaseField', fieldId: r.leaseId });
     // A field a neighbour farms can't be bought.
     const rivalField = (() => {
       const g = __of.getState().game;
       if (g.farms) for (const f of Object.values(g.farms)) if (f.controller?.kind === 'npc') return Object.keys(f.fields)[0];
       return g.rivals?.[0] && Object.keys(g.rivals[0].fields)[0];
     })();
-    r.buyRival = rivalField ? S.send({ type: 'buyField', fieldId: rivalField }) : { ok: false, msg: 'no neighbour' };
-    r.fence = S.send({ type: 'buildFence', fieldId: r.buyId });
-    r.learn = S.send({ type: 'learnNode', node: 'grazing' });
-    r.buySheep = S.send({ type: 'buyAnimals', species: 'sheep', count: 12, location: { kind: 'field', id: r.buyId } });
+    r.buyRival = rivalField ? await S.send({ type: 'buyField', fieldId: rivalField }) : { ok: false, msg: 'no neighbour' };
+    r.fence = await S.send({ type: 'buildFence', fieldId: r.buyId });
+    r.learn = await S.send({ type: 'learnNode', node: 'grazing' });
+    r.buySheep = await S.send({ type: 'buyAnimals', species: 'sheep', count: 12, location: { kind: 'field', id: r.buyId } });
     const herd = S.farm().herds[0];
-    r.moveUnfenced = herd ? S.send({ type: 'moveHerd', herdId: herd.id, location: { kind: 'field', id: r.leaseId } }) : null;
-    r.fenceHome = S.send({ type: 'buildFence', fieldId: home });
-    r.moveHerd = herd ? S.send({ type: 'moveHerd', herdId: herd.id, location: { kind: 'field', id: home } }) : null;
-    r.sellSheep = herd ? S.send({ type: 'sellAnimals', herdId: herd.id, count: 4 }) : null;
-    r.buyTractor = S.send({ type: 'buyMachine', machine: 'tractorSmall' });
-    r.buyPlow = S.send({ type: 'buyMachine', machine: 'plow' });
-    r.ownJob = S.send({ type: 'startJob', fieldId: r.leaseId, kind: 'plow', contractor: false });
-    r.contractorJob = S.send({ type: 'startJob', fieldId: r.buyId, kind: 'plow', contractor: true });
-    r.sellEmpty = S.send({ type: 'sell', commodity: 'wheat', tonnes: 5 });
-    r.repay = S.send({ type: 'repayLoan', amount: 100000 });
-    r.barnBad = S.send({ type: 'placeBuilding', building: 'barn', fieldId: r.leaseId, lon: c0[0], lat: c0[1], rotation: 0 });
+    r.moveUnfenced = herd ? await S.send({ type: 'moveHerd', herdId: herd.id, location: { kind: 'field', id: r.leaseId } }) : null;
+    r.fenceHome = await S.send({ type: 'buildFence', fieldId: home });
+    r.moveHerd = herd ? await S.send({ type: 'moveHerd', herdId: herd.id, location: { kind: 'field', id: home } }) : null;
+    r.sellSheep = herd ? await S.send({ type: 'sellAnimals', herdId: herd.id, count: 4 }) : null;
+    r.buyTractor = await S.send({ type: 'buyMachine', machine: 'tractorSmall' });
+    r.buyPlow = await S.send({ type: 'buyMachine', machine: 'plow' });
+    r.ownJob = await S.send({ type: 'startJob', fieldId: r.leaseId, kind: 'plow', contractor: false });
+    r.contractorJob = await S.send({ type: 'startJob', fieldId: r.buyId, kind: 'plow', contractor: true });
+    r.sellEmpty = await S.send({ type: 'sell', commodity: 'wheat', tonnes: 5 });
+    r.repay = await S.send({ type: 'repayLoan', amount: 100000 });
+    r.barnBad = await S.send({ type: 'placeBuilding', building: 'barn', fieldId: r.leaseId, lon: c0[0], lat: c0[1], rotation: 0 });
     const f = S.farm();
     r.after = { money: Math.round(f.money), loan: f.loan, fields: Object.keys(f.fields).length, herds: f.herds.map((h) => h.count), machines: f.machines.length, jobs: Object.keys(f.jobs).length, buildings: f.buildings.length };
     return r;
@@ -191,6 +258,13 @@ try {
   check('refusals show an error toast', toastShown > 0, `${toastShown} on screen`);
   await shot('2-commands');
 
+  // At Normal the map's clock moves on smoothly between the host's hourly updates, never back.
+  // Learning a node (above) shows a celebration card, which pauses the game: close it first.
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { __of.getState().endCelebration(); __of.setState({ speed: 2 }); });
+  const normal = await page.evaluate(async () => ({ ...(await __smoke.sampleTime(3000)), speed: __of.getState().speed, celebration: !!__of.getState().celebration }));
+  if (normal.frames) check('the drawn clock runs smoothly at Normal', normal.backwards === 0 && normal.hours > 3 && normal.frames > normal.hours, JSON.stringify(normal));
+
   // Very fast for ten seconds, then pause.
   const h0 = await page.evaluate(() => __smoke.world().hour);
   // Learning a node, a new farm level and so on show a celebration card, which pauses the game.
@@ -198,6 +272,10 @@ try {
   await page.waitForTimeout(300);
   await page.evaluate(() => __of.getState().endCelebration());
   await page.evaluate(() => __of.setState({ speed: 4 }));
+  await page.evaluate(() => __smoke.sampleFrames());
+  const busy0 = await mainThread();
+  const fast = await page.evaluate(() => __smoke.sampleTime(2000));
+  if (fast) check('the drawn clock never goes back at Very fast', fast.backwards === 0 && fast.hours > 40, JSON.stringify(fast));
   let celebrations = 0;
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(500);
@@ -214,8 +292,20 @@ try {
     __of.getState().endCelebration?.();
     __of.setState({ speed: 0 });
   });
+  const perf = await page.evaluate(() => __smokeFrames());
+  const busy1 = await mainThread();
+  const per = (k) => +(((busy1[k] - busy0[k]) / perf.seconds) * 1000).toFixed(1);
+  console.log(`     main-thread frames at Very fast: ${JSON.stringify(perf)}`);
+  console.log(`     main-thread busy per second (ms): script ${per('ScriptDuration')}, all tasks ${per('TaskDuration')}`);
+  // Let the host's last update (the pause) arrive.
+  await page.waitForTimeout(300);
   const h1 = await page.evaluate(() => __smoke.world().hour);
   check('clock ran at Very fast', h1 - h0 > 150, `${h1 - h0} game hours`);
+  if (await page.evaluate(() => !!__of.getState().host)) {
+    check("the page's copy of the game equals the host's", (await page.evaluate(() => __ofreplay.mirror())) === true);
+    const hour = await page.evaluate(() => __of.getState().host.debug((s) => s.world.hour));
+    check('debug code runs on the host', hour === h1, `hour ${hour}`);
+  }
   const jobsLeft = await page.evaluate(() => Object.keys(__smoke.farm().jobs).length);
   console.log(`     jobs still running: ${jobsLeft}`);
   check('the session replays to the live state', await page.evaluate(() => __ofreplay.check()) === true);
@@ -240,11 +330,16 @@ try {
   await shot('4-loaded');
 
   // Play on a little after loading, and check that replays too.
-  const more = await page.evaluate(() => __smoke.send({ type: 'sellAnimals', herdId: __smoke.farm().herds[0]?.id ?? 'x', count: 1 }));
+  const more = await page.evaluate(async () => __smoke.send({ type: 'sellAnimals', herdId: __smoke.farm().herds[0]?.id ?? 'x', count: 1 }));
   check('a command after loading', more.ok, more.msg ?? 'done');
   await page.evaluate(() => __of.setState({ speed: 4 }));
-  await page.waitForTimeout(3000);
-  await page.evaluate(() => __of.setState({ speed: 0 }));
+  const updates = await page.evaluate(() => __smoke.measureUpdates(3000));
+  if (updates) console.log(`     host updates at Very fast: ${JSON.stringify(updates)}`);
+  await page.evaluate(() => {
+    __of.getState().endCelebration();
+    __of.setState({ speed: 0 });
+  });
+  await page.waitForTimeout(300);
   check('the loaded session replays too', await page.evaluate(() => __ofreplay.check()) === true);
   await page.evaluate(() => __of.getState().setPanel('rivals'));
   // A neighbour's home, to see their fields drawn in their colour.
@@ -259,20 +354,22 @@ try {
   // A second player on the same world (once the state has farms): this browser plays p2, beside p1.
   if (await page.evaluate(() => !!__of.getState().game.farms)) {
     await page.evaluate(() => __of.getState().setPanel(null));
-    const two = await page.evaluate(() => {
+    const two = await page.evaluate(async () => {
       const st = __of.getState();
+      // Open a copy of the game with a second player on the host, and play it from this browser.
       const g = structuredClone(st.game);
       __ofsim.addPlayerFarm(g, 'p2');
-      st.openGame(g);
+      await st.openGame(g);
       __of.setState({ me: 'p2' });
-      const p1Before = JSON.stringify(g.farms.p1);
+      const live = () => __of.getState().game;
+      const p1Before = JSON.stringify(live().farms.p1);
       const ctx = __ofsim.regionContext(st.region);
       const home = [...st.region.info.values()].filter((f) => f.ha > 3 && f.ha < 12 && !g.world.owners[f.id]).find((f) => !__ofsim.apply(structuredClone(g), 'p2', { type: 'startFarm', fieldId: f.id }, ctx));
-      const started = __smoke.send({ type: 'startFarm', fieldId: home.id });
-      const taken = __smoke.send({ type: 'buyField', fieldId: g.farms.p1.homeFieldId });
-      const fence = __smoke.send({ type: 'buildFence', fieldId: home.id });
+      const started = await __smoke.send({ type: 'startFarm', fieldId: home.id });
+      const taken = await __smoke.send({ type: 'buyField', fieldId: g.farms.p1.homeFieldId });
+      const fence = await __smoke.send({ type: 'buildFence', fieldId: home.id });
       st.map.flyToField(g.farms.p1.homeFieldId);
-      return { started, taken, fence, home: home.id, p1Same: JSON.stringify(g.farms.p1) === p1Before, owners: Object.values(g.world.owners).filter((x) => x === 'p2').length };
+      return { started, taken, fence, home: home.id, p1Same: JSON.stringify(live().farms.p1) === p1Before, owners: Object.values(live().world.owners).filter((x) => x === 'p2').length };
     });
     check('a second player starts a farm in the same world', two.started.ok && two.fence.ok && two.owners === 1, JSON.stringify(two));
     check("…and can't take the first player's home field", !two.taken.ok && /belongs to/.test(two.taken.msg), two.taken.msg);
@@ -283,6 +380,7 @@ try {
       __of.getState().endCelebration();
       __of.setState({ speed: 0 });
     });
+    await page.waitForTimeout(300);
     check('the two-player session replays', (await page.evaluate(() => __ofreplay.check())) === true);
     await page.waitForTimeout(2000);
     await shot('6-second-player');

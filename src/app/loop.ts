@@ -1,13 +1,12 @@
-import { tickHour } from '../sim/tick';
 import { darkness } from '../sim/calendar';
 import { saveGame, AUTOSAVE } from '../save/persistence';
 import { patternId } from '../assets/crops';
-import { SPEEDS, useStore } from './store';
-import { SAVE_FAILED } from './saving';
+import { SPEEDS, pullGame, setHidden, useStore } from './store';
+import { SAVE_FAILED, hostSnapshot } from './saving';
 import type { FarmId, GameState, LogEntry } from '../sim/state';
 
 /** Cheap fingerprint of everything that changes how the farms are drawn: `me`'s in full, the others' fields and buildings. */
-function visualKey(s: GameState, me: FarmId): string {
+function visualKey(s: Readonly<GameState>, me: FarmId): string {
   let k = `${me}|`;
   for (const id of Object.keys(s.farms).sort()) {
     const farm = s.farms[id];
@@ -18,6 +17,9 @@ function visualKey(s: GameState, me: FarmId): string {
   return k;
 }
 
+/** A diary entry's identity. Updates bring new copies of the diary, so entries are compared by content. */
+const entryKey = (e: LogEntry | undefined) => (e ? `${e.t}|${e.kind}|${e.msg}` : '');
+
 const AUTOSAVE_MS = 20_000;
 /**
  * Least real time between the re-renders the running clock asks for. At Very fast a game hour
@@ -25,7 +27,6 @@ const AUTOSAVE_MS = 20_000;
  * nobody can read that fast. Player actions still re-render at once (`send`), and so does pausing.
  */
 const UI_BUMP_MS = 110;
-const MAX_TICKS_PER_FRAME = 200;
 /** Animals wander at their natural pace on "Normal" and scale with game speed from there. */
 const ANIM_BASE_HOURS_PER_SEC = SPEEDS[2];
 /** Above this speed whole days flash by, so the map stays in daylight rather than strobing. */
@@ -33,32 +34,40 @@ const MAX_DAYNIGHT_HOURS_PER_SEC = 24;
 /** Real seconds over which the light catches up after a jump (speed change, toggle, loading a save). */
 const LIGHT_EASE_SEC = 0.4;
 
+/**
+ * The page's animation loop. The host runs the clock (`host/core.ts`); this only draws: it hands
+ * the map the latest game and where the clock is within the hour, eases the light, turns diary
+ * news into toasts, re-renders the UI when updates arrive, and autosaves the host's snapshot.
+ */
 export function startLoop(): () => void {
   // Say so once when autosaving starts failing, not every 20 seconds; again only after a save has worked.
   let saveFailing = false;
-  const autosave = (g: GameState) =>
-    saveGame(AUTOSAVE, g, useStore.getState().me).then(
-      () => {
-        saveFailing = false;
-      },
-      () => {
-        if (!saveFailing) useStore.getState().toast(SAVE_FAILED, 'error');
-        saveFailing = true;
-      },
-    );
-  let acc = 0;
+  const autosave = async () => {
+    const me = useStore.getState().me;
+    try {
+      const g = await hostSnapshot();
+      if (!g?.farms[me]?.homeFieldId) return;
+      await saveGame(AUTOSAVE, g, me);
+      saveFailing = false;
+    } catch {
+      if (!saveFailing) useStore.getState().toast(SAVE_FAILED, 'error');
+      saveFailing = true;
+    }
+  };
   let dark = 0;
   let lightMode = '';
   let easing = true;
-  let lastLightGame: GameState | null = null;
+  let lastLightEpoch = -1;
   let last = performance.now();
   let lastKey = '';
   let lastSave = performance.now();
-  let lastEntry: LogEntry | undefined;
-  let lastGame: GameState | null = null;
+  let lastEntry = '';
+  let lastEpoch = -1;
   let lastMe = '';
+  /** The game object last looked at; a new one means an update arrived. */
+  let lastSeen: Readonly<GameState> | null = null;
   let raf = 0;
-  /** Ticks have run since the UI last re-rendered. */
+  /** Updates have arrived since the UI last re-rendered. */
   let dirty = false;
   let lastBump = 0;
 
@@ -66,44 +75,39 @@ export function startLoop(): () => void {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
+    pullGame();
     const st = useStore.getState();
     const g = st.game;
     const map = st.map;
+    const host = st.host;
     const me = st.me;
     const farm = g?.farms[me];
-    if (!g || !map || !farm) return;
-    if (g !== lastGame || me !== lastMe) {
+    if (!g || !map || !farm || !host) return;
+    if (host.epoch !== lastEpoch || me !== lastMe) {
       // new or loaded game, or this browser now plays another farm
-      lastGame = g;
+      lastEpoch = host.epoch;
       lastMe = me;
       lastKey = '';
-      lastEntry = farm.log.at(-1);
-      acc = 0;
+      lastEntry = entryKey(farm.log.at(-1));
     }
+    const { frac, hoursPerSec } = host.clockAt(now);
 
-    const hoursPerSec = farm.homeFieldId ? SPEEDS[st.speed] : 0;
-    acc += dt * hoursPerSec;
-    let ticks = 0;
-    while (acc >= 1 && ticks < MAX_TICKS_PER_FRAME) {
-      tickHour(g);
-      acc -= 1;
-      ticks++;
-    }
-    if (ticks === MAX_TICKS_PER_FRAME) acc = 0;
-
-    if (ticks > 0) dirty = true;
-    const key = visualKey(g, me);
-    if (key !== lastKey || st.rev === 0) {
-      map.syncFarm(g, me);
-      lastKey = key;
+    if (g !== lastSeen) {
+      lastSeen = g;
+      dirty = true;
+      const key = visualKey(g, me);
+      if (key !== lastKey) {
+        map.syncFarm(g, me);
+        lastKey = key;
+      }
     }
     const [lon, lat] = st.region?.center ?? [9.94, 55.255];
     const cycle = st.dayNight && hoursPerSec < MAX_DAYNIGHT_HOURS_PER_SEC;
-    const target = cycle ? darkness(g.world.hour + acc, lat, lon) : 0;
+    const target = cycle ? darkness(g.world.hour + frac, lat, lon) : 0;
     // Follow the clock exactly, but ease across jumps (toggle, very fast speed, new or loaded game).
-    if (`${cycle}` !== lightMode || g !== lastLightGame) {
+    if (`${cycle}` !== lightMode || host.epoch !== lastLightEpoch) {
       lightMode = `${cycle}`;
-      lastLightGame = g;
+      lastLightEpoch = host.epoch;
       easing = true;
     }
     if (easing) {
@@ -111,12 +115,14 @@ export function startLoop(): () => void {
       if (Math.abs(target - dark) < 0.02) easing = false;
     } else dark = target;
     map.setDarkness(dark);
-    map.frame(g, me, acc, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
+    map.frame(g, me, frac, (dt * hoursPerSec) / ANIM_BASE_HOURS_PER_SEC, dt);
 
     // surface new entries in this farm's diary as toasts
     let news = false;
-    if (farm.log.at(-1) !== lastEntry) {
-      const fresh = farm.log.slice(farm.log.indexOf(lastEntry!) + 1);
+    const newest = entryKey(farm.log.at(-1));
+    if (newest !== lastEntry) {
+      const from = farm.log.findLastIndex((e) => entryKey(e) === lastEntry);
+      const fresh = farm.log.slice(from + 1);
       // Reminders stay until dismissed, so none may be lost in a busy frame at high speed.
       for (const e of fresh) if (e.kind === 'reminder') st.notify(e.msg, e.fieldId);
       // Big moments gather into one card, however many arrive in a frame; milestones get a golden toast.
@@ -124,7 +130,7 @@ export function startLoop(): () => void {
       if (big.length) st.celebrate({ levels: big.filter((c) => c.kind === 'level').map((c) => Number(c.id)), nodes: big.filter((c) => c.kind === 'node').map((c) => c.id) });
       for (const e of fresh) if (e.celebrate?.kind === 'milestone') st.toast(e.msg, 'celebrate');
       for (const e of fresh.filter((e) => e.kind !== 'reminder' && e.kind !== 'celebrate').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
-      lastEntry = farm.log.at(-1);
+      lastEntry = newest;
       news = true;
     }
 
@@ -138,14 +144,16 @@ export function startLoop(): () => void {
 
     if (now - lastSave > AUTOSAVE_MS && farm.homeFieldId) {
       lastSave = now;
-      void autosave(g);
+      void autosave();
     }
   };
   raf = requestAnimationFrame(frame);
 
   const onHide = () => {
-    const { game: g, me } = useStore.getState();
-    if (document.visibilityState === 'hidden' && g?.farms[me]?.homeFieldId) void autosave(g);
+    const hide = document.visibilityState === 'hidden';
+    // The clock waits while the tab is hidden, as it always has; save on the way out.
+    setHidden(hide);
+    if (hide) void autosave();
   };
   document.addEventListener('visibilitychange', onHide);
   return () => {

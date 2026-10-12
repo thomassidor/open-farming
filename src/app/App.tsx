@@ -5,6 +5,8 @@ import { MapView } from '../map/MapView';
 import { activeProvider } from '../map/imagery/providers';
 import { useStore } from './store';
 import { startLoop } from './loop';
+import { createHost } from './hosting';
+import type { GameHost } from '../host/host';
 import { TopBar } from './TopBar';
 import { FieldPanel } from './FieldPanel';
 import { Dock } from './Dock';
@@ -29,6 +31,7 @@ export function App() {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let view: MapView | undefined;
+    let host: GameHost | undefined;
     let cancelled = false;
     setError(null);
     loadRegion(regionId)
@@ -43,8 +46,7 @@ export function App() {
           },
           onPlace(type, fieldId, lon, lat, rotation, moving) {
             const st = useStore.getState();
-            const ok = st.send(moving ? { type: 'moveBuilding', buildingId: moving, fieldId, lon, lat, rotation } : { type: 'placeBuilding', building: type, fieldId, lon, lat, rotation });
-            if (ok) st.setPlacing(null);
+            void st.send(moving ? { type: 'moveBuilding', buildingId: moving, fieldId, lon, lat, rotation } : { type: 'placeBuilding', building: type, fieldId, lon, lat, rotation }).then((ok) => ok && useStore.getState().setPlacing(null));
           },
           onPlaceError(msg) {
             useStore.getState().toast(msg, 'error');
@@ -53,11 +55,15 @@ export function App() {
             useStore.setState({ picked: pick ? { pick, at } : null });
           },
         });
-        await view.whenReady();
-        if (cancelled) return;
+        const [made] = await Promise.all([createHost(region), view.whenReady()]);
+        host = made;
+        if (cancelled) return host.dispose();
         const st = useStore.getState();
         const pending = st.pendingGame?.world.regionId === region.id ? st.pendingGame : null;
-        useStore.setState({ region, map: view, ...(pending ? { game: pending, pendingGame: null, rev: st.rev + 1 } : {}) });
+        st.attachHost(host);
+        if (pending) await host.open({ state: pending });
+        if (cancelled) return;
+        useStore.setState((s) => ({ region, map: view, ...(pending ? { pendingGame: null } : {}), rev: s.rev + 1 }));
         const home = pending?.farms[st.me]?.homeFieldId;
         if (home) view.flyToField(home);
         stop = startLoop();
@@ -67,6 +73,8 @@ export function App() {
       cancelled = true;
       stop?.();
       view?.destroy();
+      if (host && useStore.getState().host === host) useStore.getState().attachHost(null);
+      host?.dispose();
       useStore.setState({ region: null, map: null });
     };
   }, [regionId]);
