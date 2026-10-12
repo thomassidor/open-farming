@@ -14,7 +14,7 @@
 // that a JSON round-trip mid-game (what saving and loading does) doesn't change where it ends up.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { npcFarms, type GameState } from './state';
+import { npcFarms, ownershipErrors, type GameState } from './state';
 import type { Difficulty } from './data';
 import { play as playScript, type Run } from './determinismScript';
 
@@ -45,6 +45,7 @@ describe('determinism', () => {
     for (const d of DIFFICULTIES) {
       const s = runs[d].state;
       expect(npcFarms(s).length).toBe(3);
+      expect(ownershipErrors(s)).toEqual([]);
       expect(new Set(s.farms.p1.herds.map((h) => h.species)).size).toBeGreaterThanOrEqual(4);
       expect(Object.keys(s.farms.p1.ledger).length).toBeGreaterThanOrEqual(3);
       expect(s.farms.p1.flags.sold).toBe(true);

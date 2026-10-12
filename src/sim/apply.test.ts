@@ -17,7 +17,7 @@ function started(ctx: ApplyContext = CTX): GameState {
 }
 
 describe('apply', () => {
-  it('only knows the player farm for now', () => {
+  it('refuses a farm that is not in the game (more players: farms.test.ts)', () => {
     const s = started();
     const before = JSON.stringify(s);
     expect(apply(s, 'p2', { type: 'takeLoan', amount: 1000 }, CTX)).toBe('No such farm.');
