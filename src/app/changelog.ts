@@ -23,6 +23,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Plant shelterbelts round your fields: in a few years they shelter the crop, feed the bees and keep pests down.',
       'The start screen shows the aerial map straight away; the fields load when you begin.',
       'The machine, building and animal shops open on what you already own, say why something can’t be bought yet, and show where things go with a Show link to the map.',
+      'An encyclopedia of every crop and animal, in the menu, and a card with the essentials when you rest the mouse on a crop to sow or an animal to buy.',
+      'Queue field work while your machines are out: it starts by itself when they are free. While a field is ploughed, sowing can be queued to follow.',
+      'Choose where your beehives stand: click Move hives and then a spot on their field. Hives are drawn larger and always stay inside their field.',
+      'More life on the roads: vans, lorries, milk tankers and yellow buses drive among the cars.',
     ],
   },
   {

@@ -9,8 +9,8 @@ import { allPatternIds, cropPatternId, directedPattern, drawPattern, hasRows, PA
 import { cobbles, driveGravel, gravel, roof } from './buildings';
 import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
 import { markerWaiting, markerYard } from './markers';
-import { CAR_BODIES, HIRE_COLOUR, HIRE_HARVESTER_COLOUR, OWN_COLOUR, OWN_HARVESTER_COLOUR } from './palette';
-import { CAR_GLOW, IMPLEMENTS, VEHICLE_PX_PER_M, car, carGlow, combine, forageHarvester, rig, tractor, type ImplementType } from './vehicles';
+import { BUS_BODY, CAR_BODIES, HIRE_COLOUR, HIRE_HARVESTER_COLOUR, LORRY_COLOURS, OWN_COLOUR, OWN_HARVESTER_COLOUR, VAN_BODIES } from './palette';
+import { IMPLEMENTS, TRAFFIC_PX_PER_M, VEHICLE_PX_PER_M, articulated, bus, car, combine, forageHarvester, lorry, milkTanker, rig, tractor, van, vehicleGlow, type ImplementType } from './vehicles';
 import type { Ctx, Shape } from './draw';
 
 export { patternId, cropPatternId, directedPattern, patternDir } from './crops';
@@ -64,8 +64,27 @@ add('combine-hire', 'vehicle', combine(HIRE_HARVESTER_COLOUR), 9);
 add('forager-own', 'vehicle', forageHarvester(OWN_HARVESTER_COLOUR), 8);
 add('forager-hire', 'vehicle', forageHarvester(HIRE_HARVESTER_COLOUR), 8);
 for (const [type, impl] of Object.entries(IMPLEMENTS)) add(`impl-${type}`, 'implement', impl, vehicleMetres(impl));
-CAR_BODIES.forEach((b, i) => add(`car-${i}`, 'vehicle', car(b)));
-add('car-glow', 'effect', { w: CAR_GLOW.w, h: CAR_GLOW.h, draw: carGlow });
+
+// Road traffic, all drawn at `TRAFFIC_PX_PER_M` (the traffic layer sizes them alike), with a night glow for each length.
+export type RoadVehicle = 'car' | 'van' | 'lorry' | 'articulated' | 'tanker' | 'bus';
+/** Each kind of road vehicle's sprites (one is picked per vehicle) and its night glow. */
+export const ROAD_VEHICLES = {} as Record<RoadVehicle, { icons: string[]; glow: string }>;
+function roadVehicle(kind: RoadVehicle, shapes: Shape[]) {
+  const icons = shapes.map((sh, i) => {
+    add(`${kind}-${i}`, 'vehicle', sh);
+    return `${kind}-${i}`;
+  });
+  const lengthM = shapes[0].h / TRAFFIC_PX_PER_M;
+  const glow = kind === 'car' ? 'car-glow' : `${kind}-glow`;
+  add(glow, 'effect', vehicleGlow(lengthM));
+  ROAD_VEHICLES[kind] = { icons, glow };
+}
+roadVehicle('car', CAR_BODIES.map(car));
+roadVehicle('van', VAN_BODIES.map(van));
+roadVehicle('lorry', LORRY_COLOURS.map(([c, b]) => lorry(c, b)));
+roadVehicle('articulated', LORRY_COLOURS.map(([c, t]) => articulated(c, t)));
+roadVehicle('tanker', [milkTanker('#f1f1ee'), milkTanker('#2d5d9f')]);
+roadVehicle('bus', [bus(BUS_BODY)]);
 
 add('cow', 'animal', dairyCow, 2.4);
 add('beef', 'animal', beefCow, 2.4);
@@ -73,7 +92,8 @@ add('sheep', 'animal', sheep, 1.4);
 add('pig', 'animal', pig, 1.5);
 add('hen', 'animal', hen, 0.45);
 add('goat', 'animal', goat, 1.3);
-add('bees', 'animal', beehive, 0.6);
+// Drawn larger than life (a hive is about half a metre), so an apiary reads on the aerial map.
+add('bees', 'animal', beehive, 1.6);
 
 for (const t of Object.keys(BUILDINGS) as BuildingType[]) add(`bld-${t}`, 'building', roof(t), BUILDINGS[t].size[1]);
 add('p-gravel', 'texture', gravel);

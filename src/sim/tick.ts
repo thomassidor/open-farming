@@ -8,7 +8,7 @@ import { monthlyBills, payAreaSupport, samplePrices, updateMarket } from './econ
 import { CONTRACT_DUE, dailyContracts, offerContracts } from './contracts';
 import { checkGoals, newGoalYear } from './goals';
 import { dailyEvents } from './events';
-import { hourlyJobs } from './jobs';
+import { hourlyJobs, startQueued } from './jobs';
 import { checkMilestones } from './progress';
 import { sampleFinance } from './finance';
 import { fieldLabel } from './query';
@@ -51,6 +51,7 @@ export function tickHour(s: GameState) {
     if (isNpc(farm)) continue;
     if (d.hour === 6) sowReminders(w, farm, d.dayOfYear);
     hourlyJobs(w, farm);
+    startQueued(w, farm);
     checkMilestones(w, farm);
   }
 }

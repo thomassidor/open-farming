@@ -12,6 +12,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { SavesPanel } from './SavesPanel';
 import { ProgressPanel } from './ProgressPanel';
 import { About } from '../About';
+import { EncyclopediaPanel } from './EncyclopediaPanel';
 
 const TITLES = {
   fields: 'Your fields',
@@ -26,6 +27,7 @@ const TITLES = {
   saves: 'Saves',
   settings: 'Settings',
   about: 'About Markland Farms',
+  encyclopedia: 'Encyclopedia',
 };
 
 export function Panels() {
@@ -44,9 +46,10 @@ export function Panels() {
     saves: <SavesPanel />,
     settings: <SettingsPanel />,
     about: <About />,
+    encyclopedia: <EncyclopediaPanel />,
   };
   return (
-    <div className={`panel card ${panel === 'progress' ? 'wide' : ''}`}>
+    <div className={`panel card ${panel === 'progress' || panel === 'encyclopedia' ? 'wide' : ''}`}>
       <header className="panel-head">
         <h2>{TITLES[panel]}</h2>
         <button className="close" onClick={() => useStore.setState({ panel: null })} aria-label="Close">

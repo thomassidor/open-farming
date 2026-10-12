@@ -9,6 +9,7 @@ import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
 import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost, locationError, machinePrice, machineSlots, relocateCost } from './rules';
 import { lockedReason } from './progress';
+import { fieldLabel } from './query';
 import { log, nextId, ownerOf, type Farm, type FieldInfo, type FieldState, type GameState, type Herd, type World } from './state';
 
 // ---------- land ----------
@@ -29,6 +30,7 @@ function takeField(s: GameState, farm: Farm, info: FieldInfo, tenure: FieldState
 
 function dropField(s: GameState, farm: Farm, fieldId: string) {
   delete farm.fields[fieldId];
+  if (farm.queue) farm.queue = farm.queue.filter((q) => q.fieldId !== fieldId);
   delete s.world.owners[fieldId];
 }
 
@@ -317,8 +319,21 @@ export function moveHerd(w: World, farm: Farm, herdId: string, loc: Herd['locati
   if (target) {
     mergeIntoHerd(target, h.count, h.health, h.calves);
     farm.herds = farm.herds.filter((x) => x !== h);
-  } else h.location = loc;
+  } else {
+    h.location = loc;
+    delete h.spot; // its spot was on the old field
+  }
   log(w, farm, `Moved ${SPECIES[h.species].plural.toLowerCase()}.`);
+  return null;
+}
+
+/** Set beehives at a spot on their field. `apply` has checked the spot lies inside the field. */
+export function placeHives(w: World, farm: Farm, herdId: string, lon: number, lat: number): string | null {
+  const h = farm.herds.find((x) => x.id === herdId);
+  if (!h) return 'No such hives.';
+  if (h.species !== 'bees' || h.location.kind !== 'field') return 'Only beehives out on a field can be set down.';
+  h.spot = [lon, lat];
+  log(w, farm, `Moved the ${h.count === 1 ? 'beehive' : 'beehives'} on field ${fieldLabel(h.location.id)}.`, 'info', h.location.id);
   return null;
 }
 

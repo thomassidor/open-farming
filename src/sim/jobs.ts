@@ -23,11 +23,12 @@ import { addLime, addNitrogen, effectiveHa, harvestField, leavesStraw, plowField
 import { applyHoeing, applySpray, seedWeeds } from './protection';
 import { goalEvent } from './goals';
 import { addHarvested } from './progress';
-import { JOB_LABEL } from './labels';
+import { JOB_LABEL, jobWhat } from './labels';
+import { lockedReason } from './progress';
 import { fieldLabel } from './query';
 import { farmRand } from './rng';
-import { inputPerHa, jobBlocker, jobStint, manureNeeded, quoteJob, type JobOpts } from './work';
-import { log, nextId, tuning, type Farm, type Job, type Trip, type World } from './state';
+import { inputPerHa, jobBlocker, jobStint, manureNeeded, missingCrew, quoteJob } from './work';
+import { log, nextId, tuning, type Farm, type Job, type JobOpts, type QueuedJob, type Trip, type World } from './state';
 
 /** The ledger category for what was bought for a job. */
 function inputCategory(kind: JobKind, opts: JobOpts): LedgerCategory {
@@ -107,8 +108,81 @@ export function startJob(
   addMoney(w, farm, -(q.cost - bought), contractor ? 'Contractors' : kind === 'sow' ? 'Seed & fuel' : 'Fuel');
   log(w, farm, `${JOB_LABEL[kind]}ing ordered${contractor ? ' from a contractor' : ''}.`);
   farm.flags[`job_${kind}`] = true;
+  // The same work waiting in the queue has just been done another way.
+  if (farm.queue) farm.queue = farm.queue.filter((q) => !(q.fieldId === fieldId && q.kind === kind));
   return null;
 }
+
+/** At most this many jobs wait in a farm's queue. */
+export const MAX_QUEUE = 12;
+
+/** Only the choices that matter for this kind of job, so the queue keeps nothing stray. */
+function jobOpts(kind: JobKind, opts: JobOpts): JobOpts {
+  if (kind === 'spread') return { source: opts.source ?? 'fertiliser' };
+  if (kind === 'spray') return { product: opts.product ?? 'herbicide' };
+  if (kind === 'harvest' && opts.bale) return { bale: true };
+  return {};
+}
+
+/**
+ * Queue field work for the farm's own machines: it starts by itself once they are free, and once
+ * work already on the field (or queued before it there) is done, so a field can be ploughed and
+ * then sown. Nothing is paid until it starts. The farm must own the machines it needs.
+ */
+export function queueJob(w: World, farm: Farm, fieldId: string, kind: JobKind, crop: CropId | null = null, trip: Trip | null = null, opts: JobOpts = {}): string | null {
+  const f = farm.fields[fieldId];
+  if (!f) return 'You do not own this field.';
+  if (kind === 'sow' && !crop) return 'Choose a crop.';
+  const queue = farm.queue ?? [];
+  if (queue.length >= MAX_QUEUE) return `Up to ${MAX_QUEUE} jobs can wait at once.`;
+  if (queue.some((q) => q.fieldId === fieldId && q.kind === kind)) return 'That work is already waiting for this field.';
+  const missing = missingCrew(farm, f, kind, opts);
+  if (missing) return missing;
+  // Behind other work on the field, what the field will be like then decides; it is checked when the job starts.
+  const behind = !!f.jobId || queue.some((q) => q.fieldId === fieldId);
+  const blocked = behind ? (kind === 'sow' && crop ? lockedReason(farm, 'crop', crop) : null) : jobBlocker(w, farm, f, kind, crop, opts);
+  if (blocked) return blocked;
+  const job: QueuedJob = { id: nextId(farm, 'q'), fieldId, kind, crop: kind === 'sow' ? crop : null, opts: jobOpts(kind, opts), trip, hour: w.hour };
+  farm.queue = [...queue, job];
+  log(w, farm, `${capital(jobWhat(job))} on field ${fieldLabel(fieldId)} queued for your own machines.`, 'info', fieldId);
+  return null;
+}
+
+/** Take a job out of the queue. */
+export function cancelQueuedJob(w: World, farm: Farm, id: string): string | null {
+  const job = farm.queue?.find((q) => q.id === id);
+  if (!job) return 'That work is no longer waiting.';
+  farm.queue = farm.queue!.filter((q) => q !== job);
+  log(w, farm, `${capital(jobWhat(job))} on field ${fieldLabel(job.fieldId)} taken out of the queue.`, 'info', job.fieldId);
+  return null;
+}
+
+/**
+ * Start queued jobs whose machines and field are free, oldest first. A job behind another on the
+ * same field waits its turn; one that can no longer be done (the field changed, money ran short)
+ * is called off with a line in the diary.
+ */
+export function startQueued(w: World, farm: Farm) {
+  if (!farm.queue?.length) return;
+  const waiting = new Set<string>(); // fields with an older job still in the queue
+  for (const q of [...farm.queue]) {
+    const f = farm.fields[q.fieldId];
+    if (f && (f.jobId || waiting.has(q.fieldId))) continue;
+    const blocked = f ? jobBlocker(w, farm, f, q.kind, q.crop, q.opts) : 'The field is no longer yours.';
+    if (!blocked && f) {
+      const quote = quoteJob(w, farm, f, q.kind, false, q.crop, q.opts);
+      if (!quote.available && quote.busy) {
+        waiting.add(q.fieldId);
+        continue;
+      }
+    }
+    farm.queue = farm.queue.filter((x) => x !== q);
+    const err = blocked ?? startJob(w, farm, q.fieldId, q.kind, false, q.crop, q.trip, q.opts);
+    if (err) log(w, farm, `Queued ${jobWhat(q)} on field ${fieldLabel(q.fieldId)} called off: ${err}`, 'warn', q.fieldId);
+  }
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function completeJob(w: World, farm: Farm, jobId: string) {
   const job = farm.jobs[jobId];

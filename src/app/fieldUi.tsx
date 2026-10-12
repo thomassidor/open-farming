@@ -1,11 +1,12 @@
 // Small pieces of field UI shared by the field panel and the fields list.
-import type { PastureNote, Step } from '../sim/advice';
+import { queuedReason, type PastureNote, type Step } from '../sim/advice';
 import { GRASS } from '../sim/data';
 import { grazersOn, herdsAt, stocking } from '../sim/animals';
-import { herdLabel } from '../sim/labels';
-import type { Farm, FieldState } from '../sim/state';
+import { fieldName, herdLabel, jobWhat } from '../sim/labels';
+import type { Farm, FieldState, World } from '../sim/state';
 import { animalAsset } from '../assets';
 import { AssetIcon, HERD_HEALTH_OK, LevelBar } from './ui';
+import { useStore } from './store';
 
 /** The field's year as steps, with the current one filling up. */
 export function SeasonStrip({ steps, compact }: { steps: Step[]; compact?: boolean }) {
@@ -64,3 +65,39 @@ export function PastureNoteLines({ notes }: { notes: PastureNote[] }) {
     </>
   );
 }
+
+/**
+ * Field work waiting for your own machines, with why it waits and a way to take it out of the
+ * queue. `fieldId` limits it to one field; without it every entry names its field.
+ */
+export function QueueList({ w, farm, fieldId }: { w: World; farm: Farm; fieldId?: string }) {
+  const send = useStore((s) => s.send);
+  const queue = (farm.queue ?? []).filter((q) => !fieldId || q.fieldId === fieldId);
+  if (!queue.length) return null;
+  return (
+    <ul className="list queue">
+      {queue.map((q) => (
+        <li key={q.id}>
+          <span>
+            ⏳ {capital(jobWhat(q))}
+            {!fieldId && (
+              <>
+                {' '}
+                <button className="link" onClick={() => useStore.getState().selectField(q.fieldId, true)}>
+                  {fieldName(q.fieldId)}
+                </button>
+              </>
+            )}
+            <br />
+            <span className="muted small">{queuedReason(w, farm, q)}</span>
+          </span>
+          <button className="btn ghost small" onClick={() => send({ type: 'cancelQueuedJob', queueId: q.id })}>
+            Cancel
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

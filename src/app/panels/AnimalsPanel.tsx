@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BUILDINGS, HONEY, SPECIES, type Species } from '../../sim/data';
+import { BUILDINGS, SPECIES, type Species } from '../../sim/data';
 import { locationError } from '../../sim/rules';
 import { animalPrice, formatMoney } from '../../sim/economy';
 import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/animals';
@@ -12,21 +12,9 @@ import { useGame, useStore, type GameView } from '../store';
 import { AssetIcon, HERD_HEALTH_OK, LevelBar, PriceButton, ShopTabs, ShopTile, ShowOnMap, TileArt, useFreshIds, useShopTab } from '../ui';
 import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
 import { animalAsset } from '../../assets';
-
-const MILK = SPECIES.cow.produce!;
-const EGGS = SPECIES.hen.produce!;
-const GOAT_MILK = SPECIES.goat.produce!;
-const WEANERS = SPECIES.beef.weaners!;
-
-const BLURB: Record<Species, string> = {
-  cow: `~${MILK.perDay} L of milk a day at ${MILK.price} kr/L, minus ${MILK.costPerUnit} kr/L running costs. Calves in April.`,
-  sheep: 'Easy keepers. Lambs in April, wool sold every June.',
-  pig: 'Piglets all year round. Need grain feed, even outdoors.',
-  beef: `Hardy suckler cows that winter outside. Calves in April, sold as weaners in October for about ${WEANERS.price.toLocaleString('da-DK')} kr each.`,
-  hen: `Eggs every day at ${EGGS.price.toLocaleString('da-DK')} kr each, more if they range free. Need grain, and a henhouse keeps the fox out.`,
-  goat: `~${GOAT_MILK.perDay.toLocaleString('da-DK')} L a day for the cheese dairy at ${GOAT_MILK.price.toLocaleString('da-DK')} kr/L. Kids in April; winter them in the barn.`,
-  bees: `No fence needed: set hives on any field, up to ${HONEY.hivesPerHa} per ha. Honey in August, more with flowers about.`,
-};
+import { animalTagline } from '../encyclopedia';
+import { AboutLink, AnimalCard } from '../encyclopediaUi';
+import { setDownHives } from '../PlacementBar';
 
 /** How many animals can be bought at once: hens come by the hundred. */
 const MAX_BUY: Partial<Record<Species, number>> = { hen: 2000 };
@@ -65,6 +53,8 @@ export function AnimalsPanel() {
   const spLocked = !isUnlocked(farm, 'species', sp);
   const [count, setCount] = useState(10);
   const [bought, setBought] = useState<string | null>(null);
+  /** Hives just bought for a field, to offer setting them down. */
+  const [hivesFor, setHivesFor] = useState<string | null>(null);
   const locs = locations(g, region, sp);
   const selectedField = useStore((s) => s.selectedFieldId);
   // The pick is remembered per selected field, so opening this panel from a field's
@@ -83,6 +73,7 @@ export function AnimalsPanel() {
   const pickSpecies = (s: Species) => {
     setSp(s);
     setBought(null);
+    setHivesFor(null);
     requestAnimationFrame(() => form.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
 
@@ -94,7 +85,12 @@ export function AnimalsPanel() {
   const buy = () => {
     if (!chosen) return;
     const note = `${headCount(sp, count)} bought for the ${chosen.loc.kind === 'field' ? `field ${fieldNumber(chosen.loc.id)}` : chosen.label.toLowerCase()}`;
-    void send({ type: 'buyAnimals', species: sp, count, location: chosen.loc }).then((ok) => ok && setBought(note));
+    const loc = chosen.loc;
+    void send({ type: 'buyAnimals', species: sp, count, location: loc }).then((ok) => {
+      if (!ok) return;
+      setBought(note);
+      setHivesFor(sp === 'bees' && loc.kind === 'field' ? loc.id : null);
+    });
   };
 
   return (
@@ -111,7 +107,8 @@ export function AnimalsPanel() {
                   key={s}
                   art={<TileArt id={animalAsset(s)} size={44} />}
                   name={SPECIES[s].plural}
-                  description={BLURB[s]}
+                  description={animalTagline(s)}
+                  hover={<AnimalCard id={s} ctx={g} />}
                   lockedBy={locked ? TREE[node].name : null}
                   on={sp === s}
                   priceLabel={`${formatMoney(animalPrice(w, s, 'buy'))} each`}
@@ -134,6 +131,9 @@ export function AnimalsPanel() {
                 <h4 className="icon-line">
                   <AssetIcon id={animalAsset(sp)} size={22} /> Buy {SPECIES[sp].plural.toLowerCase()} · {formatMoney(price)} each
                 </h4>
+                <p className="small">
+                  <AboutLink entry={{ kind: 'animal', id: sp }} />
+                </p>
                 <div className="buy-field">
                   <span className="muted small">Where</span>
                   <span>
@@ -168,6 +168,14 @@ export function AnimalsPanel() {
             {bought && (
               <p className="small">
                 ✓ {bought}.{' '}
+                {hivesFor && hiveHerd(g, hivesFor) && (
+                  <>
+                    <button className="link show-link" onClick={() => setDownHives(hiveHerd(g, hivesFor)!.id)}>
+                      Choose where they stand
+                    </button>
+                    {' · '}
+                  </>
+                )}
                 <button className="link show-link" onClick={() => setTab('yours')}>
                   See your animals
                 </button>
@@ -194,6 +202,9 @@ export function AnimalsPanel() {
     </>
   );
 }
+
+/** The beehives on a field, if any. */
+const hiveHerd = (g: GameView, fieldId: string) => g.farm.herds.find((h) => h.species === 'bees' && h.location.kind === 'field' && h.location.id === fieldId);
 
 /** "1 beehive", "12 sheep", "300 laying hens". */
 function headCount(sp: Species, n: number): string {
@@ -258,6 +269,14 @@ function HerdRow({ g, h, where, region, fresh }: { g: GameView; h: Herd; where: 
           {(h.calves ?? 0) > 0 && <span className="muted"> · {h.calves} calves</span>}
           <br />
           <span className="muted small">{where}</span> <ShowOnMap fieldId={locFieldId(g, h.location)} />
+          {h.species === 'bees' && h.location.kind === 'field' && (
+            <>
+              {' '}
+              <button className="link small" onClick={() => setDownHives(h.id)} title="Choose where on the field the hives stand">
+                Move on the field
+              </button>
+            </>
+          )}
         </span>
       </span>
       <LevelBar value={h.health} warnBelow={HERD_HEALTH_OK} label="Health" />

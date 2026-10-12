@@ -11,7 +11,7 @@ All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery un
 | `scale.ts` | `mpp()` and `metresExpr()`: sizes in metres as zoom expressions, with boost presets. |
 | `machines.ts` | `Machines`: waiting badges, machines on the road and on the field, worked strips, the drive home. |
 | `animals.ts` | `Herds`: grazing animals. No MapLibre dependency; `step(herds, dt)` returns sprites. |
-| `traffic.ts` | `Traffic`: ambient cars, the same way. |
+| `traffic.ts` | `Traffic`: ambient road traffic, the same way. |
 | `night.ts` | Night layers, lights and `setDarkness`. |
 | `interaction.ts` | Hover, clicks, icon picking (`MapPick`) and the building placement preview. |
 | `imagery/providers.ts` | Imagery sources. |
@@ -68,7 +68,7 @@ Visual properties that change come from **feature-state** (cheap) or from rebuil
 
 ## Assets (`src/assets/`)
 Every picture in the game, on the map and in the UI, comes from one registry in `src/assets/index.ts`. Each asset has an id, a group, a size in CSS px, an optional real length in metres, and a draw function.
-- **Drawn in code.** The drawing lives by kind: `crops.ts` (textures), `vehicles.ts` (tractors, combines, implements, cars), `animals.ts`, `buildings.ts` and `markers.ts`. Shared canvas helpers are in `draw.ts`, and colours used by both map and UI in `palette.ts`.
+- **Drawn in code.** The drawing lives by kind: `crops.ts` (textures), `vehicles.ts` (tractors, combines, implements, road traffic), `animals.ts`, `buildings.ts` and `markers.ts`. Shared canvas helpers are in `draw.ts`, and colours used by both map and UI in `palette.ts`.
 - **Replaceable by files.** `src/assets/files/<id>.png` (or .webp, .svg, .jpg) replaces the drawing everywhere that asset appears, at the asset's size. `loadAssetFiles()` runs in `main.tsx` before anything renders, so the map can still register images synchronously. Open the app with `?assets` to see every id and size.
 - **One picture per thing.** Use the lookups rather than hard-coding ids: `machineAsset`, `animalAsset`, `buildingAsset`, `cropAsset`, `patternId(field)` and `jobAsset(state, job)`. In the UI, `AssetIcon`, `TileArt` and `TextureSwatch` (in `app/ui.tsx`) render them from cached data URLs drawn at 3× resolution.
 - **On the map**, every asset except bare implements is registered up front in `setup()` through `mapAssetIds()` and `mapImage()`, at pixel ratio 2 (`MAP_PIXEL_RATIO`). Adding images lazily through `styleimagemissing` left some tiles blank, so don't go back to that.
@@ -108,6 +108,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
   - Cows graze within `herdRadius(n)` of the anchor, a little ahead of it when it moves, and keep about 3 m apart.
   - Each cow has its own `roam` value: about 25% are loners that graze 2–3× further out. There are also occasional excursions.
   - Stragglers hurry back.
+- **Beehives** stand still in rows round `Herd.spot`, or round a spot picked from the herd's id when none is set (`geo/hives.ts`: `hiveSpots`, `defaultHiveCentre`). Only spots inside the field and a few metres clear of its edge are used, so hives never stand outside it; they are laid out again when the spot, the count or the field's shape changes. Setting them down (`Interaction.setHivePlacement`, from the store's `setPlacingHives`) shows the same layout as a ghost round the pointer.
 - Speeds are in metres per animation-second: walking 3 m/s, the anchor 0.9 m/s. One frame moves the animals at most 0.5 animation-seconds (`MAX_STEP`), so slow frames at Very fast don't make them jump.
 
 ## Ambient traffic (`traffic.ts`)
@@ -118,6 +119,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
   - local trips: 60% of new cars start from a dead-end street in town and usually "arrive home" at one.
 - **Entering and leaving:** gates are dead ends within 40 m of the edge of the road data (which reaches past the circle), where cars enter and leave.
 - **Volume and speed:** up to 180 cars, following `trafficLevel(hour)` (rush hours, quiet nights). Speeds are 22 m/s on major roads and 14 m/s on minor ones, and cars keep right (1.8 m from the centre line).
+- **Vehicles:** each trip is a car, van, lorry, articulated lorry, milk tanker or bus (`MIX`: about three in four are cars). Heavy vehicles drive a little slower and never start local trips from town streets. Their sprites (`ROAD_VEHICLES` in the asset registry) are all drawn at `TRAFFIC_PX_PER_M`, so one icon size fits them all.
 - **Smoothing:** each car's drawn position eases towards its exact lane position over about 3 m of driving, and its heading over about 2.5 m. That rounds corners and makes U-turns into arcs.
 
 ## Day and night (`night.ts`, `loop.ts`)
@@ -126,7 +128,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
   - `night-shade` is a dark blue fill over the world, with opacity 0.68 × darkness.
   - Each light has a threshold `th`. Its opacity is `clamp((darkness − th) / 0.08)`, so **lights come on one by one**: houses at 0.08–0.68, lamps at 0.28–0.40, the farmhouse at 0.15.
   - House lights: 72% of OSM buildings, as a warm glow sized from the footprint area. Street lamps: every 32 m along major and minor roads where town > 0.12 (or > 0.05 on major roads). Farm lights follow your own buildings.
-  - Car lights use the `car-glow` sprite: beams and tail lights centred on the car, at 0.5 m per px.
+  - Vehicle lights use a glow sprite per kind (`car-glow`, `bus-glow`, …, from `vehicleGlow(length)`): beams ahead and tail lights behind, centred on the vehicle, at 0.5 m per px. Each traffic feature names its glow in `glow`.
 - **Sprites dim** to 1 − 0.4 × darkness. Night layers are hidden when darkness is 0, so they cost nothing by day.
 - The toggle lives in the store (`dayNight`, saved in `localStorage` under `open-farming:daynight`). It is on by default, and **N** or the 🌗/☀️ button switches it.
 

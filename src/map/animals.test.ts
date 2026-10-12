@@ -64,6 +64,23 @@ describe('Herds', () => {
     expect(after.slice(0, 8)).toEqual(before.slice(0, 8));
   });
 
+  it('keeps every hive inside the pasture, set down where the player chose', () => {
+    const herds = new Herds(fields);
+    // Near the inner corner of the U, where rows of hives would spill over the edge.
+    const spot = toLonLat(fr, [62, 52]);
+    const hives = { ...herd('b', 'bees', 40), spot: [spot[0], spot[1]] as [number, number] };
+    const feats = herds.step([hives], 0);
+    expect(feats).toHaveLength(40);
+    for (const f of feats) {
+      expect(turf.booleanPointInPolygon(f.geometry.coordinates, U)).toBe(true);
+      expect(turf.distance(f.geometry.coordinates, spot, { units: 'meters' })).toBeLessThan(45);
+    }
+    // Set down somewhere else, they move there.
+    const there = toLonLat(fr, [170, 130]);
+    const moved = herds.step([{ ...hives, spot: [there[0], there[1]] as [number, number] }], 0);
+    for (const f of moved) expect(turf.distance(f.geometry.coordinates, there, { units: 'meters' })).toBeLessThan(45);
+  });
+
   it('places a moved herd afresh and forgets herds that are gone', () => {
     const herds = new Herds(fields);
     herds.step([herd('h1', 'cow', 10)], 0.1);

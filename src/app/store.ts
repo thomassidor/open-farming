@@ -9,12 +9,13 @@ import { DEFAULT_REGION, REGIONS } from '../geo/regions';
 import type { GameHost } from '../host/host';
 import { SPEEDS } from '../host/protocol';
 import type { MapPick, MapView } from '../map/MapView';
+import type { EntryRef } from './encyclopedia';
 
 /** Game hours per real second for each speed setting (the host's clock runs at these). */
 export { SPEEDS };
 export const SPEED_LABELS = ['Pause', 'Calm', 'Normal', 'Fast', 'Very fast'];
 
-export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'rivals' | 'log' | 'settings' | 'saves' | 'about';
+export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'rivals' | 'log' | 'settings' | 'saves' | 'about' | 'encyclopedia';
 
 /** A big moment on screen: new farm levels and nodes learned, gathered into one card. The game waits meanwhile. */
 export interface Celebration {
@@ -80,6 +81,8 @@ interface Store {
   picked: { pick: MapPick; at: [number, number] } | null;
   /** Placement mode: a new building, or moving the building with id `moving`. */
   placing: Placing | null;
+  /** Setting down beehives: the id of the herd of hives being placed on its field. */
+  placingHives: string | null;
   panel: PanelId | null;
   toasts: Toast[];
   /** Reminders that stay on screen until the player deals with them. */
@@ -87,6 +90,8 @@ interface Store {
   /** Day/night cycle: the map darkens after sunset and the lights come on. Remembered per browser. */
   dayNight: boolean;
   celebration: Celebration | null;
+  /** The encyclopedia page last opened; it opens there again. */
+  encyclopediaEntry: EntryRef;
 
   bump(): void;
   /** Use this host for the region's games (or none), following its updates. */
@@ -107,6 +112,8 @@ interface Store {
   notify(msg: string, fieldId?: string): void;
   dismiss(id: number): void;
   setPanel(p: PanelId | null): void;
+  /** Open the encyclopedia, at this entry if given. */
+  openEncyclopedia(entry?: EntryRef): void;
   toggleDayNight(): void;
   /** Show (or add to) the celebration card, pausing the game. */
   celebrate(c: { levels?: number[]; nodes?: string[] }): void;
@@ -126,10 +133,12 @@ interface Store {
   selectField(id: string | null, fly?: boolean): void;
   /** Start, rotate or end placement mode, on the map too. */
   setPlacing(p: Placing | null): void;
+  /** Start or end setting down this farm's herd of beehives `herdId` on its field, on the map too. */
+  setPlacingHives(herdId: string | null): void;
 }
 
 /** UI state that belongs to one game, cleared when a game is opened or closed. */
-const FRESH_UI = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null, celebration: null } as const;
+const FRESH_UI = { selectedFieldId: null, panel: null, placing: null, placingHives: null, picked: null, hover: null, celebration: null } as const;
 
 let toastId = 1;
 /** Stops following the current host's updates. */
@@ -190,11 +199,13 @@ export const useStore = create<Store>((set, get) => ({
   hover: null,
   picked: null,
   placing: null,
+  placingHives: null,
   panel: null,
   toasts: [],
   notices: [],
   dayNight: storedDayNight(),
   celebration: null,
+  encyclopediaEntry: { kind: 'crop', id: 'winterWheat' },
 
   bump: () => set((s) => ({ rev: s.rev + 1 })),
   attachHost(host) {
@@ -257,6 +268,7 @@ export const useStore = create<Store>((set, get) => ({
     set({ celebration: null, speed: get().speed === 0 ? c.resume : get().speed });
   },
   setPanel: (p) => set((s) => ({ panel: s.panel === p ? null : p })),
+  openEncyclopedia: (entry) => set((s) => ({ panel: 'encyclopedia', encyclopediaEntry: entry ?? s.encyclopediaEntry })),
   toggleDayNight() {
     const dayNight = !get().dayNight;
     set({ dayNight });
@@ -306,6 +318,7 @@ export const useStore = create<Store>((set, get) => ({
       set({ ...FRESH_UI, me });
       st.map?.setSelected(null);
       st.map?.setPlacement(null);
+      st.map?.setHivePlacement(null);
       await st.host.open({ state: g });
       set((s) => ({ rev: s.rev + 1 }));
       const home = g.farms[me].homeFieldId;
@@ -323,6 +336,7 @@ export const useStore = create<Store>((set, get) => ({
     void st.host?.close().catch(() => {});
     st.map?.setSelected(null);
     st.map?.setPlacement(null);
+    st.map?.setHivePlacement(null);
   },
   selectField(id, fly = false) {
     set({ selectedFieldId: id });
@@ -331,9 +345,18 @@ export const useStore = create<Store>((set, get) => ({
     if (id && fly) map?.flyToField(id);
   },
   setPlacing(p) {
+    if (p && get().placingHives) get().setPlacingHives(null);
     set({ placing: p });
     if (p) get().map?.setPlacement(p.type, p.rotation, p.moving);
     else get().map?.setPlacement(null);
+  },
+  setPlacingHives(herdId) {
+    const st = get();
+    const h = herdId ? st.game?.farms[st.me]?.herds.find((x) => x.id === herdId) : undefined;
+    const placing = h && h.species === 'bees' && h.location.kind === 'field' ? h : null;
+    if (placing && st.placing) st.setPlacing(null);
+    set({ placingHives: placing?.id ?? null });
+    st.map?.setHivePlacement(placing && { herdId: placing.id, fieldId: placing.location.id, count: placing.count });
   },
 }));
 

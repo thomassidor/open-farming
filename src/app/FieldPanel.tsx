@@ -4,7 +4,7 @@ import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost } from '../sim/ru
 import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
 import { diseaseName, exposed, needsCare, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
 import { effectiveHa, expectedYield, hedgeHa, leavesStraw, stageLabel } from '../sim/crops';
-import { jobBlocker, manureNeeded, quoteJob, type JobOpts } from '../sim/work';
+import { jobBlocker, manureNeeded, missingCrew, quoteJob, type JobOpts } from '../sim/work';
 import { JOB_LABEL } from '../sim/labels';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { fieldLabel } from '../sim/query';
@@ -15,9 +15,10 @@ import { ownerOf, type Farm, type FieldInfo, type FieldState } from '../sim/stat
 import { TEMPER_LABEL } from '../sim/rivals';
 import { RIVAL_COLOURS, cropAsset, patternId } from '../assets';
 import { useGame, useStore, type GameView } from './store';
-import { HerdLine, PastureMeters, PastureNoteLines, SeasonStrip } from './fieldUi';
-import { Choice, ConfirmButton, HERD_HEALTH_OK, LevelBar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
-import { TREE, isUnlocked, unlockedBy } from '../sim/progress';
+import { HerdLine, PastureMeters, PastureNoteLines, QueueList, SeasonStrip } from './fieldUi';
+import { Choice, ConfirmButton, HERD_HEALTH_OK, HoverCard, LevelBar, Section, SoilBar, TextureSwatch, openFarmBook, t1 } from './ui';
+import { AboutLink, CropCard } from './encyclopediaUi';
+import { isUnlocked, unlockedBy } from '../sim/progress';
 
 // Top to bottom the pane follows the order a player thinks in: what is this land,
 // where is it in the season, what can I do next, who grazes it, and finally letting it go.
@@ -154,6 +155,8 @@ function OwnedField({ g, f }: { g: GameView; f: FieldState }) {
           {!f.jobId && <Work g={g} f={f} />}
         </>
       )}
+      {f.jobId && <NextWork g={g} f={f} />}
+      <Queued g={g} f={f} />
       <Soil g={g} f={f} />
       {!pasture && <Grazing g={g} f={f} />}
       <Shelterbelt g={g} f={f} />
@@ -315,6 +318,38 @@ function Work({ g, f }: { g: GameView; f: FieldState }) {
   }
 }
 
+/** While work runs on the field, the step after it can be queued for your own machines: sowing after ploughing, ploughing after the harvest. */
+function NextWork({ g, f }: { g: GameView; f: FieldState }) {
+  const job = f.jobId ? g.farm.jobs[f.jobId] : null;
+  if (!job) return null;
+  const perennial = !!f.crop && !!CROPS[f.crop].perennial;
+  if (job.kind === 'plow') {
+    return (
+      <Section title="After the ploughing">
+        <SowTask g={g} f={f} after />
+      </Section>
+    );
+  }
+  if (job.kind === 'harvest' && !perennial) {
+    return (
+      <Section title="After the harvest">
+        <Task g={g} f={f} kind="plow" after hint="Turns in the stubble once the crop is in." />
+      </Section>
+    );
+  }
+  return null;
+}
+
+/** Work queued on this field for your own machines. */
+function Queued({ g, f }: { g: GameView; f: FieldState }) {
+  if (!g.farm.queue?.some((q) => q.fieldId === f.id)) return null;
+  return (
+    <Section title="Queued for your machines">
+      <QueueList w={g.w} farm={g.farm} fieldId={f.id} />
+    </Section>
+  );
+}
+
 /** Weeds, pests and disease on a growing crop, and what can be done about them. */
 function CropCare({ g, f }: { g: GameView; f: FieldState }) {
   if (!exposed(f)) return null;
@@ -464,39 +499,64 @@ function HarvestTask({ g, f }: { g: GameView; f: FieldState }) {
   );
 }
 
-function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameView; f: FieldState; kind: JobKind; crop?: CropId; opts?: JobOpts; title?: string; hint?: ReactNode; children?: ReactNode }) {
+/**
+ * One piece of field work and the ways to get it done: your own machines, a contractor, or, while
+ * your machines are out, the queue. `after` is work that follows what is under way on the field,
+ * which can only be queued.
+ */
+function Task({ g, f, kind, crop, opts, title, hint, after, children }: { g: GameView; f: FieldState; kind: JobKind; crop?: CropId; opts?: JobOpts; title?: string; hint?: ReactNode; after?: boolean; children?: ReactNode }) {
   const { w, farm } = g;
   const send = useStore((s) => s.send);
   // Each worked out once per render, and the quotes only when the job can go ahead.
-  const blocked = jobBlocker(w, farm, f, kind, crop, opts);
-  const own = blocked ? null : quoteJob(w, farm, f, kind, false, crop, opts);
-  const hire = blocked ? null : quoteJob(w, farm, f, kind, true, crop, opts);
+  const blocked = after ? null : jobBlocker(w, farm, f, kind, crop, opts);
+  const own = blocked || after ? null : quoteJob(w, farm, f, kind, false, crop, opts);
+  const hire = blocked || after ? null : quoteJob(w, farm, f, kind, true, crop, opts);
+  const missing = after ? missingCrew(farm, f, kind, opts) : null;
+  const queued = farm.queue?.some((q) => q.fieldId === f.id && q.kind === kind);
   const hrs = (h: number) => (h < 1 ? 'under 1 h' : `about ${Math.ceil(h)} h`);
   // The game works out the route and the price itself; the command only says what to do.
   const order = (contractor: boolean) => send({ type: 'startJob', fieldId: f.id, kind, contractor, crop: crop ?? null, opts });
+  const queue = () => send({ type: 'queueJob', fieldId: f.id, kind, crop: crop ?? null, opts });
+  const queuedNote = <p className="small">⏳ Waiting in the queue for your own machines.</p>;
   return (
     <div className="task">
       <div className="task-title">{title ?? JOB_LABEL[kind]}</div>
       {hint && <p className="muted small task-hint">{hint}</p>}
       {children}
-      {blocked || !own || !hire ? (
+      {after ? (
+        queued ? (
+          queuedNote
+        ) : missing ? (
+          <p className="muted small">{missing} A contractor can be ordered once the work here is done.</p>
+        ) : (
+          <div className="choices">
+            <Choice label="Queue for own machines" detail="Starts as soon as the work here is done. Paid when it starts." primary onClick={queue} />
+          </div>
+        )
+      ) : blocked || !own || !hire ? (
         <p className="warn small">{blocked}</p>
       ) : (
         <div className="choices">
-          <Choice
-            label="Own machines"
-            detail={own.available ? hrs(own.hours) : own.reason}
-            price={own.available ? formatMoney(own.cost) : undefined}
-            primary={own.available}
-            disabled={!own.available}
-            cost={own.available ? own.cost : undefined}
-            onClick={() => order(false)}
-          />
+          {queued ? (
+            queuedNote
+          ) : own.busy ? (
+            <Choice label="Queue for own machines" detail={`${own.reason} Starts when it is free.`} primary onClick={queue} />
+          ) : (
+            <Choice
+              label="Own machines"
+              detail={own.available ? hrs(own.hours) : own.reason}
+              price={own.available ? formatMoney(own.cost) : undefined}
+              primary={own.available}
+              disabled={!own.available}
+              cost={own.available ? own.cost : undefined}
+              onClick={() => order(false)}
+            />
+          )}
           <Choice
             label="Hire a contractor"
             detail={hrs(hire.hours) + (hire.waitHours ? ` · busy season, starts in ${waitText(hire.waitHours)}` : '')}
             price={formatMoney(hire.cost)}
-            primary={!own.available}
+            primary={!own.available && !own.busy}
             cost={hire.cost}
             onClick={() => order(true)}
           />
@@ -511,7 +571,7 @@ function waitText(h: number): string {
   return h < 20 ? `about ${h} h` : `about ${Math.round(h / 24) || 1} day${Math.round(h / 24) > 1 ? 's' : ''}`;
 }
 
-function SowTask({ g, f }: { g: GameView; f: FieldState }) {
+function SowTask({ g, f, after }: { g: GameView; f: FieldState; after?: boolean }) {
   const { w, farm } = g;
   const doy = toDate(w.hour).dayOfYear;
   // Crops the farm can sow come first, in season before out of season; locked ones last.
@@ -527,33 +587,32 @@ function SowTask({ g, f }: { g: GameView; f: FieldState }) {
   const send = useStore((s) => s.send);
   const remind = (on: boolean) => send({ type: 'setSowReminder', fieldId: f.id, crop, on });
   return (
-    <Task g={g} f={f} kind="sow" crop={crop} title={`Sow ${c.name.toLowerCase()}`}>
+    <Task g={g} f={f} kind="sow" crop={crop} after={after} title={`Sow ${c.name.toLowerCase()}`}>
       <div className="crop-chips">
-        {sorted.map((x) =>
-          isUnlocked(farm, 'crop', x.id) ? (
-            <button
-              key={x.id}
-              className={`chip ${crop === x.id ? 'on' : ''} ${inWindow(doy, x.sowWindow) ? '' : 'off-season'}`}
-              onClick={() => setCrop(x.id)}
-              title={`Sow ${formatWindow(x.sowWindow)}`}
-            >
-              <TextureSwatch id={cropAsset(x.id)} size={12} />
-              {x.name}
-              {(() => {
-                const n = rotationNote(w, f, x.id);
-                return n ? <span className={n.good ? 'good' : 'warn'}>{n.good ? ' ▲' : ' ▼'}</span> : null;
-              })()}
-            </button>
-          ) : (
-            <button key={x.id} className="chip locked" onClick={openFarmBook} title={`Learn ${TREE[unlockedBy('crop', x.id)!].name} in the farm book`}>
-              🔒 {x.name}
-            </button>
-          ),
-        )}
+        {sorted.map((x) => {
+          const n = rotationNote(w, f, x.id);
+          // The card says what the crop is like, and what it would make of this field's rotation.
+          const card = <CropCard id={x.id} ctx={g} extra={n && <p className={`small ${n.good ? 'good' : 'warn'}`}>🔄 Here: {n.text}</p>} />;
+          return (
+            <HoverCard key={x.id} card={card}>
+              {isUnlocked(farm, 'crop', x.id) ? (
+                <button className={`chip ${crop === x.id ? 'on' : ''} ${inWindow(doy, x.sowWindow) ? '' : 'off-season'}`} onClick={() => setCrop(x.id)}>
+                  <TextureSwatch id={cropAsset(x.id)} size={12} />
+                  {x.name}
+                  {n && <span className={n.good ? 'good' : 'warn'}>{n.good ? ' ▲' : ' ▼'}</span>}
+                </button>
+              ) : (
+                <button className="chip locked" onClick={openFarmBook}>
+                  🔒 {x.name}
+                </button>
+              )}
+            </HoverCard>
+          );
+        })}
       </div>
       <p className={`small ${ok ? 'muted' : 'warn'}`}>
         Sow {formatWindow(c.sowWindow)}
-        {ok ? ' · in season now' : ' · out of season, so expect a much smaller harvest'}
+        {ok ? ' · in season now' : ' · out of season, so expect a much smaller harvest'} · <AboutLink entry={{ kind: 'crop', id: crop }} />
       </p>
       {note && <p className={`small ${note.good ? 'good' : 'warn'}`}>🔄 {note.text}</p>}
       {c.cover && <p className="muted small">Not harvested: plough it in before your next crop to feed the soil.</p>}

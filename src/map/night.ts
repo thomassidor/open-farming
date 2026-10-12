@@ -128,7 +128,7 @@ export function addNightLayers(m: MLMap, lat: number, before: string, carsLayer:
       minzoom: 12.5,
       layout: {
         visibility: 'none',
-        'icon-image': 'car-glow',
+        'icon-image': ['get', 'glow'],
         'icon-rotate': ['get', 'bearing'],
         'icon-rotation-alignment': 'map',
         'icon-allow-overlap': true,

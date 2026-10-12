@@ -5,6 +5,7 @@ import { BUILDINGS } from '../sim/data';
 import { dispatchFor } from './dispatch';
 import { validatePlacement, validateWing, wingRoom, wingSpot } from './placement';
 import { fieldHasWater, type Region } from './region';
+import { insideRings } from './polygon';
 import { rivalSeeds } from './rivals';
 
 const cache = new WeakMap<Region, ApplyContext>();
@@ -48,6 +49,10 @@ function makeContext(region: Region): ApplyContext {
       // A moving farmhouse and its wings are not in their own way.
       const others = moving ? farm.buildings.filter((b) => b.id !== moving && !b.wing) : farm.buildings;
       return wingRoom(region, others, house);
+    },
+    inField(fieldId, lon, lat) {
+      const f = region.feature.get(fieldId);
+      return !!f && insideRings([lon, lat], f.geometry.coordinates);
     },
     rivalSeeds: (homeFieldId, n, seed) => rivalSeeds(region, homeFieldId, n, seed),
   };
