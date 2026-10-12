@@ -1,28 +1,19 @@
 import {
-  BEEF_CALVING_RATE,
-  ORGANIC,
   BUILDINGS,
-  CALF_PRICE,
-  CALVES_KEPT,
-  DAIRY_COST_PER_LITRE,
   ECONOMY,
-  EGGS,
-  GOAT_MILK,
   GRAIN_FEED,
   HONEY,
-  MILK_PER_COW_PER_DAY,
-  MILK_PRICE,
+  ORGANIC,
   PASTURE_AU_PER_HA,
   PASTURE_MANURE_N_PER_T,
   ROUGHAGE,
   SILAGE_MILK_BONUS,
   SPECIES,
-  WEANER_PRICE,
-  WOOL_PER_SHEEP,
-  WOOL_PRICE,
+  WINTER_SHELTER,
   type Species,
+  type SpeciesDef,
 } from './data';
-import type { GameDate } from './calendar';
+import { monthName, type GameDate } from './calendar';
 import { addMoney, formatMoney, organicStatus, price } from './economy';
 import { addNitrogen, effectiveHa, flowerHa } from './crops';
 import { rand } from './rng';
@@ -77,16 +68,13 @@ export function isWinterGrazing(month: number): boolean {
 /** True if a herd has shelter: it is housed, or there is a cowshed or barn on its field. */
 export function sheltered(s: GameState, h: Herd): boolean {
   if (h.location.kind === 'building') return true;
-  return s.buildings.some((b) => b.fieldId === h.location.id && (b.type === 'cowshed' || b.type === 'barn'));
+  return s.buildings.some((b) => b.fieldId === h.location.id && WINTER_SHELTER.includes(b.type));
 }
 
-/** Dairy cows out in winter with no shelter give less milk (and, on Challenging, lose condition). */
+/** Dairy cows and goats out in winter with no shelter give less milk (and, on Challenging, lose condition). */
 export function winterExposed(s: GameState, h: Herd, month: number): boolean {
-  return (h.species === 'cow' || h.species === 'goat') && isWinterGrazing(month) && !sheltered(s, h);
+  return !!SPECIES[h.species].winterShelter && isWinterGrazing(month) && !sheltered(s, h);
 }
-
-/** Species that graze the grass down; pigs root, hens peck and bees fly, so they are fed instead. */
-const GRAZERS = new Set<Species>(['cow', 'beef', 'sheep', 'goat']);
 
 /**
  * Take feed (or bedding) from storage and buy the rest, as far as the money goes. Returns the
@@ -146,7 +134,7 @@ export function dailyAnimals(s: GameState, d: GameDate) {
   // Grazing: each pasture's grass is eaten in proportion to stocking.
   const grazed = new Set<string>();
   for (const f of Object.values(s.fields)) {
-    const herds = herdsAt(s, 'field', f.id).filter((h) => GRAZERS.has(h.species));
+    const herds = herdsAt(s, 'field', f.id).filter((h) => SPECIES[h.species].grazes);
     if (!herds.length) continue;
     if (f.status === 'grass' && f.growth > 0.08) {
       const eat = (0.02 * animalUnits(herds)) / (effectiveHa(s, f) * PASTURE_AU_PER_HA);
@@ -162,10 +150,10 @@ export function dailyAnimals(s: GameState, d: GameDate) {
     const housed = h.location.kind === 'building';
     let fed = 1;
     let silage = 0;
-    // Pigs never graze fully: half rations outdoors, full rations indoors. Free-range hens find
-    // a little for themselves, and bees find all of theirs.
+    // Grazers on grass need nothing more. Out on a field, pigs root for half their ration and
+    // free-range hens find a little for themselves; bees find all of theirs.
     const outdoors = h.location.kind === 'field';
-    const share = grazed.has(h.id) || sp.feed === 'none' ? 0 : outdoors && h.species === 'pig' ? 0.5 : outdoors && h.species === 'hen' ? 0.7 : 1;
+    const share = grazed.has(h.id) || sp.feed === 'none' ? 0 : outdoors ? (sp.outdoorFeedShare ?? 1) : 1;
     if (share > 0 && sp.feed !== 'none') ({ fed, silage } = feed(s, sp.feed, h.count * sp.feedPerDay * share));
     if (fed > 0.999) h.health = Math.min(1, h.health + 0.01);
     else {
@@ -190,81 +178,11 @@ export function dailyAnimals(s: GameState, d: GameDate) {
       if (f) addNitrogen(f, (muck * PASTURE_MANURE_N_PER_T) / effectiveHa(s, f));
     }
 
-    // Production
-    const organicPremium = organicStatus(s) === 'certified' ? ORGANIC.milkPremium : 1;
-    // Cows and goats milk better on maize silage than on hay alone.
-    const silageBoost = 1 + SILAGE_MILK_BONUS * silage;
-    if (h.species === 'cow') {
-      const milkFactor = (exposed ? 1 - t.winterMilkLoss : 1) * organicPremium * silageBoost;
-      addMoney(s, h.count * MILK_PER_COW_PER_DAY * MILK_PRICE * h.health * milkFactor, 'Milk');
-      addMoney(s, -h.count * MILK_PER_COW_PER_DAY * DAIRY_COST_PER_LITRE, 'Dairy costs');
-    }
-    if (h.species === 'goat') {
-      const milkFactor = (exposed ? 1 - t.winterMilkLoss : 1) * organicPremium * silageBoost;
-      addMoney(s, h.count * GOAT_MILK.perDay * GOAT_MILK.price * h.health * milkFactor, 'Goat milk');
-      addMoney(s, -h.count * GOAT_MILK.perDay * GOAT_MILK.costPerLitre, 'Goat dairy costs');
-    }
-    if (h.species === 'hen') {
-      // Free-range eggs fetch more than barn eggs.
-      const eggs = h.count * EGGS.perHenPerDay * h.health;
-      addMoney(s, eggs * EGGS.price * (outdoors ? EGGS.freeRange : 1) * organicPremium, 'Eggs');
-      addMoney(s, -eggs * EGGS.costPerEgg, 'Egg costs');
-    }
+    if (sp.produce) dailyProduce(s, h, sp, exposed, silage);
     if (h.species === 'bees') bees(s, h, d);
-    if (h.species === 'sheep' && d.month === 6 && d.day === 1) {
-      const income = h.count * WOOL_PER_SHEEP * WOOL_PRICE * h.health;
-      addMoney(s, income, 'Wool');
-      log(s, `Sheep shorn: ${Math.round(h.count * WOOL_PER_SHEEP)} kg of wool sold.`, 'money');
-    }
-
-    // Beef: calves at foot from April, weaned and sold in October.
-    if (h.species === 'beef') {
-      if (d.month === 4 && d.day === 1) {
-        h.calves = Math.floor(h.count * BEEF_CALVING_RATE * h.health + rand(s));
-        if (h.calves > 0) log(s, `${h.calves} beef calves born. They stay with their mothers until October.`, 'good');
-      }
-      if (d.month === 10 && d.day === 1 && (h.calves ?? 0) > 0) {
-        const income = h.calves! * WEANER_PRICE * s.livestockDrift * (0.6 + 0.4 * h.health);
-        addMoney(s, income, 'Livestock');
-        log(s, `${h.calves} weaned calves sold for ${formatMoney(income)}.`, 'money');
-        h.calves = 0;
-      }
-    }
-
-    // Births: calves, lambs and kids in April, piglets all year.
-    let born = 0;
-    if (d.month === 4 && d.day === 1 && (h.species === 'cow' || h.species === 'sheep' || h.species === 'goat')) {
-      const rate = h.species === 'cow' ? 0.85 : h.species === 'goat' ? GOAT_MILK.kidsPerGoat : 1.5;
-      born = Math.floor(h.count * rate * h.health + rand(s));
-    } else if (h.species === 'pig') {
-      h.birthAcc += h.count * 0.012 * h.health;
-      born = Math.floor(h.birthAcc);
-      h.birthAcc -= born;
-    }
-    if (born > 0 && h.species === 'cow') {
-      const kept = Math.min(Math.round(born * CALVES_KEPT), spaceFor(s, 'cow', h.location));
-      const sold = born - kept;
-      h.count += kept;
-      addMoney(s, sold * CALF_PRICE, 'Livestock');
-      log(s, `${born} calves born: ${kept} heifers join the herd, ${sold} sold for ${formatMoney(sold * CALF_PRICE)}.`, 'good');
-      born = 0;
-    }
-    if (born > 0 && h.species === 'goat') {
-      const kept = Math.min(Math.round(born * GOAT_MILK.kidsKept), spaceFor(s, 'goat', h.location));
-      const sold = born - kept;
-      const income = sold * GOAT_MILK.kidPrice * s.livestockDrift;
-      h.count += kept;
-      addMoney(s, income, 'Livestock');
-      log(s, `${born} kids born: ${kept} stay in the herd, ${sold} sold for ${formatMoney(income)}.`, 'good');
-      born = 0;
-    }
-    if (born > 0) {
-      born = Math.min(born, spaceFor(s, h.species, h.location));
-      if (born > 0) {
-        h.count += born;
-        log(s, `${born} ${h.species === 'sheep' ? 'lambs' : 'piglets'} born!`, 'good');
-      }
-    }
+    if (sp.wool && d.month === sp.wool.month && d.day === 1) shear(s, h, sp);
+    if (sp.weaners) weaners(s, h, sp, d);
+    if (sp.births) births(s, h, sp, d);
   }
 
   if (manureMade > 0) {
@@ -273,5 +191,72 @@ export function dailyAnimals(s: GameState, d: GameDate) {
       log(s, cap > 0 ? 'The manure store is full. Spread some on your fields, or build a cowshed or pigsty for more room.' : 'You have nowhere to keep manure. A cowshed or pigsty has a slurry store.', 'warn');
     }
     s.manure = Math.min(cap, s.manure + manureMade);
+  }
+}
+
+/** A day's milk or eggs sold, less their running costs. */
+function dailyProduce(s: GameState, h: Herd, sp: SpeciesDef, exposed: boolean, silage: number) {
+  const p = sp.produce!;
+  const organicPremium = organicStatus(s) === 'certified' ? ORGANIC.milkPremium : 1;
+  if (p.milk) {
+    // Milk better on maize silage than on hay alone, and less out in the cold.
+    const silageBoost = 1 + SILAGE_MILK_BONUS * silage;
+    const milkFactor = (exposed ? 1 - tuning(s).winterMilkLoss : 1) * organicPremium * silageBoost;
+    addMoney(s, h.count * p.perDay * p.price * h.health * milkFactor, p.income);
+    addMoney(s, -h.count * p.perDay * p.costPerUnit, p.costs);
+  } else {
+    const made = h.count * p.perDay * h.health;
+    const outdoors = h.location.kind === 'field';
+    addMoney(s, made * p.price * (outdoors ? (p.outdoorPremium ?? 1) : 1) * organicPremium, p.income);
+    addMoney(s, -made * p.costPerUnit, p.costs);
+  }
+}
+
+/** Shearing day: the year's wool is sold. */
+function shear(s: GameState, h: Herd, sp: SpeciesDef) {
+  const w = sp.wool!;
+  addMoney(s, h.count * w.kgPerHead * w.price * h.health, 'Wool');
+  log(s, `${sp.name} shorn: ${Math.round(h.count * w.kgPerHead)} kg of wool sold.`, 'money');
+}
+
+/** Suckler cows: calves at foot in spring, weaned and sold in the autumn. */
+function weaners(s: GameState, h: Herd, sp: SpeciesDef, d: GameDate) {
+  const w = sp.weaners!;
+  if (d.month === w.month && d.day === 1) {
+    h.calves = Math.floor(h.count * w.rate * h.health + rand(s));
+    if (h.calves > 0) log(s, `${h.calves} beef calves born. They stay with their mothers until ${monthName(w.weanMonth)}.`, 'good');
+  }
+  if (d.month === w.weanMonth && d.day === 1 && (h.calves ?? 0) > 0) {
+    const income = h.calves! * w.price * s.livestockDrift * (0.6 + 0.4 * h.health);
+    addMoney(s, income, 'Livestock');
+    log(s, `${h.calves} weaned calves sold for ${formatMoney(income)}.`, 'money');
+    h.calves = 0;
+  }
+}
+
+/** Young born today: in their season (calves, lambs, kids) or a trickle all year (piglets). */
+function births(s: GameState, h: Herd, sp: SpeciesDef, d: GameDate) {
+  const b = sp.births!;
+  let born = 0;
+  if (b.month === undefined) {
+    h.birthAcc += h.count * b.rate * h.health;
+    born = Math.floor(h.birthAcc);
+    h.birthAcc -= born;
+  } else if (d.month === b.month && d.day === 1) born = Math.floor(h.count * b.rate * h.health + rand(s));
+  if (born <= 0) return;
+  if (b.keptShare !== undefined) {
+    // Most are sold young; a share stays on in the herd.
+    const kept = Math.min(Math.round(born * b.keptShare), spaceFor(s, h.species, h.location));
+    const sold = born - kept;
+    const income = sold * b.youngPrice! * (b.marketPrice ? s.livestockDrift : 1);
+    h.count += kept;
+    addMoney(s, income, 'Livestock');
+    log(s, `${born} ${b.young} born: ${kept} ${b.stay}, ${sold} sold for ${formatMoney(income)}.`, 'good');
+    return;
+  }
+  born = Math.min(born, spaceFor(s, h.species, h.location));
+  if (born > 0) {
+    h.count += born;
+    log(s, `${born} ${b.young} born!`, 'good');
   }
 }

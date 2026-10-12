@@ -11,7 +11,7 @@ import { OFFER_DAYS } from './contracts';
 import { goalEvent } from './goals';
 import { CATEGORY_GROUPS, WEEKS_KEPT, playerNetWorth, sampleFinance, statement, yearResult } from './finance';
 import { inWindow, monthIndex, toDate } from './calendar';
-import { AREA_PAYMENT_PER_HA, COMMODITIES, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WEANER_PRICE, WET_SOIL } from './data';
+import { AREA_PAYMENT_PER_HA, COMMODITIES, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WET_SOIL } from './data';
 import { manureCapacity, spaceFor } from './animals';
 import { deserialize, serialize } from '../save/persistence';
 import { checkMilestones, learnNode, unlockAll, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
@@ -449,7 +449,7 @@ describe('livestock and crops', () => {
     const before = s.ledger[1]['Livestock'];
     tickHours(s, 24 * 185); // past 1 October
     expect(h.calves).toBe(0);
-    expect(s.ledger[1]['Livestock'] - before).toBeGreaterThan(4 * WEANER_PRICE * 0.6);
+    expect(s.ledger[1]['Livestock'] - before).toBeGreaterThan(4 * SPECIES.beef.weaners!.price * 0.6);
   });
 });
 

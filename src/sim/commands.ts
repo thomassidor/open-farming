@@ -1,5 +1,5 @@
 // Player actions. Each returns an error message, or null on success.
-import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, WEANER_PRICE, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
+import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
 import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
 import { herdsAt, spaceFor } from './animals';
@@ -247,7 +247,7 @@ export function sellAnimals(s: GameState, herdId: string, count: number): string
   h.count -= n;
   if (h.count <= 0) {
     // Calves go with their mothers, sold young at a lower price.
-    if (h.calves) addMoney(s, h.calves * WEANER_PRICE * 0.6 * s.livestockDrift, 'Livestock');
+    if (h.calves) addMoney(s, h.calves * SPECIES[h.species].weaners!.price * 0.6 * s.livestockDrift, 'Livestock');
     s.herds = s.herds.filter((x) => x !== h);
   }
   log(s, `Sold ${n} ${n === 1 ? SPECIES[h.species].name.toLowerCase() : SPECIES[h.species].plural.toLowerCase()}.`, 'money');
