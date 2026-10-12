@@ -162,7 +162,8 @@ try {
   await page.getByRole('button', { name: /Start a new farm/ }).click();
   await page.getByRole('button', { name: /Choose your home field/ }).click();
   await page.waitForFunction(() => window.__of.getState().game, null, { timeout: 60_000 });
-  check('start screen loads the fields and opens a new game', !!(await page.evaluate(() => __of.getState().region && __of.getState().map)));
+  // Return a boolean: handing the MapView itself back makes Playwright serialize the whole map, which never finishes.
+  check('start screen loads the fields and opens a new game', await page.evaluate(() => !!(__of.getState().region && __of.getState().map)));
   const hostKind = await page.evaluate(() => __of.getState().host?.kind ?? 'none');
   console.log(`     game host: ${hostKind}`);
 
