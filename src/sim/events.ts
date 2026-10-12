@@ -133,16 +133,4 @@ function happenings(s: GameState): Happening[] {
   ];
 }
 
-/** Player-facing line for an active offer, for the panels. */
-export function offerText(s: GameState, o: Offer): string {
-  const days = Math.max(1, Math.ceil((o.until - s.hour) / DAY));
-  const left = `${days} day${days > 1 ? 's' : ''} left`;
-  switch (o.kind) {
-    case 'land':
-      return `🏡 Land sells for ${Math.round((o.discount ?? 0) * 100)}% less · ${left}`;
-    case 'machines':
-      return `🚜 ${Math.round((o.discount ?? 0) * 100)}% off machines · ${left}`;
-    case 'buyer':
-      return `🤝 ${COMMODITIES[o.commodity!].name}: ${Math.round((o.premium ?? 0) * 100)}% over market · ${left}`;
-  }
-}
+export { offerText } from './labels';

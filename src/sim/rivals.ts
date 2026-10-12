@@ -26,7 +26,6 @@ export interface RivalSeed {
 export const MAX_RIVALS = 4;
 export const RIVAL_NAMES = ['Østergaard', 'Bakkegården', 'Skovlyst', 'Lindholm'];
 const TEMPERS: Temper[] = ['steady', 'careful', 'bold', 'steady'];
-export const TEMPER_LABEL: Record<Temper, string> = { careful: 'careful', steady: 'steady', bold: 'bold' };
 
 /** Net-worth targets offered on the start screen. */
 export const RACE_TARGETS = [5_000_000, 10_000_000, 20_000_000];
@@ -342,3 +341,5 @@ export function checkRace(s: GameState) {
   if (top.id === 'player') log(s, `Your farm is worth ${target}, the first in the parish to get there. Well farmed!`, 'reminder');
   else log(s, `${top.name} is the first farm worth ${target}. The race is theirs, but there's still plenty of farming to do.`, 'reminder');
 }
+
+export { TEMPER_LABEL } from './labels';

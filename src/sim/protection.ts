@@ -80,13 +80,6 @@ export function diseaseName(crop: CropId): string {
   return c.diseaseName ?? (c.family === 'cereal' ? 'mildew' : 'leaf disease');
 }
 
-/** A calm word for a pressure level. */
-export function pressureLabel(x: number): string {
-  if (x < 0.08) return 'None';
-  if (x < 0.25) return 'A few';
-  if (x < 0.5) return 'Some';
-  return 'Troublesome';
-}
 
 /** Once a day: weeds grow until the crop closes over them, pests break out in warm weather, disease spreads in the damp. */
 export function dailyPressure(s: GameState, d: GameDate) {
@@ -166,3 +159,5 @@ export function applySpray(f: FieldState, product: SprayProduct) {
 export function applyHoeing(f: FieldState) {
   f.weeds *= HOEING.leaves;
 }
+
+export { pressureLabel } from './labels';

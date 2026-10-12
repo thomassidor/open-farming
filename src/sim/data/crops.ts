@@ -86,6 +86,9 @@ export const GRASS = {
   plowedInN: 0.1,
 };
 
+/** Growth (exclusive) at which a crop with a `bloom` colour is in flower: shared by the diary and the field textures. */
+export const BLOOM = { from: 0.45, to: 0.65 };
+
 /** A ripe crop left standing: after `spoilAfterDays` it loses health daily, down to `spoiltHealth`. */
 export const RIPE = { spoilAfterDays: 21, spoilPerDay: 0.012, spoiltHealth: 0.35 };
 
