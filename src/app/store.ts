@@ -91,6 +91,11 @@ interface Store {
    * changes nothing; success re-renders at once (the change has arrived by then). Resolves to whether it was done.
    */
   send(cmd: Command): Promise<boolean>;
+  /**
+   * Development: run `fn(state, arg, kit)` on the host's live game (see `GameHost.debug`) and show
+   * the change at once. Resolves to `fn`'s result.
+   */
+  debug(fn: (s: GameState, arg: any, kit: any) => unknown, arg?: unknown): Promise<unknown>;
   /** This session's commands as a replay record (for bug reports), or null without a game. */
   replay(): Promise<ReplayRecord | null>;
   toast(msg: string, kind?: Toast['kind']): void;
@@ -208,6 +213,13 @@ export const useStore = create<Store>((set, get) => ({
     // The change arrived before the answer: show it at once.
     set((s) => ({ game: host.game, rev: s.rev + 1 }));
     return true;
+  },
+  async debug(fn, arg) {
+    const host = get().host;
+    if (!host) return undefined;
+    const value = await host.debug(fn, arg);
+    set((s) => ({ game: host.game, rev: s.rev + 1 }));
+    return value;
   },
   async replay() {
     const r = await get().host?.replay();
@@ -384,9 +396,9 @@ if (import.meta.env.DEV) {
       },
       /** Check that this page's copy of the game equals the host's (pause first, or it may be an update behind). */
       async mirror() {
-        const { host, game } = useStore.getState();
+        const host = useStore.getState().host;
         const s = await host?.snapshot();
-        return !!s && JSON.stringify(s) === JSON.stringify(game);
+        return !!s && JSON.stringify(s) === JSON.stringify(host?.game);
       },
     };
   });
