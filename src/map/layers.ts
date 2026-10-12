@@ -4,6 +4,7 @@ import type { Map as MLMap } from 'maplibre-gl';
 import { PUBLIC_ROADS } from '../geo/roadKinds';
 import { BUILDING_PX_PER_M, CAR_GLOW, RIVAL_COLOURS } from '../assets';
 import { addNightLayers } from './night';
+import { OUTSIDE_DIM } from './outside';
 import { CAR_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
 
 /** Layers of sprites that dim at night. */
@@ -16,6 +17,8 @@ const ROAD_STOPS: Stops = [
 ];
 /** Car sprites: 4.5 m long over 20 px. */
 const CAR_METRES_PER_PX = 4.5 / 20;
+/** Fields over the start budget while choosing a home; the pick banner's swatch matches it. */
+const OVER_BUDGET = '#d2352a';
 
 /** Add every layer above the imagery; `lat` is the region's latitude, for true-size scaling. */
 export function addLayers(m: MLMap, lat: number) {
@@ -30,17 +33,24 @@ export function addLayers(m: MLMap, lat: number) {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': '#f5f1e6', 'line-opacity': 0.18, 'line-width': metresExpr(lat, 6, ROAD_STOPS, 0.5) as any },
   });
+  // Beyond the round map: dimmed, more so while choosing a home field (MapView.setPicking).
+  m.addLayer({
+    id: 'outside',
+    type: 'fill',
+    source: 'outside',
+    paint: { 'fill-color': '#1d1a16', 'fill-opacity': OUTSIDE_DIM.play, 'fill-opacity-transition': { duration: 400, delay: 0 } },
+  });
   m.addLayer({
     id: 'fields-hit',
     type: 'fill',
     source: 'fields',
     paint: {
-      // While choosing a home, fields over the start budget are shaded.
-      'fill-color': ['case', ['boolean', ['feature-state', 'over'], false], '#1d1a16', '#ffffff'],
+      // While choosing a home, fields over the start budget are shaded red, which reads on any crop or soil colour.
+      'fill-color': ['case', ['boolean', ['feature-state', 'over'], false], OVER_BUDGET, '#ffffff'],
       'fill-opacity': [
         'case',
         ['boolean', ['feature-state', 'over'], false],
-        0.45,
+        0.42,
         ['boolean', ['feature-state', 'hover'], false],
         0.12,
         0.01,

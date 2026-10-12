@@ -23,7 +23,7 @@ describe('dispatch', () => {
   it('routes contractors to every field in a sensible time', () => {
     const s = newGame('kirke-hyllinge', 1);
     const hours: number[] = [];
-    for (const id of ['f0', 'f31', 'f62', 'f144', 'f200', 'f300']) {
+    for (const id of ['f10', 'f31', 'f62', 'f144', 'f200', 'f300', 'f400']) {
       const trip = d.plan(s.farms.p1, id, true)!;
       expect(trip).not.toBeNull();
       const r = d.route(trip.from, id)!;

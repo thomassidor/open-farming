@@ -777,62 +777,314 @@ select {
 }
 
 /* ---------- overlays ---------- */
-.modal-backdrop {
+/* The start screen: a sheet down the left, leaving the chosen place visible on the map. */
+.start-shade {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at center, rgba(20, 25, 15, 0.25), rgba(20, 25, 15, 0.6));
-  padding: 16px;
+  z-index: 3; /* above the map's controls */
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(20, 25, 15, 0.45), rgba(20, 25, 15, 0.1) 560px, rgba(20, 25, 15, 0));
 }
-.modal {
+.start-sheet {
+  pointer-events: auto;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 420px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
   background: var(--paper);
   border-radius: 18px;
+  border-top: 4px solid var(--green);
   box-shadow: var(--shadow);
-  padding: 28px;
-  max-width: 480px;
-  width: 100%;
+  padding: 22px 22px 18px;
 }
-.start {
-  text-align: center;
+.start-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.start-art {
-  font-size: 48px;
+.start-brand .start-art {
+  font-size: 40px;
+  line-height: 1;
 }
-.start h1 {
-  font-size: 32px;
-  margin: 4px 0 8px;
+.start-brand h1 {
+  font-size: 28px;
 }
-.lead {
+.start-brand p,
+.start-lead {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.start-lead {
   color: #4e4638;
   line-height: 1.5;
+  margin: 0;
+}
+.start-wait {
+  color: var(--muted);
 }
 .start-actions {
   display: grid;
   gap: 8px;
-  margin: 18px 0 12px;
 }
-.start-saves {
+.start-saves h3 {
+  margin-top: 0;
+}
+.start-save {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 8px 12px;
+  margin-bottom: 6px;
   text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
 }
+.start-save:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.start-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.start-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.start-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 -4px -8px;
+}
+.start-head h2 {
+  font-size: 22px;
+}
+.start-step h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.start-num {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 11.5px;
+  letter-spacing: 0;
+}
+.start-places,
+.start-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.start-option {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 11px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.start-option span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.start-option:hover {
+  border-color: var(--accent);
+}
+.start-option.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: #fff1dc;
+}
+.start-sub {
+  margin: 10px 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.start-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.start-go {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+}
+.start-go p {
+  margin: 0;
+}
+.start-go .btn.big {
+  align-items: center;
+}
+/* One choice from a short row of joined buttons. */
+.segmented {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 2px;
+  gap: 2px;
+}
+.segmented button {
+  flex: 1;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  padding: 6px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.segmented button:hover {
+  background: #fbf3e4;
+}
+.segmented button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  /* Phones: the sheet takes the screen, minus a strip of map at the top. */
+  .start-shade {
+    background: rgba(20, 25, 15, 0.25);
+  }
+  .start-sheet {
+    top: 56px;
+    left: 8px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100% - 64px);
+    padding: 18px 16px 14px;
+  }
+}
+/* Choosing a home field: instructions top left, the chosen field's card top right. */
 .pick-banner {
   position: absolute;
   top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--paper);
-  padding: 10px 18px;
-  border-radius: 999px;
-  box-shadow: var(--shadow);
+  left: 12px;
+  width: 420px;
   max-width: calc(100vw - 24px);
-  text-align: center;
+  box-sizing: border-box;
+  background: var(--paper);
+  padding: 14px 18px 12px;
+  border-radius: 14px;
+  border-top: 4px solid var(--green);
+  box-shadow: var(--shadow);
+}
+.pick-banner h2 {
+  margin: 2px 0 2px;
+  font-size: 20px;
+}
+.pick-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -4px -8px 0 0;
+}
+.pick-step {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--green);
+}
+.pick-lead {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+.pick-budget {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pick-sum {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pick-sum small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.pick-sum.total {
+  border-color: var(--green);
+  background: #eef5e8;
+}
+.pick-op {
+  color: var(--muted);
+}
+.pick-tip {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pick-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: rgba(210, 53, 42, 0.6); /* OVER_BUDGET in map/layers.ts */
+  transform: translateY(2px);
 }
 .pick-card {
   position: absolute;
   right: 12px;
-  top: 70px;
+  top: 12px;
   width: 320px;
   padding: 16px;
+}
+@media (max-width: 800px) {
+  /* Too narrow for both side by side: the field card moves to the bottom. */
+  .pick-card {
+    top: auto;
+    bottom: 44px; /* above the map's attribution */
+    left: 12px;
+    width: auto;
+  }
+}
+@media (max-width: 480px) {
+  .pick-budget {
+    gap: 4px;
+  }
+  .pick-sum {
+    padding: 4px 7px;
+    font-size: 13px;
+  }
 }
 .hovertip {
   position: absolute;
@@ -934,7 +1186,6 @@ select {
   padding: 8px 12px;
   white-space: nowrap;
 }
-.loading,
 .fatal {
   position: absolute;
   top: 50%;
@@ -1105,18 +1356,6 @@ select {
   margin-right: 4px;
 }
 
-.difficulty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 10px 0 4px;
-}
-.difficulty .muted {
-  flex-basis: 100%;
-  text-align: center;
-}
 
 .sparkline {
   vertical-align: middle;

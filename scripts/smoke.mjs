@@ -158,6 +158,7 @@ try {
   await page.evaluate(() => __of.setState({ dayNight: false }));
   // Fresh browser profile, so no autosave: start a new farm from the start screen.
   await page.getByRole('button', { name: /Start a new farm/ }).click();
+  await page.getByRole('button', { name: /Choose your home field/ }).click();
   await page.waitForFunction(() => window.__of.getState().game);
   check('start screen opens a new game', true);
 

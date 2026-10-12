@@ -12,8 +12,11 @@ export interface FieldProps {
 export interface RegionData {
   id: string;
   name: string;
+  /** `[w, s, e, n]` around everything kept: the circle and the border fields that reach past it. */
   bbox: [number, number, number, number];
   center: [number, number];
+  /** Radius of the round map around `center`; a field is in it when a point inside it is. */
+  radiusM: number;
   attribution: string;
   fields: FeatureCollection<Polygon, FieldProps>;
   roads: FeatureCollection<LineString, { kind: string; name: string | null }>;

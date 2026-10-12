@@ -5,13 +5,17 @@ import { landPrice, startBudget } from '../sim/economy';
 import { PLAYER, newGame, npcFarms } from '../sim/state';
 import { regionContext } from './context';
 import { fieldPath, pathPoint } from './fieldLanes';
+import { validatePlacement } from './placement';
 import { regionFromData } from './region';
 
 const region = regionFromData(JSON.parse(readFileSync('public/data/regions/kirke-hyllinge.json', 'utf8')));
 const ctx = regionContext(region);
-/** An affordable home field and a point well inside it. */
-const home = [...region.info.values()].find((f) => f.ha > 3 && landPrice(f.ha, f.soil) <= startBudget())!;
-const [lon, lat] = pathPoint(fieldPath(region.feature.get(home.id)!.geometry), 0.5).pos;
+/** An affordable home field, and a point inside it where a farmhouse fits. */
+const midpoint = (id: string) => pathPoint(fieldPath(region.feature.get(id)!.geometry), 0.5).pos;
+const home = [...region.info.values()].find(
+  (f) => f.ha > 3 && landPrice(f.ha, f.soil) <= startBudget() && 'fieldId' in validatePlacement(region, [f.id], [], 'farmhouse', ...midpoint(f.id), 0),
+)!;
+const [lon, lat] = midpoint(home.id);
 
 function started() {
   const s = newGame(region.id, 3);

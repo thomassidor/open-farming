@@ -15,6 +15,7 @@ import { buildingDensity } from '../geo/density';
 import { MAP_PIXEL_RATIO, directedPattern, mapAssetIds, mapImage, patternDir, patternId } from '../assets';
 import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
+import { OUTSIDE_DIM, outsideMask } from './outside';
 import { farmLights, houseLights, setDarkness, streetLamps } from './night';
 import { Herds } from './animals';
 import { Machines } from './machines';
@@ -120,6 +121,7 @@ export class MapView {
 
     m.addSource('fields', { type: 'geojson', data: this.region.fields });
     m.addSource('roads', { type: 'geojson', data: this.region.roads });
+    m.addSource('outside', { type: 'geojson', data: outsideMask(this.region) });
     m.addSource('farm', { type: 'geojson', data: EMPTY });
     m.addSource('work', { type: 'geojson', data: EMPTY });
     m.addSource('farm-buildings', { type: 'geojson', data: EMPTY });
@@ -176,6 +178,11 @@ export class MapView {
     for (const f of this.region.info.values()) {
       this.map.setFeatureState({ source: 'fields', id: numericId(f.id) }, { over: budget !== null && landPrice(f.ha, f.soil) > budget });
     }
+  }
+
+  /** Dim the land beyond the round map more while choosing a home field, where none of it can be picked. */
+  setPicking(on: boolean) {
+    if (this.map.getLayer('outside')) this.map.setPaintProperty('outside', 'fill-opacity', on ? OUTSIDE_DIM.picking : OUTSIDE_DIM.play);
   }
 
   flyToField(fieldId: string) {

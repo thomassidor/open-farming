@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
 import { landPrice, formatMoney, startBudget } from '../sim/economy';
 import { DIFFICULTY, ECONOMY, type Difficulty } from '../sim/data';
-import { AUTOSAVE, importSave, listSaves, loadGame, type SaveMeta } from '../save/persistence';
+import { AUTOSAVE, importSave, listSaves, loadGame, opensOnThisMap, type SaveMeta } from '../save/persistence';
 import { formatShortDate } from '../sim/calendar';
 import { REGIONS } from '../geo/regions';
 import { useStore } from './store';
@@ -14,20 +14,69 @@ function placeName(meta: SaveMeta): string {
   return REGIONS[meta.regionId ?? 'kirke-hyllinge']?.name ?? meta.regionId ?? '';
 }
 
+/** The choices for a new farm, kept while the map reloads for another place. */
+interface Setup {
+  difficulty: Difficulty;
+  rivals: number;
+  target: number;
+}
+
+/**
+ * Everything before the farm has a home field: the title menu, setting up a new farm and choosing the home
+ * field. It stays mounted while the map reloads for another place, so the choices made here survive that.
+ */
 export function StartScreen() {
   const game = useStore((s) => s.game);
   const me = useStore((s) => s.me);
-  const region = useStore((s) => s.region)!;
-  const [saves, setSaves] = useState<SaveMeta[]>([]);
-  const [difficulty, setDifficulty] = useState<Difficulty>('cozy');
-  const [rivals, setRivals] = useState(2);
-  const [target, setTarget] = useState(DEFAULT_RACE_TARGET);
+  const pending = useStore((s) => s.pendingGame);
+  const [view, setView] = useState<'menu' | 'setup'>('menu');
+  const [setup, setSetup] = useState<Setup>({ difficulty: 'cozy', rivals: 2, target: DEFAULT_RACE_TARGET });
+
+  if (pending) return <Opening name={REGIONS[pending.world.regionId]?.name ?? pending.world.regionId} />;
+  if (game && !game.farms[me]?.homeFieldId) return <PickHome rivals={setup.rivals} target={setup.target} />;
+  return (
+    <div className="start-shade">
+      <div className="start-sheet">{view === 'menu' ? <Menu onNew={() => setView('setup')} /> : <NewFarm setup={setup} onChange={setSetup} onBack={() => setView('menu')} />}</div>
+    </div>
+  );
+}
+
+/** Opening a save made in another place, while its map loads. */
+function Opening({ name }: { name: string }) {
+  return (
+    <div className="start-shade">
+      <div className="start-sheet">
+        <Brand />
+        <p className="start-wait">Opening your farm in {name}…</p>
+      </div>
+    </div>
+  );
+}
+
+function Brand() {
+  return (
+    <header className="start-brand">
+      <span className="start-art" aria-hidden>
+        🌾
+      </span>
+      <div>
+        <h1>Open Farming</h1>
+        <p>A calm farming game on real Danish fields</p>
+      </div>
+    </header>
+  );
+}
+
+/** The title menu: carry on, start afresh or open a saved farm. */
+function Menu({ onNew }: { onNew: () => void }) {
+  const ready = useStore((s) => !!s.region && !!s.host);
+  const regionId = useStore((s) => s.regionId);
+  const [saves, setSaves] = useState<SaveMeta[] | null>(null);
 
   useEffect(() => {
     void listSaves().then(setSaves);
   }, []);
 
-  const begin = () => void useStore.getState().newGame(difficulty);
   const load = async (slot: string) => {
     const g = await loadGame(slot);
     if (!g) return useStore.getState().toast(LOAD_FAILED, 'error');
@@ -41,88 +90,134 @@ export function StartScreen() {
     }
   };
 
-  if (game && !game.farms[me]?.homeFieldId) return <PickHome rivals={rivals} target={target} />;
-
-  const auto = saves.find((s) => s.slot === AUTOSAVE);
+  // Saves from before the round maps can't be opened, so there is nothing to continue.
+  const auto = saves?.find((s) => s.slot === AUTOSAVE && opensOnThisMap(s));
+  const named = saves?.filter((s) => s.slot !== AUTOSAVE) ?? [];
   return (
-    <div className="modal-backdrop">
-      <div className="modal start">
-        <div className="start-art">🌾</div>
-        <h1>Open Farming</h1>
-        <p className="lead">
-          A calm farming game on real fields around <strong>{region.name}</strong>, Denmark. Pick a field, fence it in, sow crops,
-          raise animals and build your farm one hectare at a time.
-        </p>
-        <div className="difficulty" role="radiogroup" aria-label="Where to farm">
-          <span className="small">Where to farm</span>
-          {Object.values(REGIONS).map((r) => (
-            <button key={r.id} role="radio" aria-checked={region.id === r.id} className={`chip ${region.id === r.id ? 'on' : ''}`} onClick={() => useStore.getState().chooseRegion(r.id)}>
-              {r.name}
-            </button>
-          ))}
-        </div>
-        <div className="start-actions">
-          {auto && (
-            <button className="btn primary big" onClick={() => load(AUTOSAVE)}>
-              Continue farming
-              <small>
-                {placeName(auto)} · {formatShortDate(auto.hour)} · {formatMoney(auto.money)} · {auto.fields} field{auto.fields === 1 ? '' : 's'}
-              </small>
-            </button>
-          )}
-          <button className={`btn big ${auto ? '' : 'primary'}`} onClick={begin}>
-            Start a new farm
-            <small>Begin in spring with a budget of {formatMoney(startBudget())} for your first field</small>
+    <>
+      <Brand />
+      <p className="start-lead">Choose a field, fence it in, sow crops, raise animals and grow your farm one hectare at a time.</p>
+      <div className="start-actions">
+        {auto && (
+          <button className="btn primary big" disabled={!ready} onClick={() => load(AUTOSAVE)}>
+            Continue farming
+            <small>
+              {placeName(auto)} · {formatShortDate(auto.hour)} · {formatMoney(auto.money)} · {auto.fields} field{auto.fields === 1 ? '' : 's'}
+            </small>
           </button>
-        </div>
-        <div className="difficulty" role="radiogroup" aria-label="Difficulty">
-          {(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => (
-            <button key={d} role="radio" aria-checked={difficulty === d} className={`chip ${difficulty === d ? 'on' : ''}`} onClick={() => setDifficulty(d)} title={DIFFICULTY[d].description}>
-              {DIFFICULTY[d].name}
+        )}
+        <button className={`btn big ${auto ? '' : 'primary'}`} onClick={onNew}>
+          Start a new farm
+          <small>Choose where to farm, then your first field</small>
+        </button>
+      </div>
+      {named.length > 0 && (
+        <section className="start-saves">
+          <h3>Saved farms</h3>
+          {named.map((s) => (
+            <button key={s.slot} className="start-save" disabled={!ready || !opensOnThisMap(s)} onClick={() => load(s.slot)}>
+              <strong>{s.slot}</strong>
+              <span className="muted small">
+                {placeName(s)} · {opensOnThisMap(s) ? `${formatShortDate(s.hour)} · ${formatMoney(s.money)}` : 'made on an older map'}
+              </span>
             </button>
           ))}
-          <span className="muted small">{DIFFICULTY[difficulty].description}</span>
-        </div>
-        <div className="difficulty" role="radiogroup" aria-label="Neighbours">
-          <span className="small">Neighbours</span>
-          {Array.from({ length: MAX_RIVALS + 1 }, (_, n) => (
-            <button key={n} role="radio" aria-checked={rivals === n} className={`chip ${rivals === n ? 'on' : ''}`} onClick={() => setRivals(n)}>
-              {n === 0 ? 'None' : n}
-            </button>
-          ))}
-          <span className="muted small">{rivals === 0 ? 'Farm on your own, at your own pace.' : `${rivals} neighbouring farm${rivals > 1 ? 's' : ''} grow${rivals > 1 ? '' : 's'} and buy up land around you.`}</span>
-        </div>
-        {rivals > 0 && (
-          <div className="difficulty" role="radiogroup" aria-label="Race to">
-            <span className="small">Race to</span>
-            {RACE_TARGETS.map((t) => (
-              <button key={t} role="radio" aria-checked={target === t} className={`chip ${target === t ? 'on' : ''}`} onClick={() => setTarget(t)}>
-                {t / 1_000_000} M kr
-              </button>
-            ))}
-            <span className="muted small">The first farm worth this much wins. You can keep farming afterwards.</span>
-          </div>
-        )}
-        {saves.filter((s) => s.slot !== AUTOSAVE).length > 0 && (
-          <div className="start-saves">
-            <h3>Saved farms</h3>
-            {saves
-              .filter((s) => s.slot !== AUTOSAVE)
-              .map((s) => (
-                <button key={s.slot} className="btn ghost row" onClick={() => load(s.slot)}>
-                  <span>{s.slot}</span>
-                  <span className="muted">
-                    {placeName(s)} · {formatShortDate(s.hour)} · {formatMoney(s.money)}
-                  </span>
-                </button>
-              ))}
-          </div>
-        )}
+        </section>
+      )}
+      <footer className="start-foot">
+        {ready ? <span /> : <span className="muted small">Loading the fields of {REGIONS[regionId]?.name ?? regionId}…</span>}
         <label className="link">
           Import a save file…
           <input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
         </label>
-      </div>
+      </footer>
+    </>
+  );
+}
+
+/** Setting up a new farm: where, how hard and with how many neighbours. The map behind shows the chosen place. */
+function NewFarm({ setup, onChange, onBack }: { setup: Setup; onChange: (s: Setup) => void; onBack: () => void }) {
+  const regionId = useStore((s) => s.regionId);
+  const ready = useStore((s) => s.region?.id === s.regionId && !!s.host);
+  const { difficulty, rivals, target } = setup;
+  const set = (patch: Partial<Setup>) => onChange({ ...setup, ...patch });
+
+  return (
+    <>
+      <header className="start-head">
+        <button className="btn ghost small" onClick={onBack}>
+          ← Back
+        </button>
+        <h2>A new farm</h2>
+      </header>
+
+      <Step n={1} title="Where to farm">
+        <div className="start-places" role="radiogroup" aria-label="Where to farm">
+          {Object.values(REGIONS).map((r) => (
+            <button key={r.id} role="radio" aria-checked={regionId === r.id} className={`start-option ${regionId === r.id ? 'on' : ''}`} onClick={() => useStore.getState().chooseRegion(r.id)}>
+              <strong>{r.name}</strong>
+              <span>{r.area}</span>
+            </button>
+          ))}
+        </div>
+      </Step>
+
+      <Step n={2} title="How it plays">
+        <div className="start-pair" role="radiogroup" aria-label="Difficulty">
+          {(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => (
+            <button key={d} role="radio" aria-checked={difficulty === d} className={`start-option ${difficulty === d ? 'on' : ''}`} onClick={() => set({ difficulty: d })}>
+              <strong>{DIFFICULTY[d].name}</strong>
+              <span>{DIFFICULTY[d].description}</span>
+            </button>
+          ))}
+        </div>
+      </Step>
+
+      <Step n={3} title="Neighbours">
+        <Segmented label="Neighbours" value={rivals} options={Array.from({ length: MAX_RIVALS + 1 }, (_, n) => [n, n === 0 ? 'None' : String(n)])} onChange={(n) => set({ rivals: n })} />
+        <p className="start-note">{rivals === 0 ? 'Farm on your own, at your own pace.' : `${rivals} neighbouring farm${rivals > 1 ? 's' : ''} grow${rivals > 1 ? '' : 's'} and buy up land around you.`}</p>
+        {rivals > 0 && (
+          <>
+            <div className="start-sub">Race to</div>
+            <Segmented label="Race to" value={target} options={RACE_TARGETS.map((t) => [t, `${t / 1_000_000} M kr`])} onChange={(t) => set({ target: t })} />
+            <p className="start-note">The first farm worth this much wins. You can keep farming afterwards.</p>
+          </>
+        )}
+      </Step>
+
+      <footer className="start-go">
+        <p className="muted small">
+          You begin in spring with {formatMoney(startBudget())} for your first field: savings and a start loan.
+        </p>
+        <button className="btn primary big" disabled={!ready} onClick={() => void useStore.getState().newGame(difficulty)}>
+          {ready ? 'Choose your home field →' : `Loading ${REGIONS[regionId]?.name ?? regionId}…`}
+        </button>
+      </footer>
+    </>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="start-step">
+      <h3>
+        <span className="start-num">{n}</span>
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** A row of joined buttons for picking one value. */
+function Segmented<T extends number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'on' : undefined} onClick={() => onChange(v)}>
+          {text}
+        </button>
+      ))}
     </div>
   );
 }
@@ -137,10 +232,14 @@ function PickHome({ rivals, target }: { rivals: number; target: number }) {
   const price = info ? landPrice(info.ha, info.soil) : 0;
   const affordable = price <= budget;
 
-  // Shade the fields over budget while choosing.
+  // Shade the fields over budget, and the land beyond the map, while choosing.
   useEffect(() => {
     map?.setBudget(budget);
-    return () => map?.setBudget(null);
+    map?.setPicking(true);
+    return () => {
+      map?.setBudget(null);
+      map?.setPicking(false);
+    };
   }, [map, budget]);
 
   const confirm = async () => {
@@ -155,9 +254,35 @@ function PickHome({ rivals, target }: { rivals: number; target: number }) {
 
   return (
     <>
-      <div className="pick-banner">
-        <strong>Choose your home field.</strong> Your savings of {formatMoney(ECONOMY.startMoney)} and a start loan of {formatMoney(ECONOMY.startLoan)} give you a budget of{' '}
-        {formatMoney(budget)}. Shaded fields cost more. Bigger fields grow more, but a cheaper one leaves more money to farm with.
+      <div className="pick-banner" role="note">
+        <div className="pick-top">
+          <div className="pick-step">Step 1 of 2 · then place your farmhouse</div>
+          {/* The game isn't started until a field is chosen, so going back just drops it. */}
+          <button className="btn ghost small" onClick={() => useStore.getState().closeGame()}>
+            ← Back
+          </button>
+        </div>
+        <h2>Choose your home field</h2>
+        <p className="pick-lead">Tap a field in {region.name} to see its soil and price.</p>
+        <div className="pick-budget">
+          <span className="pick-sum">
+            <small>Savings</small>
+            {formatMoney(ECONOMY.startMoney)}
+          </span>
+          <span className="pick-op">+</span>
+          <span className="pick-sum">
+            <small>Start loan</small>
+            {formatMoney(ECONOMY.startLoan)}
+          </span>
+          <span className="pick-op">=</span>
+          <span className="pick-sum total">
+            <small>Your budget</small>
+            {formatMoney(budget)}
+          </span>
+        </div>
+        <p className="pick-tip">
+          <span className="pick-swatch" aria-hidden /> Fields shaded red are over budget. Bigger fields grow more, but a cheaper one leaves more to farm with.
+        </p>
       </div>
       {info && (
         <div className="card pick-card">
