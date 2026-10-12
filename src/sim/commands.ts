@@ -2,7 +2,7 @@
 import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
 import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
-import { herdsAt, spaceFor } from './animals';
+import { herdsAt, mergeIntoHerd, spaceFor } from './animals';
 import { rollWeather } from './weather';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
@@ -229,10 +229,8 @@ export function buyAnimals(s: GameState, sp: Species, count: number, loc: Herd['
   if (s.money < cost) return 'Not enough money.';
   addMoney(s, -cost, 'Livestock');
   const existing = s.herds.find((h) => h.species === sp && h.location.kind === loc.kind && h.location.id === loc.id);
-  if (existing) {
-    existing.health = (existing.health * existing.count + count) / (existing.count + count);
-    existing.count += count;
-  } else s.herds.push({ id: nextId(s, 'h'), species: sp, count, health: 1, location: loc, birthAcc: 0 });
+  if (existing) mergeIntoHerd(existing, count, 1);
+  else s.herds.push({ id: nextId(s, 'h'), species: sp, count, health: 1, location: loc, birthAcc: 0 });
   log(s, `Bought ${count} ${count === 1 ? SPECIES[sp].name.toLowerCase() : SPECIES[sp].plural.toLowerCase()}.`, 'money');
   s.flags.animals = true;
   return null;
@@ -262,9 +260,7 @@ export function moveHerd(s: GameState, herdId: string, loc: Herd['location']): s
   if (spaceFor(s, h.species, loc) < h.count) return 'Not enough room there.';
   const target = s.herds.find((x) => x !== h && x.species === h.species && x.location.kind === loc.kind && x.location.id === loc.id);
   if (target) {
-    target.health = (target.health * target.count + h.health * h.count) / (target.count + h.count);
-    target.count += h.count;
-    if (h.calves) target.calves = (target.calves ?? 0) + h.calves;
+    mergeIntoHerd(target, h.count, h.health, h.calves);
     s.herds = s.herds.filter((x) => x !== h);
   } else h.location = loc;
   log(s, `Moved ${SPECIES[h.species].plural.toLowerCase()}.`);

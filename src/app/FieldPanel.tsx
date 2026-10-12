@@ -7,6 +7,7 @@ import { BREAK_CROP_BONUS, effectiveHa, expectedYield, leavesStraw, rotationFact
 import { JOB_LABEL, jobBlocker, jobStint, jobWorking, manureNeeded, quoteJob, startJob, type JobOpts } from '../sim/jobs';
 import { dispatchFor } from '../geo/dispatch';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
+import { fieldLabel } from '../sim/query';
 import { herdsAt, stocking } from '../sim/animals';
 import { rivalOwner, tuning, type FieldInfo, type FieldState, type GameState, type Rival } from '../sim/state';
 import { TEMPER_LABEL } from '../sim/rivals';
@@ -42,7 +43,7 @@ export function FieldPanel() {
         </button>
         <h2>
           {f ? (id === g.homeFieldId ? 'Home field' : f.tenure === 'owned' ? 'Your field' : 'Leased field') : rival ? `${rival.name}’s field` : 'Field for sale'}
-          <span className="muted"> · {id.replace(/^f/, '#')}</span>
+          <span className="muted"> · {fieldLabel(id)}</span>
         </h2>
         {f && <FieldProgress g={g} f={f} />}
       </header>

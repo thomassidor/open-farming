@@ -6,19 +6,12 @@ import { addMoney, formatMoney } from './economy';
 import { yearResult } from './finance';
 import { rand } from './rng';
 import { earnKnowHow, hasPerk, isUnlocked } from './progress';
+import { animalCount, farmHa } from './query';
 import { log, nextId, type GameState, type Goal } from './state';
 
 type Kind = Goal['kind'];
 /** Fertility the UI calls "good". */
 const GOOD_FERTILITY = 0.75;
-
-function farmHa(s: GameState): number {
-  return Object.values(s.fields).reduce((a, f) => a + f.ha, 0);
-}
-
-function animalCount(s: GameState): number {
-  return s.herds.reduce((a, h) => a + h.count, 0);
-}
 
 const round = (v: number, to: number) => Math.max(to, Math.round(v / to) * to);
 

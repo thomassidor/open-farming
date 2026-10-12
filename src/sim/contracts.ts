@@ -1,11 +1,12 @@
 // Forward contracts: a buyer offers a fixed price for a quantity delivered by a date.
 // Offers arrive in spring and autumn; a missed delivery costs a penalty on what is still owed.
 import { COMMODITIES, CROPS, type Commodity } from './data';
+import { DAY } from './calendar';
 import { addMoney, formatMoney, organicFactor, price } from './economy';
+import { farmHa } from './query';
 import { rand } from './rng';
 import { log, nextId, tuning, type Contract, type GameState } from './state';
 
-const DAY = 24;
 /** Days from offer to deadline: spring offers are due 1 December, autumn offers 1 May. */
 export const CONTRACT_DUE = { spring: 275, autumn: 242 };
 /** How long an offer stays open. */
@@ -27,7 +28,7 @@ function typicalYield(c: Commodity): number {
  */
 export function offerContracts(s: GameState, deliverInDays: number) {
   s.contracts = s.contracts.filter((c) => c.accepted);
-  const ha = Math.max(5, Object.values(s.fields).reduce((a, f) => a + f.ha, 0));
+  const ha = Math.max(5, farmHa(s));
   const pool = [...CANDIDATES];
   const n = 2 + (rand(s) < 0.5 ? 1 : 0);
   for (let i = 0; i < n && pool.length; i++) {

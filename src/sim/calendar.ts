@@ -4,6 +4,9 @@ import type { Window } from './data';
  * The game starts on 1 March of year 1. Every game year has 365 days (laid out like 2027),
  * so the day-of-year sow windows in data/crops.ts mean the same dates every year.
  */
+/** Hours in a day. */
+export const DAY = 24;
+
 const START_DAY = 59; // days from 1 January to 1 March
 const START_WEEKDAY = 1; // 1 March 2027 was a Monday
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];

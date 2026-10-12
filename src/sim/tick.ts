@@ -10,6 +10,7 @@ import { dailyEvents } from './events';
 import { hourlyJobs } from './jobs';
 import { checkMilestones } from './progress';
 import { sampleFinance } from './finance';
+import { fieldLabel } from './query';
 import { log, type GameState } from './state';
 import { rollWeather } from './weather';
 import { dailyRivals, monthlyRivals } from './rivals';
@@ -55,7 +56,7 @@ function sowReminders(s: GameState, dayOfYear: number) {
     if (!s.fields[r.fieldId]) return false; // the field was sold or handed back
     const c = CROPS[r.crop];
     if (!inWindow(dayOfYear, c.sowWindow)) return true;
-    log(s, `Time to sow ${c.name.toLowerCase()} on field ${r.fieldId.replace(/^f/, '#')}. Sow ${formatWindow(c.sowWindow)}.`, 'reminder', r.fieldId);
+    log(s, `Time to sow ${c.name.toLowerCase()} on field ${fieldLabel(r.fieldId)}. Sow ${formatWindow(c.sowWindow)}.`, 'reminder', r.fieldId);
     return false;
   });
 }

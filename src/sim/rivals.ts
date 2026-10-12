@@ -13,6 +13,7 @@ import { areaPaymentFor, contractorPerHa, creditLine, formatMoney, landPrice, mo
 import { contractorWait, inputPerHa } from './jobs';
 import { makeField } from './fields';
 import { playerNetWorth } from './finance';
+import { fieldLabel, fieldsHa } from './query';
 import { rand } from './rng';
 import { log, rivalOwner, tuning, type FieldInfo, type FieldState, type GameState, type Rival, type RivalWork, type Temper } from './state';
 
@@ -259,8 +260,8 @@ function shed(s: GameState, r: Rival) {
   delete r.work[id];
   if (f.tenure === 'owned') {
     r.money += f.value * ECONOMY.sellFieldFactor;
-    log(s, `${r.name} is selling field ${fieldNo(id)} (${f.ha.toFixed(1)} ha). It's up for sale.`, 'info', id);
-  } else log(s, `${r.name} gave up the lease on field ${fieldNo(id)} (${f.ha.toFixed(1)} ha). It's free to farm.`, 'info', id);
+    log(s, `${r.name} is selling field ${fieldLabel(id)} (${f.ha.toFixed(1)} ha). It's up for sale.`, 'info', id);
+  } else log(s, `${r.name} gave up the lease on field ${fieldLabel(id)} (${f.ha.toFixed(1)} ha). It's free to farm.`, 'info', id);
 }
 
 function isFree(s: GameState, id: string): boolean {
@@ -278,7 +279,7 @@ const LOOK_AT = 5;
 function expand(s: GameState, r: Rival) {
   const st = STYLE[r.temper];
   if (rand(r) >= st.expandChance) return;
-  const farmHa = Object.values(r.fields).reduce((a, f) => a + f.ha, 0);
+  const farmHa = fieldsHa(r.fields);
   const near = r.prospects.filter((p) => isFree(s, p.id)).slice(0, LOOK_AT);
   const credit = st.borrows ? rivalMaxLoan(r) - r.loan : 0;
   const keep = (info: FieldInfo) => st.reserve + WORKING_CAPITAL_PER_HA * (farmHa + info.ha);
@@ -288,13 +289,13 @@ function expand(s: GameState, r: Rival) {
     if (r.money - cost < keep(buy)) borrow(r, cost + keep(buy) - r.money);
     r.money -= cost;
     r.fields[buy.id] = makeField(buy, 'owned');
-    log(s, `${r.name} bought field ${fieldNo(buy.id)} (${buy.ha.toFixed(1)} ha).`, 'info', buy.id);
+    log(s, `${r.name} bought field ${fieldLabel(buy.id)} (${buy.ha.toFixed(1)} ha).`, 'info', buy.id);
     return;
   }
   const lease = near[0];
   if (lease && r.money >= st.leaseAbove + WORKING_CAPITAL_PER_HA * (farmHa + lease.ha)) {
     r.fields[lease.id] = makeField(lease, 'leased');
-    log(s, `${r.name} leased field ${fieldNo(lease.id)} (${lease.ha.toFixed(1)} ha).`, 'info', lease.id);
+    log(s, `${r.name} leased field ${fieldLabel(lease.id)} (${lease.ha.toFixed(1)} ha).`, 'info', lease.id);
     return;
   }
   const leased = Object.values(r.fields).find((f) => f.tenure === 'leased');
@@ -302,10 +303,6 @@ function expand(s: GameState, r: Rival) {
     r.money -= leased.value;
     leased.tenure = 'owned';
   }
-}
-
-function fieldNo(id: string): string {
-  return id.replace(/^f/, '#');
 }
 
 // ---------- the race ----------
@@ -326,10 +323,9 @@ export interface Standing {
 
 /** Every farm in the race, richest first. */
 export function standings(s: GameState): Standing[] {
-  const ha = (fields: Record<string, FieldState>) => Object.values(fields).reduce((a, f) => a + f.ha, 0);
   const rows: Standing[] = [
-    { id: 'player', name: 'Your farm', worth: playerNetWorth(s), ha: ha(s.fields), rival: null },
-    ...s.rivals.map((r) => ({ id: r.id, name: r.name, worth: rivalNetWorth(r), ha: ha(r.fields), rival: r })),
+    { id: 'player', name: 'Your farm', worth: playerNetWorth(s), ha: fieldsHa(s.fields), rival: null },
+    ...s.rivals.map((r) => ({ id: r.id, name: r.name, worth: rivalNetWorth(r), ha: fieldsHa(r.fields), rival: r })),
   ];
   return rows.sort((a, b) => b.worth - a.worth);
 }

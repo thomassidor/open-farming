@@ -28,6 +28,8 @@ import { applyHoeing, applySpray, hoeBlocker, seedWeeds, sprayBlocker } from './
 import { canWork } from './weather';
 import { goalEvent } from './goals';
 import { addHarvested, lockedReason } from './progress';
+import { herdsAt } from './animals';
+import { fieldLabel } from './query';
 import { rand } from './rng';
 import { log, nextId, tuning, type FieldState, type GameState, type Job, type Machine, type SpreadSource } from './state';
 
@@ -55,7 +57,7 @@ function inputCategory(kind: JobKind, opts: JobOpts): LedgerCategory {
 
 /** Herds that stand in the way of field work: beehives don't, they are moved aside. */
 function blockingHerd(s: GameState, f: FieldState): boolean {
-  return s.herds.some((h) => h.location.kind === 'field' && h.location.id === f.id && h.species !== 'bees');
+  return herdsAt(s, 'field', f.id).some((h) => h.species !== 'bees');
 }
 
 /** "malting barley", "bread wheat", or the plain grade name. */
@@ -145,6 +147,8 @@ export function contractorWait(s: GameState, kind: JobKind, dayOfYear: number): 
 }
 
 export interface JobQuote {
+  /** The implement (or self-propelled machine) the job needs. */
+  machine: MachineType;
   cost: number;
   hours: number;
   /** Hours before a booked-up contractor can start. */
@@ -154,10 +158,15 @@ export interface JobQuote {
   machineIds: string[];
 }
 
+/** The implement (or self-propelled machine) a job on this field needs: for a harvest, the crop decides. */
+function jobMachine(f: FieldState, kind: JobKind): MachineType {
+  return implementFor(kind, kind === 'harvest' ? (f.crop ?? undefined) : undefined);
+}
+
 /** Price and duration for doing a job with own machines or a contractor. */
 export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor: boolean, crop?: CropId | null, opts: JobOpts = {}): JobQuote {
   const ha = effectiveHa(s, f);
-  const implType = implementFor(kind, kind === 'harvest' ? f.crop ?? undefined : undefined);
+  const implType = jobMachine(f, kind);
   const impl = MACHINES[implType];
   // Seed, fertiliser, lime or spray: bought either way. Manure is your own.
   const seed = inputPerHa(kind, crop, opts) * ha;
@@ -165,12 +174,12 @@ export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor:
   if (contractor) {
     const perHa = contractorPerHa(kind, f.crop) + (bale ? BALE_CONTRACTOR_PER_HA : 0);
     const waitHours = contractorWait(s, kind, toDate(s.hour).dayOfYear);
-    return { cost: Math.round(perHa * ha + seed), hours: ha / impl.capacity, waitHours, available: true, machineIds: [] };
+    return { machine: implType, cost: Math.round(perHa * ha + seed), hours: ha / impl.capacity, waitHours, available: true, machineIds: [] };
   }
   const m = freeMachine(s, implType);
   if (!m) {
     const owned = s.machines.some((x) => x.type === implType);
-    return { cost: 0, hours: 0, available: false, reason: owned ? `Your ${impl.name.toLowerCase()} is busy.` : `You need a ${impl.name.toLowerCase()}.`, machineIds: [] };
+    return { machine: implType, cost: 0, hours: 0, available: false, reason: owned ? `Your ${impl.name.toLowerCase()} is busy.` : `You need a ${impl.name.toLowerCase()}.`, machineIds: [] };
   }
   let mult = 1;
   const ids = [m.id];
@@ -178,7 +187,7 @@ export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor:
     const t = bestFreeTractor(s);
     if (!t) {
       const owned = s.machines.some((x) => MACHINES[x.type].tractor);
-      return { cost: 0, hours: 0, available: false, reason: owned ? 'All tractors are busy.' : 'You need a tractor.', machineIds: [] };
+      return { machine: implType, cost: 0, hours: 0, available: false, reason: owned ? 'All tractors are busy.' : 'You need a tractor.', machineIds: [] };
     }
     mult = MACHINES[t.type].capacity;
     ids.push(t.id);
@@ -189,13 +198,13 @@ export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor:
     const t = bestFreeTractor(s);
     if (!b || !t) {
       const reason = !b ? (s.machines.some((x) => x.type === 'baler') ? 'Your baler is busy.' : 'You need a baler to bale straw.') : 'You need a free tractor for the baler.';
-      return { cost: 0, hours: 0, available: false, reason, machineIds: [] };
+      return { machine: implType, cost: 0, hours: 0, available: false, reason, machineIds: [] };
     }
     ids.push(b.id, t.id);
   }
   // The crew goes as fast as its most worn machine.
   const speed = conditionSpeed(Math.min(...ids.map((id) => s.machines.find((x) => x.id === id)!.condition)));
-  return { cost: Math.round(OWN_COST_PER_HA * ha * (bale ? 2 : 1) + seed), hours: ha / (impl.capacity * mult * speed), available: true, machineIds: ids };
+  return { machine: implType, cost: Math.round(OWN_COST_PER_HA * ha * (bale ? 2 : 1) + seed), hours: ha / (impl.capacity * mult * speed), available: true, machineIds: ids };
 }
 
 /**
@@ -226,7 +235,7 @@ export function startJob(
     return `You need ${Math.ceil(manureNeeded(s, f))} t of manure for this field, and have ${Math.floor(s.manure)} t.`;
   }
 
-  const implType = implementFor(kind, kind === 'harvest' ? f.crop ?? undefined : undefined);
+  const implType = q.machine;
   const id = nextId(s, 'j');
   s.jobs[id] = {
     id,
@@ -281,18 +290,18 @@ function completeJob(s: GameState, jobId: string) {
       const p = SPREADS[job.source ?? 'fertiliser'];
       addNitrogen(f, p.n);
       addLime(f, p.lime);
-      log(s, `${p.name} spread on field ${f.id.replace(/^f/, '#')}.`);
+      log(s, `${p.name} spread on field ${fieldLabel(f.id)}.`);
       break;
     }
     case 'spray': {
       const p = SPRAYS[job.product ?? 'herbicide'];
       if (f.crop && f.status === 'growing') applySpray(f, p.id);
-      log(s, p.id === 'biocontrol' ? `Ladybirds released on field ${f.id.replace(/^f/, '#')}.` : `${p.name} sprayed on field ${f.id.replace(/^f/, '#')}.`);
+      log(s, p.id === 'biocontrol' ? `Ladybirds released on field ${fieldLabel(f.id)}.` : `${p.name} sprayed on field ${fieldLabel(f.id)}.`);
       break;
     }
     case 'weed':
       if (f.crop && f.status === 'growing') applyHoeing(f);
-      log(s, `Field ${f.id.replace(/^f/, '#')} hoed.`);
+      log(s, `Field ${fieldLabel(f.id)} hoed.`);
       break;
     case 'sow':
       seedWeeds(s, f, job.crop!);

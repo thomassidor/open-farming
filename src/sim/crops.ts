@@ -1,6 +1,7 @@
 import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
 import { SEASON_MONTHS, inMonths, inWindow, type GameDate } from './calendar';
 import { isDroughtDay } from './weather';
+import { hiveCount } from './query';
 import { log, tuning, type FieldState, type GameState } from './state';
 
 /** Field area minus building footprints. */
@@ -50,7 +51,7 @@ export function flowerHa(s: GameState): number {
  */
 export function pollinationFactor(s: GameState, f: FieldState): number {
   if (!f.crop || !CROPS[f.crop].pollinated || s.fields[f.id] !== f) return 1;
-  const hives = s.herds.reduce((a, h) => a + (h.species === 'bees' ? h.count : 0), 0);
+  const hives = hiveCount(s.herds);
   if (!hives) return 1;
   const ha = Object.values(s.fields).reduce((a, x) => a + (x.crop && CROPS[x.crop].pollinated ? x.ha : 0), 0);
   return 1 + HONEY.pollination * Math.min(1, hives / Math.max(1, ha));

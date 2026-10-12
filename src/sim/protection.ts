@@ -5,6 +5,7 @@ import { CROPS, HOEING, PRESSURE, SPRAYS, type CropId, type Pressure, type Spray
 import { SEASON_MONTHS, inMonths, type GameDate } from './calendar';
 import { growthFactor } from './crops';
 import { organicStatus } from './economy';
+import { fieldLabel } from './query';
 import { rand } from './rng';
 import { log, tuning, type FieldState, type GameState } from './state';
 
@@ -129,7 +130,7 @@ export function dailyPressure(s: GameState, d: GameDate) {
 function warn(s: GameState, f: FieldState, before: Pressure) {
   const crop = f.crop!;
   const name = CROPS[crop].name.toLowerCase();
-  const field = f.id.replace(/^f/, '#');
+  const field = fieldLabel(f.id);
   if (before.weeds < PRESSURE.careAt && f.weeds >= PRESSURE.careAt) log(s, `Weeds are coming up in the ${name} on field ${field}. Spray or hoe them while the crop is small.`, 'warn', f.id);
   if (before.pests < PRESSURE.careAt && f.pests >= PRESSURE.careAt) log(s, `There are ${pestName(crop)} in the ${name} on field ${field}.`, 'warn', f.id);
   if (before.disease < PRESSURE.careAt && f.disease >= PRESSURE.careAt) log(s, `${capital(diseaseName(crop))} is spreading in the ${name} on field ${field}.`, 'warn', f.id);
