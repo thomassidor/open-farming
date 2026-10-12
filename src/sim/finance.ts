@@ -1,55 +1,20 @@
 // The farm's books, read for the Finance panel: ledger categories grouped into a statement,
 // what the farm is worth, and a weekly snapshot for the charts.
-import { BUILDINGS, ECONOMY, type Commodity } from './data';
+import { BUILDINGS, CATEGORY_GROUPS, ECONOMY, type Commodity, type FinanceKind } from './data';
 import { animalPrice, landValue, price, resaleValue } from './economy';
 import type { GameState } from './state';
 
-export type FinanceKind = 'income' | 'cost' | 'investment' | 'financing';
-
-/** Where each ledger category belongs in the statement. */
-export const CATEGORY_GROUPS: Record<string, { kind: FinanceKind; group: string }> = {
-  'Crop sales': { kind: 'income', group: 'Crops' },
-  Contracts: { kind: 'income', group: 'Crops' },
-  Milk: { kind: 'income', group: 'Animals' },
-  Wool: { kind: 'income', group: 'Animals' },
-  'Goat milk': { kind: 'income', group: 'Animals' },
-  Eggs: { kind: 'income', group: 'Animals' },
-  Honey: { kind: 'income', group: 'Animals' },
-  Livestock: { kind: 'income', group: 'Animals' },
-  Subsidies: { kind: 'income', group: 'Support' },
-  Grants: { kind: 'income', group: 'Support' },
-  'Farm visits': { kind: 'income', group: 'Other' },
-  Fuel: { kind: 'cost', group: 'Field work' },
-  'Seed & fuel': { kind: 'cost', group: 'Field work' },
-  Fertiliser: { kind: 'cost', group: 'Field work' },
-  Lime: { kind: 'cost', group: 'Field work' },
-  'Crop protection': { kind: 'cost', group: 'Field work' },
-  Contractors: { kind: 'cost', group: 'Field work' },
-  Drying: { kind: 'cost', group: 'Field work' },
-  Feed: { kind: 'cost', group: 'Animal care' },
-  Bedding: { kind: 'cost', group: 'Animal care' },
-  'Dairy costs': { kind: 'cost', group: 'Animal care' },
-  'Goat dairy costs': { kind: 'cost', group: 'Animal care' },
-  'Egg costs': { kind: 'cost', group: 'Animal care' },
-  Vet: { kind: 'cost', group: 'Animal care' },
-  Repairs: { kind: 'cost', group: 'Upkeep' },
-  Fencing: { kind: 'cost', group: 'Upkeep' },
-  Lease: { kind: 'cost', group: 'Rent & interest' },
-  Interest: { kind: 'cost', group: 'Rent & interest' },
-  'Contract penalties': { kind: 'cost', group: 'Penalties' },
-  Land: { kind: 'investment', group: 'Land' },
-  Machinery: { kind: 'investment', group: 'Machinery' },
-  Buildings: { kind: 'investment', group: 'Buildings' },
-  Loan: { kind: 'financing', group: 'Loan' },
-  'Starting capital': { kind: 'financing', group: 'Starting capital' },
-  // The home field is bought with the savings and start loan, so it belongs with them, not the year's result.
-  'Home field': { kind: 'financing', group: 'Starting capital' },
-};
+// The table of ledger categories lives in data/ledger.ts.
+export { CATEGORY_GROUPS } from './data';
+export type { FinanceKind, LedgerCategory } from './data';
 
 /** A category's place, falling back to income or cost by sign for anything not listed. */
 export function categoryGroup(category: string, amount: number): { kind: FinanceKind; group: string } {
-  return CATEGORY_GROUPS[category] ?? { kind: amount >= 0 ? 'income' : 'cost', group: 'Other' };
+  return GROUP_OF[category] ?? { kind: amount >= 0 ? 'income' : 'cost', group: 'Other' };
 }
+
+/** The table by any name, as saves may hold categories from older versions. */
+const GROUP_OF: Partial<Record<string, { kind: FinanceKind; group: string }>> = CATEGORY_GROUPS;
 
 export interface StatementGroup {
   group: string;
@@ -97,10 +62,10 @@ export function statementOf(entries: Record<string, number>): Statement {
   return { income, costs, investment, totalIncome, totalCosts, operating: totalIncome + totalCosts, invested, result: totalIncome + totalCosts + invested };
 }
 
-/** Last year's result, as the Finance panel shows it (without loans, starting capital and the home field). */
+/** Last year's result, as the Finance panel shows it: everything but financing (loans, starting capital and the home field). */
 export function yearResult(s: GameState, year: number): number {
   return Object.entries(s.ledger[year] ?? {})
-    .filter(([k]) => k !== 'Loan' && k !== 'Starting capital' && k !== 'Home field')
+    .filter(([k, v]) => categoryGroup(k, v).kind !== 'financing')
     .reduce((a, [, v]) => a + v, 0);
 }
 

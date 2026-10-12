@@ -1,4 +1,4 @@
-import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type JobKind, type Species } from './data';
+import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type JobKind, type LedgerCategory, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
 import { log, type FieldState, type GameState, type Machine } from './state';
@@ -6,7 +6,8 @@ import { buyerPremium } from './offers';
 
 // ---------- money & ledger ----------
 
-export function addMoney(s: GameState, amount: number, category: string) {
+/** Change the farm's money, booking it in the ledger and the Finance panel's monthly history. */
+export function addMoney(s: GameState, amount: number, category: LedgerCategory) {
   s.money += amount;
   const year = toDate(s.hour).year;
   const y = (s.ledger[year] ??= {});

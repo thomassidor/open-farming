@@ -1,4 +1,4 @@
-import type { BuildingType, Commodity, CropId, Difficulty, JobKind, MachineType, Species, SpreadSource, SprayProduct, Tuning } from './data';
+import type { BuildingType, Commodity, CropId, Difficulty, GameFlag, JobKind, MachineType, NodeId, Species, SpreadSource, SprayProduct, Tuning } from './data';
 import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
@@ -155,7 +155,7 @@ export interface Progress {
   earned: number;
   level: number;
   /** Farm book nodes learned, by id. */
-  learned: string[];
+  learned: NodeId[];
   /** Milestones reached, by id. */
   milestones: Record<string, true>;
   /** Tonnes harvested over the whole game. */
@@ -287,8 +287,8 @@ export interface GameState {
   finance: FinanceHistory;
   log: LogEntry[];
   nextId: number;
-  /** One-shot flags for onboarding hints. */
-  flags: Record<string, boolean>;
+  /** One-shot flags for onboarding hints and milestones. */
+  flags: Partial<Record<GameFlag, boolean>>;
   /** Sowing reminders waiting for their crop's sowing window to open. */
   reminders: Reminder[];
   /** Neighbouring farms run by the game. Empty in a game without neighbours. */

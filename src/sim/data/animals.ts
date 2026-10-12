@@ -1,5 +1,6 @@
 // Animals: species, what they eat, and what they produce.
 import type { BuildingType } from './buildings';
+import type { LedgerCategory } from './ledger';
 import type { Commodity } from './market';
 
 export type Species = 'cow' | 'sheep' | 'pig' | 'beef' | 'hen' | 'goat' | 'bees';
@@ -22,8 +23,8 @@ export interface DailyProduce {
   /** Concentrate feed, vet, packing and the like, per litre or egg. */
   costPerUnit: number;
   /** Ledger categories for the sales and the running costs. */
-  income: string;
-  costs: string;
+  income: LedgerCategory;
+  costs: LedgerCategory;
   /**
    * Milk: poor health and winter weather cut what is sold, but the running costs stay those of a
    * full yield. Out in winter without shelter it drops by the difficulty's `winterMilkLoss`, and

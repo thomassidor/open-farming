@@ -15,6 +15,7 @@ import {
   implementFor,
   type CropId,
   type JobKind,
+  type LedgerCategory,
   type MachineType,
   type SprayProduct,
 } from './data';
@@ -44,7 +45,7 @@ export function inputPerHa(kind: JobKind, crop: CropId | null | undefined, opts:
 }
 
 /** The ledger category for what was bought for a job. */
-function inputCategory(kind: JobKind, opts: JobOpts): string {
+function inputCategory(kind: JobKind, opts: JobOpts): LedgerCategory {
   if (kind === 'spray') return 'Crop protection';
   if (kind === 'spread') return opts.source === 'lime' ? 'Lime' : 'Fertiliser';
   return 'Seed & fuel';
@@ -115,10 +116,14 @@ function freeMachine(s: GameState, type: MachineType): Machine | undefined {
   return s.machines.find((m) => m.type === type && !m.jobId);
 }
 
+/** The strongest free tractor (the first of them, if several are alike). */
 function bestFreeTractor(s: GameState): Machine | undefined {
-  return (
-    freeMachine(s, 'tractorLarge') ?? freeMachine(s, 'tractorSmall')
-  );
+  let best: Machine | undefined;
+  for (const m of s.machines) {
+    if (m.jobId || !MACHINES[m.type].tractor) continue;
+    if (!best || MACHINES[m.type].capacity > MACHINES[best.type].capacity) best = m;
+  }
+  return best;
 }
 
 /** Worn machines work slower: full speed down to condition 0.5, then down to 60% when worn out. */
@@ -170,7 +175,7 @@ export function quoteJob(s: GameState, f: FieldState, kind: JobKind, contractor:
   if (impl.needsTractor) {
     const t = bestFreeTractor(s);
     if (!t) {
-      const owned = s.machines.some((x) => x.type.startsWith('tractor'));
+      const owned = s.machines.some((x) => MACHINES[x.type].tractor);
       return { cost: 0, hours: 0, available: false, reason: owned ? 'All tractors are busy.' : 'You need a tractor.', machineIds: [] };
     }
     mult = MACHINES[t.type].capacity;
