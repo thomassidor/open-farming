@@ -8,6 +8,7 @@ import { REGIONS } from '../geo/regions';
 import { useStore } from './store';
 import { LOAD_FAILED } from './saving';
 import { SoilBar } from './ui';
+import { About } from './About';
 
 /** Where a saved farm is; older saves were all made in Kirke Hyllinge. */
 function placeName(meta: SaveMeta): string {
@@ -29,14 +30,18 @@ export function StartScreen() {
   const game = useStore((s) => s.game);
   const me = useStore((s) => s.me);
   const pending = useStore((s) => s.pendingGame);
-  const [view, setView] = useState<'menu' | 'setup'>('menu');
+  const [view, setView] = useState<'menu' | 'setup' | 'about'>('menu');
   const [setup, setSetup] = useState<Setup>({ difficulty: 'cozy', rivals: 2, target: DEFAULT_RACE_TARGET });
 
   if (pending) return <Opening name={REGIONS[pending.world.regionId]?.name ?? pending.world.regionId} />;
   if (game && !game.farms[me]?.homeFieldId) return <PickHome rivals={setup.rivals} target={setup.target} />;
   return (
     <div className="start-shade">
-      <div className="start-sheet">{view === 'menu' ? <Menu onNew={() => setView('setup')} /> : <NewFarm setup={setup} onChange={setSetup} onBack={() => setView('menu')} />}</div>
+      <div className="start-sheet">
+        {view === 'menu' && <Menu onNew={() => setView('setup')} onAbout={() => setView('about')} />}
+        {view === 'setup' && <NewFarm setup={setup} onChange={setSetup} onBack={() => setView('menu')} />}
+        {view === 'about' && <AboutView onBack={() => setView('menu')} />}
+      </div>
     </div>
   );
 }
@@ -60,7 +65,7 @@ function Brand() {
         🌾
       </span>
       <div>
-        <h1>Open Farming</h1>
+        <h1>Markland Farms</h1>
         <p>A calm farming game on real Danish fields</p>
       </div>
     </header>
@@ -68,7 +73,7 @@ function Brand() {
 }
 
 /** The title menu: carry on, start afresh or open a saved farm. */
-function Menu({ onNew }: { onNew: () => void }) {
+function Menu({ onNew, onAbout }: { onNew: () => void; onAbout: () => void }) {
   const [saves, setSaves] = useState<SaveMeta[] | null>(null);
 
   useEffect(() => {
@@ -124,11 +129,31 @@ function Menu({ onNew }: { onNew: () => void }) {
       )}
       <footer className="start-foot">
         <span />
-        <label className="link">
-          Import a save file…
-          <input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
-        </label>
+        <span className="start-links">
+          <button className="link-btn" onClick={onAbout}>
+            About &amp; what’s new
+          </button>
+          <label className="link">
+            Import a save file…
+            <input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+          </label>
+        </span>
       </footer>
+    </>
+  );
+}
+
+/** The About page, from the title menu. */
+function AboutView({ onBack }: { onBack: () => void }) {
+  return (
+    <>
+      <header className="start-head">
+        <button className="btn ghost small" onClick={onBack}>
+          ← Back
+        </button>
+        <h2>About Markland Farms</h2>
+      </header>
+      <About />
     </>
   );
 }

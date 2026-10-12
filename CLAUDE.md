@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Open Farming: a calm, Sim Farm–style farming game on real Danish fields (Kirke Hyllinge, Jyllinge, Torø Huse, Morup Mølle or Østerlars; see `geo/regions.ts`), shown over aerial imagery. It's a static browser app: Vite, TypeScript, React, Zustand and MapLibre GL, with no backend.
+Markland Farms: a calm, Sim Farm–style farming game on real Danish fields (Kirke Hyllinge, Jyllinge, Torø Huse, Morup Mølle or Østerlars; see `geo/regions.ts`), shown over aerial imagery. It's a static browser app: Vite, TypeScript, React, Zustand and MapLibre GL, with no backend.
 
 Detailed docs are in `docs/`: [architecture](docs/architecture.md), [simulation](docs/simulation.md), [map and rendering](docs/map-rendering.md), [data](docs/data.md), [development](docs/development.md), [multiplayer](docs/multiplayer.md) (the plan the code is heading towards) and [decisions](docs/decisions.md) (choices not to re-argue; add one when you make a choice someone could reasonably undo). Read the relevant one before larger changes.
 
@@ -62,3 +62,4 @@ Multiplayer is planned ([docs/multiplayer.md](docs/multiplayer.md)): several far
 - Match the surrounding style: small functions, JSDoc on exports, short comments that explain *why*.
 - UI wording is calm and uses farming terms ("plough", "sow", "harvest"). Prices are in DKK, formatted with `formatMoney`.
 - No new runtime dependencies without a clear need.
+- A change players will notice gets a short line in `src/app/changelog.ts` (shown on the About page).

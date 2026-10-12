@@ -2,13 +2,14 @@
 // choices, rotation notes, labels, and the Finance panel's bills.
 import { describe, expect, it } from 'vitest';
 import { buildFence, buyAnimals, buyField, leaseField, startFarm } from './commands';
-import { fieldReadiness, grazersText, progressOf, recommendedSpray, rotationNote, sprayChoice, spreadChoice, spreadUsable, waitingReason } from './advice';
+import { fieldReadiness, grazersText, pastureNotes, progressOf, recommendedSpray, rotationNote, sprayChoice, spreadChoice, spreadUsable, waitingReason } from './advice';
 import { grazersOn } from './animals';
 import { bills, monthlyCharges } from './economy';
 import { fertilityLabel, fieldName, herdLabel, jobWhat, limeLabel } from './labels';
 import { startJob } from './jobs';
 import { manureNeeded } from './work';
 import { ECONOMY, GRASS, LIME } from './data';
+import { yearStartHour } from './calendar';
 import { newGame } from './state';
 import { HOME, PASTURE, farm, waterField } from './testkit';
 
@@ -53,6 +54,30 @@ describe('field progress and readiness', () => {
     expect(fieldReadiness(s.farms.p1, f)).toBeNull();
     f.status = 'stubble';
     expect(fieldReadiness(s.farms.p1, f)?.label).toBe('Sow grass for the animals');
+  });
+
+  it('lists what is wrong on a pasture, and nothing when all is well', () => {
+    const s = farm();
+    const p = s.farms.p1;
+    expect(buyField(s, p, PASTURE)).toBeNull();
+    const f = p.fields.f2;
+    expect(pastureNotes(s.world, p, f)).toEqual([]); // no animals, no pasture
+    expect(buildFence(s.world, p, 'f2')).toBeNull();
+    waterField(s, 'f2');
+    Object.assign(f, { status: 'grass', crop: 'grass', growth: 0.5 });
+    s.world.hour = yearStartHour(2) + 190 * 24; // July
+    expect(buyAnimals(s.world, p, 'sheep', 12, { kind: 'field', id: 'f2' })).toBeNull();
+    expect(pastureNotes(s.world, p, f)).toEqual([]);
+
+    f.growth = 0;
+    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Grazed bare: the animals eat stored feed']);
+    s.world.hour = yearStartHour(2) + 10 * 24; // January: the grass rests, that's no warning
+    expect(pastureNotes(s.world, p, f).every((n) => !n.warn)).toBe(true);
+
+    s.world.hour = yearStartHour(2) + 190 * 24;
+    f.growth = 0.5;
+    p.buildings = p.buildings.filter((b) => b.fieldId !== 'f2');
+    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Short of water']);
   });
 
   it('does not count beehives as grazers', () => {

@@ -14,7 +14,7 @@ import type { MapPick, MapView } from '../map/MapView';
 export { SPEEDS };
 export const SPEED_LABELS = ['Pause', 'Calm', 'Normal', 'Fast', 'Very fast'];
 
-export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'rivals' | 'log' | 'settings' | 'saves';
+export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'rivals' | 'log' | 'settings' | 'saves' | 'about';
 
 /** A big moment on screen: new farm levels and nodes learned, gathered into one card. The game waits meanwhile. */
 export interface Celebration {
@@ -405,7 +405,7 @@ if (import.meta.env.DEV) {
         if (!r) return false;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' }));
-        a.download = `open-farming-replay-${r.regionId}-${r.seed}-h${r.endHour}.json`;
+        a.download = `markland-farms-replay-${r.regionId}-${r.seed}-h${r.endHour}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
         return true;
