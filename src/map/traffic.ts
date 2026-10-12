@@ -16,10 +16,11 @@ interface Car {
   t: number;
   /** Cruising speed multiplier for this driver. */
   pace: number;
-  color: number;
   /** Where the car is drawn: eases towards its lane position so corners and lane changes are smooth. */
   pos: XY;
   bearing: number;
+  /** The car's sprite, moved in place each step. */
+  feature: Feature<Point>;
 }
 
 /** Cruising speeds in m/s (about 80 and 50 km/h). */
@@ -58,6 +59,10 @@ export class Traffic {
   private spawnEdges: { from: number; edge: Edge; w: number }[] = [];
   private spawnTotal = 0;
   private cars: Car[] = [];
+  /** The cars' sprites as of the last step. */
+  private feats: Feature<Point>[] = [];
+  /** Counts steps, so the map only re-sends the cars when they have moved. */
+  version = 0;
   private kx: number;
   private ky: number;
   private seeded = false;
@@ -98,7 +103,10 @@ export class Traffic {
   }
 
   private newCar(from: number, edge: Edge, t = 0): Car {
-    const car: Car = { from, to: edge.to, edge, t, pace: 0.9 + Math.random() * 0.2, color: Math.floor(Math.random() * CAR_COLORS), pos: [0, 0], bearing: 0 };
+    const pace = 0.9 + Math.random() * 0.2;
+    const icon = `car-${Math.floor(Math.random() * CAR_COLORS)}`;
+    const feature: Feature<Point> = { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { icon, bearing: 0 } };
+    const car: Car = { from, to: edge.to, edge, t, pace, pos: [0, 0], bearing: 0, feature };
     const lane = this.lane(car);
     car.pos = lane.pos;
     car.bearing = lane.bearing;
@@ -215,13 +223,16 @@ export class Traffic {
       this.follow(car, driven);
       return true;
     });
+    this.feats = this.cars.map((car) => {
+      car.feature.geometry.coordinates = car.pos;
+      car.feature.properties!.bearing = car.bearing;
+      return car.feature;
+    });
+    this.version++;
   }
 
+  /** The cars' sprites as of the last `step`; the same array until the next one. */
   features(): Feature<Point>[] {
-    return this.cars.map((car) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: car.pos },
-      properties: { icon: `car-${car.color}`, bearing: car.bearing },
-    }));
+    return this.feats;
   }
 }

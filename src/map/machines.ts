@@ -19,11 +19,11 @@ interface Trip {
   finishedAt: number | null;
 }
 
-/** What the machines show this frame, one list per map source. */
+/** What the machines show this frame, one list per map source; `null` where nothing changed since the last frame. */
 export interface MachineFrame {
   entities: Feature<Point>[];
-  work: Feature<LineString>[];
-  markers: Feature<Point>[];
+  work: Feature<LineString>[] | null;
+  markers: Feature<Point>[] | null;
 }
 
 /**
@@ -35,14 +35,18 @@ export class Machines {
   private workLines = new Map<string, { path: FieldPath; count: number; coords: [number, number][] }>();
   /** Each job's road trip, kept after the job ends so the machines can drive home. */
   private trips = new Map<string, Trip>();
+  /** What the work and markers sources last got, so unchanged lists aren't sent again. */
+  private workKey = '';
+  private markersKey = '';
 
   constructor(private dispatch: Dispatch) {}
 
-  /** Where every machine is at fraction `fracHour` of the current game hour. `pxPerMetre` sizes the worked strips. */
-  step(s: GameState, fracHour: number, pxPerMetre: number): MachineFrame {
+  /** Where every machine is at fraction `fracHour` of the current game hour. */
+  step(s: GameState, fracHour: number): MachineFrame {
     const entities: Feature<Point>[] = [];
     const work: Feature<LineString>[] = [];
     const markers: Feature<Point>[] = [];
+    let workKey = '', markersKey = '';
     for (const id of this.workLines.keys()) if (!s.jobs[id]) this.workLines.delete(id);
     const now = s.hour + fracHour;
     const machine = (icon: string, contractor: boolean, pos: [number, number], bearing: number, jobId: string, home = false) =>
@@ -57,11 +61,11 @@ export class Machines {
       const icon = jobAsset(s, job);
       const route = job.from ? this.dispatch.route(job.from, job.fieldId) : null;
       const phase = jobPhase(s, job, fracHour);
-      const trip: Trip = { route, hours: job.travelTotal, icon, contractor: job.contractor, finishedAt: phase.kind === 'returning' ? now - phase.hours : null };
-      this.trips.set(job.id, trip);
+      this.updateTrip(job.id, route, job.travelTotal, icon, job.contractor, phase.kind === 'returning' ? now - phase.hours : null);
       if (phase.kind === 'queued') {
         const at = this.dispatch.fieldMarker(job.fieldId);
         if (at) markers.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { icon: 'mk-waiting', pick: 'waiting', jobId: job.id } });
+        markersKey += `${job.id},`;
         continue;
       }
       if (phase.kind === 'driving') {
@@ -78,8 +82,10 @@ export class Machines {
         work.push({
           type: 'Feature',
           geometry: { type: 'LineString', coordinates: done },
-          properties: { color: WORK_COLOR[job.kind], px: p.spacing * 1.05 * pxPerMetre },
+          // The strip's width in metres; the layer scales it with the zoom.
+          properties: { color: WORK_COLOR[job.kind], w: p.spacing * 1.05 },
         });
+        workKey += `${job.id}:${job.kind}:${done.length}:${pos[0]},${pos[1]};`;
       }
       if (phase.kind === 'working' || !route) machine(icon, job.contractor, pos, bearing, job.id);
     }
@@ -101,7 +107,21 @@ export class Machines {
       const r = pathPoint(trip.route, 1 - home);
       machine(trip.icon, trip.contractor, r.pos, r.bearing + 180, id, true);
     }
-    return { entities, work, markers };
+    const workChanged = workKey !== this.workKey, markersChanged = markersKey !== this.markersKey;
+    this.workKey = workKey;
+    this.markersKey = markersKey;
+    return { entities, work: workChanged ? work : null, markers: markersChanged ? markers : null };
+  }
+
+  /** Keep the job's trip up to date, reusing its record. */
+  private updateTrip(id: string, route: Polyline | null, hours: number, icon: string, contractor: boolean, finishedAt: number | null) {
+    const t = this.trips.get(id);
+    if (!t) return void this.trips.set(id, { route, hours, icon, contractor, finishedAt });
+    t.route = route;
+    t.hours = hours;
+    t.icon = icon;
+    t.contractor = contractor;
+    t.finishedAt = finishedAt;
   }
 
   /** Part of the paused-frame key: what the machines depend on besides the clock. */
@@ -113,6 +133,7 @@ export class Machines {
   clear() {
     this.workLines.clear();
     this.trips.clear();
+    this.workKey = this.markersKey = '';
   }
 
   /** The worked route of a job up to route point `index`, ending at the machine. */
