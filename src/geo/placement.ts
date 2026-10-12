@@ -26,9 +26,8 @@ export function buildingFootprint(b: Building): Polygon {
 /**
  * Returns the owned field id the footprint fits in, or an error message.
  *
- * The sim has no geometry, so `placeBuilding` and `moveBuilding` trust their caller: the map's
- * placement mode (`map/interaction.ts`) runs this check and only reports spots that pass it.
- * Any other way of placing a building must call this first.
+ * The map's placement mode runs this to colour the ghost, and `apply` runs it again for every
+ * placeBuilding or moveBuilding command, through `regionContext` (`geo/context.ts`).
  */
 export function validatePlacement(
   region: Region,

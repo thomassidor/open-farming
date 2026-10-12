@@ -1,5 +1,4 @@
 import { COMMODITIES, ORGANIC, SPECIES, type Commodity, type Species } from '../../sim/data';
-import { acceptContract, deliverContract, sell, startOrganic, stopOrganic } from '../../sim/commands';
 import { animalPrice, formatMoney, gradeLabel, organicStatus, price, salePrice, storageCapacity, storageUsed } from '../../sim/economy';
 import { contractPenalty, owed } from '../../sim/contracts';
 import { activeOffer } from '../../sim/offers';
@@ -13,7 +12,7 @@ import { lockedReason } from '../../sim/progress';
 
 export function MarketPanel() {
   const g = useGame();
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const cap = storageCapacity(g);
   const used = storageUsed(g);
   return (
@@ -63,10 +62,10 @@ export function MarketPanel() {
                   <td className="right muted small">Goes straight to the factory at harvest</td>
                 ) : (
                 <td className="right">
-                  <button className="btn small" disabled={have < 0.05} onClick={() => act((s) => sell(s, c, Math.min(10, s.storage[c])))}>
+                  <button className="btn small" disabled={have < 0.05} onClick={() => send({ type: 'sell', commodity: c, tonnes: Math.min(10, g.storage[c]) })}>
                     Sell 10 t
                   </button>{' '}
-                  <button className="btn small primary" disabled={have < 0.05} onClick={() => act((s) => sell(s, c, s.storage[c]))}>
+                  <button className="btn small primary" disabled={have < 0.05} onClick={() => send({ type: 'sell', commodity: c, tonnes: g.storage[c] })}>
                     Sell all · {formatMoney(have * salePrice(g, c))}
                   </button>
                 </td>
@@ -117,7 +116,7 @@ function Contracts({ g }: { g: GameState }) {
 }
 
 function ContractRow({ g, c }: { g: GameState; c: Contract }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const name = COMMODITIES[c.commodity].name;
   const vsMarket = c.pricePerT / price(g, c.commodity) - 1;
   if (!c.accepted) {
@@ -135,7 +134,7 @@ function ContractRow({ g, c }: { g: GameState; c: Contract }) {
             🔒 Learn forward contracts
           </button>
         ) : (
-          <button className="btn small primary" onClick={() => act((s) => acceptContract(s, c.id))}>
+          <button className="btn small primary" onClick={() => send({ type: 'acceptContract', contractId: c.id })}>
             Sign
           </button>
         )}
@@ -151,7 +150,7 @@ function ContractRow({ g, c }: { g: GameState; c: Contract }) {
       <span className="muted small">
         By {formatShortDate(c.deliverBy)} · missing it costs {formatMoney(contractPenalty(g, c))}
       </span>
-      <button className="btn small" disabled={have < 0.05} onClick={() => act((s) => deliverContract(s, c.id))}>
+      <button className="btn small" disabled={have < 0.05} onClick={() => send({ type: 'deliverContract', contractId: c.id })}>
         Deliver {t1(Math.min(have, owed(c)))} t
       </button>
     </li>
@@ -159,7 +158,7 @@ function ContractRow({ g, c }: { g: GameState; c: Contract }) {
 }
 
 function Organic({ g }: { g: GameState }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const status = organicStatus(g);
   const premium = `+${Math.round((ORGANIC.cropPremium - 1) * 100)}% for crops and +${Math.round((ORGANIC.milkPremium - 1) * 100)}% for milk`;
   return (
@@ -175,7 +174,7 @@ function Organic({ g }: { g: GameState }) {
               🔒 Learn organic farming in the farm book
             </button>
           ) : (
-            <button className="btn small" onClick={() => act((s) => startOrganic(s))}>
+            <button className="btn small" onClick={() => send({ type: 'startOrganic' })}>
               Start organic conversion
             </button>
           )}
@@ -188,7 +187,7 @@ function Organic({ g }: { g: GameState }) {
       )}
       {status === 'certified' && <p className="muted small">Your crops and milk sell at organic prices: {premium}.</p>}
       {status !== 'none' && (
-        <button className="btn ghost small" onClick={() => act((s) => stopOrganic(s))}>
+        <button className="btn ghost small" onClick={() => send({ type: 'stopOrganic' })}>
           Return to conventional farming
         </button>
       )}

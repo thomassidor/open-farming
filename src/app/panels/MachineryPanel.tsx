@@ -1,5 +1,4 @@
 import { MACHINES, type MachineType } from '../../sim/data';
-import { buyMachine, repairMachine, sellMachine } from '../../sim/commands';
 import { machinePrice, machineSlots } from '../../sim/rules';
 import { formatMoney, repairCost, resaleValue } from '../../sim/economy';
 import { JOB_LABEL } from '../../sim/labels';
@@ -16,7 +15,7 @@ function describe(t: MachineType) {
 
 export function MachineryPanel() {
   const g = useGame();
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const slots = machineSlots(g);
   return (
     <>
@@ -42,7 +41,7 @@ export function MachineryPanel() {
                 </>
               }
               disabled={g.machines.length >= slots}
-              onClick={() => act((s) => buyMachine(s, t))}
+              onClick={() => send({ type: 'buyMachine', machine: t })}
             />
           );
         })}
@@ -63,10 +62,10 @@ export function MachineryPanel() {
                   </span>
                   <LevelBar value={m.condition} warnBelow={0.5} label={`Condition ${Math.round(m.condition * 100)}%`} />
                   <span className="inline">
-                    <PriceButton price={repairCost(m)} disabled={!!job || m.condition > 0.995} onClick={() => act((s) => repairMachine(s, m.id))}>
+                    <PriceButton price={repairCost(m)} disabled={!!job || m.condition > 0.995} onClick={() => send({ type: 'repairMachine', machineId: m.id })}>
                       {m.condition > 0.995 ? 'Like new' : `Service ${formatMoney(repairCost(m))}`}
                     </PriceButton>
-                    <ConfirmButton className="btn ghost small" disabled={!!job} confirm={`Sure? Sell for ${formatMoney(resaleValue(m))}`} onConfirm={() => act((s) => sellMachine(s, m.id))}>
+                    <ConfirmButton className="btn ghost small" disabled={!!job} confirm={`Sure? Sell for ${formatMoney(resaleValue(m))}`} onConfirm={() => send({ type: 'sellMachine', machineId: m.id })}>
                       Sell {formatMoney(resaleValue(m))}
                     </ConfirmButton>
                   </span>

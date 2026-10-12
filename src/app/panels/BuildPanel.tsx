@@ -1,5 +1,4 @@
 import { BUILDINGS, ECONOMY, type BuildingType } from '../../sim/data';
-import { demolishBuilding } from '../../sim/commands';
 import { formatMoney } from '../../sim/economy';
 import { buildingAsset } from '../../assets';
 import { useGame, useStore } from '../store';
@@ -8,7 +7,7 @@ import { TREE, unlockedBy } from '../../sim/progress';
 
 export function BuildPanel() {
   const g = useGame();
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const hasHouse = g.buildings.some((b) => b.type === 'farmhouse');
 
   const place = (type: BuildingType) => {
@@ -52,7 +51,7 @@ export function BuildPanel() {
                   <AssetIcon id={buildingAsset(b.type)} size={28} /> {BUILDINGS[b.type].name}
                 </span>
                 {b.type !== 'farmhouse' && (
-                  <ConfirmButton confirm={`Sure? Demolish for +${formatMoney(BUILDINGS[b.type].price * ECONOMY.demolishRefund)}`} onConfirm={() => act((s) => demolishBuilding(s, b.id))}>
+                  <ConfirmButton confirm={`Sure? Demolish for +${formatMoney(BUILDINGS[b.type].price * ECONOMY.demolishRefund)}`} onConfirm={() => send({ type: 'demolishBuilding', buildingId: b.id })}>
                     Demolish
                   </ConfirmButton>
                 )}

@@ -3,7 +3,6 @@ import { loadRegion } from '../geo/region';
 import { REGIONS } from '../geo/regions';
 import { MapView } from '../map/MapView';
 import { activeProvider } from '../map/imagery/providers';
-import { moveBuilding, placeBuilding } from '../sim/commands';
 import { useStore } from './store';
 import { startLoop } from './loop';
 import { TopBar } from './TopBar';
@@ -44,7 +43,7 @@ export function App() {
           },
           onPlace(type, fieldId, lon, lat, rotation, moving) {
             const st = useStore.getState();
-            const ok = st.act((g) => (moving ? moveBuilding(g, moving, fieldId, lon, lat, rotation) : placeBuilding(g, type, fieldId, lon, lat, rotation)));
+            const ok = st.send(moving ? { type: 'moveBuilding', buildingId: moving, fieldId, lon, lat, rotation } : { type: 'placeBuilding', building: type, fieldId, lon, lat, rotation });
             if (ok) st.setPlacing(null);
           },
           onPlaceError(msg) {

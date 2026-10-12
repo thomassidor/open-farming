@@ -82,7 +82,7 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
   - **Contractor:** always available. Charges `CONTRACTOR_PER_HA` plus seed, and works at the implement's standard capacity.
   - **Own machines:** needs a free implement and, for implements that need one, a free tractor. Costs `OWN_COST_PER_HA` for fuel and wear, plus seed. A large tractor works faster (its `capacity` in `MACHINES`).
 - Progress is `rate` per working hour (`1 / hours`). It only advances in work hours and workable weather. While a job waits, the field panel shows why.
-- **Driving out:** `startJob` takes an optional trip (`from`, `hours`) worked out by `geo/dispatch` from the road map. The sim has no roads of its own, so the trip is passed in like any other command argument.
+- **Driving out:** `startJob` takes an optional trip (`from`, `hours`) worked out by `geo/dispatch` from the road map. The sim has no roads of its own, so `apply` asks the `ApplyContext` for the trip (`planTrip`); the `startJob` command itself carries no route.
   - The machines set off at the first workable hour **after** the hour the job was ordered in (`createdHour`), so a job never starts mid-hour.
   - Trip time is `TRAVEL.setupHours + km / TRAVEL.kmPerHour`, about 1–3 game hours. The road speed is deliberately slow so the drive reads as a trip; machines still outpace the near-real-time cars at Normal speed. Once on the road they keep driving, even past `WORK_END`, then wait at the field.
   - `jobStint(s, job, x, hour)` splits an hour into driving and working. `hourlyJobs` and the map both use it, and `jobPhase` (queued, driving, working, returning) is built on top of it, so the drawn machine always matches the sim.
@@ -138,7 +138,7 @@ Each species is described in `SPECIES` (`data/animals.ts`): what it eats and whe
 
 ## Buildings
 - Defined in `BUILDINGS`, which sets the footprint size in metres, storage, animal housing and machine slots.
-- Placement is checked in `geo/placement.validatePlacement`:
+- Placement is checked in `geo/placement.validatePlacement`, which `apply` calls through the `ApplyContext` for every `placeBuilding` and `moveBuilding` command (the map also runs it to colour the ghost):
   - The footprint must lie fully inside a field you own.
   - It can't overlap other buildings or roads.
 - The farmhouse is free, there can only be one, and it must come first. It gives a few machine slots and a little storage (`BUILDINGS.farmhouse`).

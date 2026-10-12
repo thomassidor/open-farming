@@ -1,14 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { COMMODITIES, CROPS, ECONOMY, GRASS, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
-import { buildFence, buyField, leaseField, releaseField, setSowReminder } from '../sim/commands';
 import { fieldPrice } from '../sim/rules';
 import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
 import { diseaseName, exposed, needsCare, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
 import { effectiveHa, expectedYield, leavesStraw, stageLabel } from '../sim/crops';
-import { startJob } from '../sim/jobs';
 import { jobBlocker, manureNeeded, quoteJob, type JobOpts } from '../sim/work';
 import { JOB_LABEL } from '../sim/labels';
-import { dispatchFor } from '../geo/dispatch';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { fieldLabel } from '../sim/query';
 import { grazersOn, herdsAt, stocking } from '../sim/animals';
@@ -107,7 +104,7 @@ function RivalField({ g, r, f }: { g: GameState; r: Rival; f: FieldState }) {
 }
 
 function ForSale({ g, info }: { g: GameState; info: FieldInfo }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const price = fieldPrice(g, info);
   const full = landPrice(info.ha, info.soil);
   return (
@@ -120,9 +117,9 @@ function ForSale({ g, info }: { g: GameState; info: FieldInfo }) {
           price={formatMoney(price)}
           primary
           cost={price}
-          onClick={() => act((s) => buyField(s, info))}
+          onClick={() => send({ type: 'buyField', fieldId: info.id })}
         />
-        <Choice label="Lease" detail="Paid yearly, hand back any time" price={`${formatMoney(annualLease(full))} / year`} onClick={() => act((s) => leaseField(s, info))} />
+        <Choice label="Lease" detail="Paid yearly, hand back any time" price={`${formatMoney(annualLease(full))} / year`} onClick={() => send({ type: 'leaseField', fieldId: info.id })} />
       </div>
       {g.money < price && <p className="muted small">You can borrow money from the bank in Finance.</p>}
     </Section>
@@ -130,7 +127,7 @@ function ForSale({ g, info }: { g: GameState; info: FieldInfo }) {
 }
 
 function OwnedField({ g, f }: { g: GameState; f: FieldState }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   return (
     <>
       <CropStatus g={g} f={f} />
@@ -142,7 +139,7 @@ function OwnedField({ g, f }: { g: GameState; f: FieldState }) {
       {f.id !== g.homeFieldId && (
         <footer className="panel-foot">
           <ConfirmButton
-            onConfirm={() => act((s) => releaseField(s, f.id))}
+            onConfirm={() => send({ type: 'releaseField', fieldId: f.id })}
             title={f.tenure === 'owned' ? `Sell for ${Math.round(ECONOMY.sellFieldFactor * 100)}% of its value` : 'Hand the field back'}
             confirm={f.tenure === 'owned' ? `Sure? Sell for ${formatMoney(f.value * ECONOMY.sellFieldFactor)}` : 'Sure? Hand it back'}
           >
@@ -423,15 +420,14 @@ function HarvestTask({ g, f }: { g: GameState; f: FieldState }) {
 }
 
 function Task({ g, f, kind, crop, opts, title, hint, children }: { g: GameState; f: FieldState; kind: JobKind; crop?: CropId; opts?: JobOpts; title?: string; hint?: ReactNode; children?: ReactNode }) {
-  const act = useStore((s) => s.act);
-  const region = useStore((s) => s.region)!;
+  const send = useStore((s) => s.send);
   // Each worked out once per render, and the quotes only when the job can go ahead.
   const blocked = jobBlocker(g, f, kind, crop, opts);
   const own = blocked ? null : quoteJob(g, f, kind, false, crop, opts);
   const hire = blocked ? null : quoteJob(g, f, kind, true, crop, opts);
   const hrs = (h: number) => (h < 1 ? 'under 1 h' : `about ${Math.ceil(h)} h`);
-  // Where the machines set off from; worked out here because the sim knows nothing of roads.
-  const order = (contractor: boolean) => act((s) => startJob(s, f.id, kind, contractor, crop ?? null, dispatchFor(region).plan(s, f.id, contractor), opts));
+  // The game works out the route and the price itself; the command only says what to do.
+  const order = (contractor: boolean) => send({ type: 'startJob', fieldId: f.id, kind, contractor, crop: crop ?? null, opts });
   return (
     <div className="task">
       <div className="task-title">{title ?? JOB_LABEL[kind]}</div>
@@ -481,8 +477,8 @@ function SowTask({ g, f }: { g: GameState; f: FieldState }) {
   const c = CROPS[crop];
   const ok = inWindow(doy, c.sowWindow);
   const note = rotationNote(g, f, crop);
-  const act = useStore((s) => s.act);
-  const remind = (on: boolean) => act((s) => setSowReminder(s, f.id, crop, on));
+  const send = useStore((s) => s.send);
+  const remind = (on: boolean) => send({ type: 'setSowReminder', fieldId: f.id, crop, on });
   return (
     <Task g={g} f={f} kind="sow" crop={crop} title={`Sow ${c.name.toLowerCase()}`}>
       <div className="crop-chips">
@@ -533,7 +529,7 @@ function SowTask({ g, f }: { g: GameState; f: FieldState }) {
 
 /** Fence and animals belong together: the fence is what lets animals graze. */
 function Grazing({ g, f }: { g: GameState; f: FieldState }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const herds = herdsAt(g, 'field', f.id);
   // Beehives don't graze: the pasture notes are about the animals that do.
   const grazers = grazersOn(g, f.id);
@@ -549,7 +545,7 @@ function Grazing({ g, f }: { g: GameState; f: FieldState }) {
               detail={`${Math.round(f.perimeterM)} m around the field`}
               price={formatMoney(fenceCost(f.perimeterM))}
               cost={fenceCost(f.perimeterM)}
-              onClick={() => act((s) => buildFence(s, f.id))}
+              onClick={() => send({ type: 'buildFence', fieldId: f.id })}
             />
           </div>
         </>

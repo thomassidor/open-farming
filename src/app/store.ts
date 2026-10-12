@@ -1,8 +1,11 @@
 import { useRef, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import type { BuildingType } from '../sim/data';
-import type { GameState, LogEntry } from '../sim/state';
+import { PLAYER, type GameState, type LogEntry } from '../sim/state';
+import type { Command } from '../sim/apply';
+import { applyLogged, replayRecord, type CommandEntry, type ReplayRecord } from '../sim/replay';
 import type { Region } from '../geo/region';
+import { regionContext } from '../geo/context';
 import { DEFAULT_REGION, REGIONS } from '../geo/regions';
 import type { MapPick, MapView } from '../map/MapView';
 
@@ -68,8 +71,13 @@ interface Store {
   celebration: Celebration | null;
 
   bump(): void;
-  /** Run a command against the game state; shows its error as a toast. A failed command changes nothing, so only success re-renders. */
-  act(fn: (s: GameState) => string | null): boolean;
+  /**
+   * Send a player command to the game (`sim/apply`), as this browser's farm. A refusal is shown
+   * as a toast and changes nothing; success re-renders at once. Returns whether it was done.
+   */
+  send(cmd: Command): boolean;
+  /** This session's commands as a replay record (for bug reports), or null before the first command. */
+  replay(): ReplayRecord | null;
   toast(msg: string, kind?: Toast['kind']): void;
   notify(msg: string, fieldId?: string): void;
   dismiss(id: number): void;
@@ -95,6 +103,13 @@ interface Store {
 const FRESH_UI = { selectedFieldId: null, panel: null, placing: null, picked: null, hover: null, celebration: null } as const;
 
 let toastId = 1;
+
+/**
+ * The commands applied to the current game in this session, and the state they started from.
+ * Kept outside `GameState` (saves don't grow) and outside React state (nothing renders from it).
+ * It starts with the first command after a game is opened, so a loaded save starts it afresh.
+ */
+let session: { game: GameState; start: GameState; entries: CommandEntry[] } | null = null;
 
 const REGION_KEY = 'open-farming:region';
 function storedRegion(): string {
@@ -134,16 +149,21 @@ export const useStore = create<Store>((set, get) => ({
   celebration: null,
 
   bump: () => set((s) => ({ rev: s.rev + 1 })),
-  act(fn) {
-    const g = get().game;
-    if (!g) return false;
-    const err = fn(g);
+  send(cmd) {
+    const { game: g, region } = get();
+    if (!g || !region) return false;
+    if (session?.game !== g) session = { game: g, start: structuredClone(g), entries: [] };
+    const err = applyLogged(g, session.entries, PLAYER, cmd, regionContext(region));
     if (err) {
       get().toast(err, 'error');
       return false;
     }
     get().bump();
     return true;
+  },
+  replay() {
+    const g = get().game;
+    return session && session.game === g ? replayRecord(session.start, session.entries, g.hour) : null;
   },
   notify(msg, fieldId) {
     set((s) => ({ notices: [...s.notices, { id: toastId++, msg, fieldId }] }));
@@ -248,10 +268,32 @@ export function useGameSelector<T>(fn: (g: GameState) => T, isEqual: (a: T, b: T
   return useSyncExternalStore(useStore.subscribe, snapshot);
 }
 
-// Handy for debugging and automated browser checks.
+// Handy for debugging and automated browser checks (see docs/development.md).
 if (import.meta.env.DEV) {
   (window as any).__of = useStore;
-  void Promise.all([import('../sim/commands'), import('../sim/jobs'), import('../sim/state'), import('../sim/rivals'), import('../geo/rivals'), import('../sim/progress')]).then(([commands, jobs, state, rivals, geoRivals, progress]) => {
-    (window as any).__ofsim = { ...commands, ...jobs, ...state, ...rivals, ...geoRivals, ...progress };
+  void Promise.all([import('../sim/apply'), import('../sim/state'), import('../sim/progress'), import('../sim/replay'), import('../geo/context')]).then(([apply, state, progress, replay, context]) => {
+    (window as any).__ofsim = { ...apply, ...state, ...progress, ...replay, ...context };
+    (window as any).__ofreplay = {
+      /** This session's replay record: the start state and every command applied since. */
+      record: () => useStore.getState().replay(),
+      /** Save the record as a JSON file, to attach to a bug report. */
+      download() {
+        const r = useStore.getState().replay();
+        if (!r) return false;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' }));
+        a.download = `open-farming-replay-${r.regionId}-${r.seed}-h${r.endHour}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        return true;
+      },
+      /** Play the record again from its start and check it ends where the live game is now. */
+      check() {
+        const { game, region } = useStore.getState();
+        const r = useStore.getState().replay();
+        if (!r || !game || !region) return null;
+        return JSON.stringify(replay.replayAll(r, context.regionContext(region))) === JSON.stringify(game);
+      },
+    };
   });
 }

@@ -18,11 +18,12 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 ## Testing
 
 ### Unit tests (`*.test.ts`, colocated)
-- `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`) are in `sim/testkit.ts`.
+- `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), `apply` (commands' shape checks and the context), `replay` (a game played through commands equals the replay of its log), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`, `testContext()`) are in `sim/testkit.ts`.
 - `sim/determinism.test.ts`: the [determinism golden test](#determinism-golden-test).
 - `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), every migration, and the frozen old saves in `save/fixtures/`.
 - `sim/calendar.test.ts`: the sun's height and sunset times against real Roskilde values.
 - `geo/fieldLanes.test.ts`: route coverage and direction, and that routes on concave fields and fields with holes stay inside.
+- `geo/context.test.ts`: commands checked against a real region (placement, trips, neighbours).
 - `geo/dispatch.test.ts`, `geo/placement.test.ts`, `geo/hash.test.ts`: contractor yards and routes, building placement, and that the shared hashes match the ones they replaced.
 - `map/animals.test.ts`, `map/scale.test.ts`: animals stay on their pasture at full speed, and zoom-size expressions.
 - `app/charts.test.ts`: the chart scale, gridlines and axis labels.
@@ -30,7 +31,7 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 Write sim tests against `newGame` and `tickHours`, the way `farm()` in `sim/testkit.ts` does. They run a simulated year in milliseconds.
 
 ### Determinism golden test
-`sim/determinism.test.ts` plays a scripted three-year game on both difficulties (fixed seed, synthetic fields, neighbours on; it buys and leases land, buys machines and five species of animals, works fields with its own machines and with contractors, sells, signs and delivers contracts, and borrows and repays). It hashes the whole `JSON.stringify(state)` (FNV-1a) every 60 game days and compares the hashes with `sim/determinism.golden.json`. It also checks that two runs in one process agree and that a JSON round-trip mid-game (a save and load) ends in the same state.
+`sim/determinism.test.ts` plays a scripted three-year game on both difficulties (fixed seed, synthetic fields, neighbours on, every action sent as a `Command` through `apply`; it buys and leases land, buys machines and five species of animals, works fields with its own machines and with contractors, sells, signs and delivers contracts, and borrows and repays). It hashes the whole `JSON.stringify(state)` (FNV-1a) every 60 game days and compares the hashes with `sim/determinism.golden.json`. It also checks that two runs in one process agree and that a JSON round-trip mid-game (a save and load) ends in the same state.
 
 A changed hash means the game now behaves differently for the same seed and commands:
 - **Expected** after a deliberate change to rules, balance numbers or the state's shape. Regenerate the hashes, check the other tests still pass, and say so in the commit message:
@@ -44,17 +45,20 @@ The multiplayer plan relies on this: a seed plus an ordered list of commands mus
 ### In the browser
 Dev builds expose hooks (see `app/store.ts`):
 - `window.__of` is the Zustand store: `__of.getState().game`, `.map`, `.region`, and `__of.setState({ speed: 3 })`.
-- `window.__ofsim` holds every sim command and job function plus `newGame`, for scripted setups:
+- `window.__ofsim` holds `apply`, `newGame`, `PLAYER`, the farm book (`unlockAll`), the replay functions and `regionContext`, for scripted setups. Play through commands, as the UI does, with the store's `send`:
 
 ```js
-const st = __of.getState(), sim = __ofsim;
-const g = sim.newGame(st.region.id, 42);             // the seed is required
-sim.startFarm(g, st.region.info.get('f62'));
-g.money = 1e7;                                   // set after startFarm, which resets money
-sim.buyField(g, st.region.info.get('f31')); sim.buildFence(g, 'f31');
-sim.buyAnimals(g, 'cow', 20, { kind: 'field', id: 'f31' });
-__of.setState({ game: g, rev: 1, speed: 2 });
+const sim = __ofsim, send = (cmd) => __of.getState().send(cmd);
+__of.setState({ game: sim.newGame(__of.getState().region.id, 42), rev: 1 });   // the seed is required
+send({ type: 'startFarm', fieldId: 'f62', rivals: 2 });
+const g = __of.getState().game;
+sim.unlockAll(g); g.money = 1e7;   // cheats, after startFarm (which resets money); replays won't match after them
+send({ type: 'buyField', fieldId: 'f31' }); send({ type: 'buildFence', fieldId: 'f31' });
+send({ type: 'buyAnimals', species: 'cow', count: 20, location: { kind: 'field', id: 'f31' } });
+__of.setState({ speed: 2 });
 ```
+`send` returns whether the command was done and shows a refusal as a toast. To apply a command without the store, call `sim.apply(g, sim.PLAYER, cmd, sim.regionContext(__of.getState().region))`.
+- `window.__ofreplay` is for bug reports: `.download()` saves this session's replay record (the state the session started from, every command applied since with its game hour, and the hour reached) as JSON; `.record()` returns it; `.check()` plays it again and says whether it ends in the live game's state. A record replays headlessly with `replayAll(record, regionContext(regionFromData(json)))` from `sim/replay.ts` and `geo/context.ts`.
 
 `MapView` internals can be inspected from there too: `map.herds.groups`, `map.traffic.cars`, `map.darkness`. To select a field or start placing from a script, use the store's actions (`__of.getState().selectField('f31', true)`, `.setPlacing(…)`) so the map follows.
 
@@ -64,7 +68,8 @@ Headless checks have been done with `playwright-core` driving the locally instal
 - `npm run lint` runs ESLint with a small rule set in `eslint.config.js` about the project's rules, not style:
   - `src/sim`: no `Math.random`, `Date.now`, `new Date()`, `performance`, `window`, `document`, `localStorage` or other browser globals, and no imports from React, MapLibre, idb-keyval, zustand, `app/`, `map/`, `assets/` or `save/` (tests may import `save/` for round-trips).
   - `src/geo`: no imports from React, MapLibre, `app/` or `map/`.
-  - `src/map`: no imports of `sim/commands` or `sim/tick`, nor of `startJob`/`hourlyJobs` from `sim/jobs` (the read-only job helpers are fine).
+  - `src/app`: no imports of `sim/commands` or `sim/jobs`, nor of the functions in `sim/progress` and `sim/rivals` that change the state (`learnNode`, `addRivals`, …). The UI sends commands; read-only rules live in `sim/rules.ts` and `sim/work.ts`.
+  - `src/map`: no imports of `sim/commands`, `sim/jobs`, `sim/tick`, `sim/apply` or `sim/replay` (the read-only `sim/work` helpers are fine).
   - `src/assets`: no imports from `app/` or `map/`.
 - ESLint parses TypeScript with Babel (`@babel/eslint-parser`), and import cycles are found with dpdm (`npm run cycles`). typescript-eslint and madge need TypeScript's JS API, which TypeScript 7 doesn't ship; switch to them once they support it if type-aware rules are wanted.
 - **CI** (`.github/workflows/ci.yml`) runs on every push and pull request, on Node 22: `npm ci`, `tsc --noEmit`, lint, tests, the cycle check and the build.
@@ -126,7 +131,7 @@ Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/per
 - **Speeds:** game hours per second are `SPEEDS = [0, 0.5, 2, 8, 48]`. Any visual that follows game time must stay sensible at 48 h/s (the day/night cycle switches off there, and cars use √ scaling).
 - **Browser storage:** wrap `localStorage` in try/catch. It can throw in private mode.
 - **Geometry in metres:** use `geo/local.ts` (`metresPerDeg`, `frameAt`, `toLocal`, `toLonLat`) for field-sized maths rather than raw degrees, and `geo/polygon.ts` for point-in-polygon and ring areas.
-- **Placing buildings:** the sim can't check geometry, so `validatePlacement` (`geo/placement.ts`) runs in the map's placement mode before `onPlace` reaches `placeBuilding` or `moveBuilding`. Any new way to place a building must call it too.
+- **Commands, not calls:** a new player action is a new `Command` variant in `sim/apply.ts` (with its shape check in `wellFormed`), sent with `send`. Anything that needs the region's geometry goes through `ApplyContext` (`geo/context.ts`), never as data in the command: commands carry ids and choices, and `apply` works out prices, routes and placement itself.
 
 ## Writing UI
 - Read the game with `useGame()` in panels, or `useGameSelector(fn, isEqual?)` for a small value in something always on screen (the top bar's money, date and weather), so it only re-renders when that value changes.

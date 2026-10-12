@@ -81,6 +81,23 @@ export default [
     },
   },
   {
+    // The UI changes the game only by sending commands (store.send → sim/apply), so it never
+    // imports the functions that change the state. Their read-only rules are in sim/rules and sim/work.
+    files: ['src/app/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { regex: '(^|/)sim/(commands|jobs)$', message: 'The UI changes the game only through useStore.getState().send(command); read-only rules are in sim/rules and sim/work.' },
+            { regex: '(^|/)sim/progress$', importNames: ['learnNode', 'unlockAll', 'earnKnowHow', 'checkMilestones', 'addHarvested'], message: 'Send a command instead (e.g. { type: \'learnNode\' }).' },
+            { regex: '(^|/)sim/rivals$', importNames: ['addRivals', 'dailyRivals', 'monthlyRivals', 'checkRace'], message: 'Neighbours move in through the startFarm command.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The map reads the game state and never writes to it.
     files: ['src/map/**/*.ts'],
     rules: {
@@ -88,12 +105,7 @@ export default [
         'error',
         {
           patterns: [
-            { regex: '(^|/)sim/(commands|tick)$', message: 'src/map only reads the game state; player actions go through the UI and store.act().' },
-            {
-              regex: '(^|/)sim/jobs$',
-              importNames: ['startJob', 'hourlyJobs'],
-              message: 'src/map only reads the game state; it may use the read-only job helpers.',
-            },
+            { regex: '(^|/)sim/(commands|jobs|tick|apply|replay)$', message: 'src/map only reads the game state; player actions go through the UI and store.send().' },
           ],
         },
       ],

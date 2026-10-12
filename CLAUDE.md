@@ -29,7 +29,7 @@ Details and a file-by-file guide are in [docs/architecture.md](docs/architecture
 - `src/sim` has **no DOM, React, MapLibre or `Math.random`**. Use `rand(s)` or `randn(s)`, whose state is in `GameState.rng`. Same seed and same commands must give the same state.
 - `GameState` must stay plain JSON, because saves are `JSON.stringify(state)`. If you change its shape, bump `SAVE_VERSION` and add a step to `migrate()` in `save/persistence.ts`.
 - Change money only with `addMoney(s, amount, category)`; it also keeps the Finance ledger.
-- The UI changes the game only through commands, via `useStore.getState().act(s => cmd(s, …))`. Commands return `null` or a player-facing error string.
+- The UI changes the game only by sending a `Command` (plain JSON: ids and choices, never prices or routes): `useStore.getState().send({ type: 'buyField', fieldId })`. `apply(s, farmId, cmd, ctx)` in `sim/apply.ts` is the only way in besides the clock; it validates everything and returns `null` or a player-facing refusal. A new player action is a new `Command` variant handled in `apply`.
 - `src/map` reads the game state and never writes to it. Visual-only state (animal positions, cars, route cache) lives in `MapView` and its modules and isn't saved.
 - Register every map image up front in `MapView.setup()`, never lazily. New pictures go in the asset registry, not inline in `map/` or `app/`.
 - Sizes on the map use `mpp(z) = 78271.52·cos(lat)/2^z` (512 px tiles) with base-2 zoom interpolation.

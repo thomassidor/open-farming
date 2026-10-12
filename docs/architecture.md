@@ -29,7 +29,7 @@ Open Farming is a static single-page app with no backend. Everything runs in the
 | `src/geo/` | Geometry: region loading, local metric projection, field driving routes, building placement, building density | No UI. May use turf. |
 | `src/assets/` | The asset registry: every sprite, roof, texture and marker, drawn in code or replaced by an image file | Used by both `map/` and `app/`, so the map and the UI show the same pictures. |
 | `src/map/` | Everything drawn on the map: imagery providers, MapLibre layers, ambient traffic, night lights, animal and machine animation | Reads `GameState`; never mutates it. Purely visual state (animal positions, cars) lives here and is **not saved**. |
-| `src/app/` | React UI, Zustand store, the game loop | UI changes the game only through commands from `sim/commands.ts` and `sim/jobs.ts`, via `store.act()`. |
+| `src/app/` | React UI, Zustand store, the game loop | UI changes the game only by sending a `Command` with `store.send()`; it never imports `sim/commands` or `sim/jobs`. |
 | `src/save/` | IndexedDB saves, autosave, JSON export and import, migrations | |
 | `scripts/` | Node tooling (region baking) | Not shipped to the browser. |
 
@@ -57,7 +57,11 @@ The rules on imports and on the sim's purity are enforced by ESLint (`eslint.con
 6. New log entries become toasts. Autosave every 20 s and when the tab is hidden.
 
 ### Player actions
-UI calls `useStore.getState().act(s => command(s, …))`. Commands validate, mutate the state and return `null`, or return an error string, which is shown as a toast. On success `act` bumps the revision so the UI re-renders at once; a failed command changes nothing, so it doesn't.
+Every player action is a `Command` (`sim/apply.ts`): plain JSON with ids and choices, such as `{ type: 'startJob', fieldId: 'f12', kind: 'plow', contractor: true }`, never derived data like prices, quotes or route plans. The UI calls `useStore.getState().send(cmd)`, which runs `apply(game, PLAYER, cmd, ctx)` and logs the command for replays. `apply` checks the command's shape, then the existing command function in `sim/commands.ts` or `sim/jobs.ts` checks the rules and changes the state, or returns a player-facing refusal, shown as a toast. On success `send` bumps the revision so the UI re-renders at once; a refused command changes nothing, so it doesn't.
+
+**ApplyContext.** Some rules need the region's geometry, which the sim doesn't have: a field's facts (`FieldInfo`) for `startFarm`, `buyField` and `leaseField`; the road trip for `startJob` (`geo/dispatch`); whether a building fits for `placeBuilding` and `moveBuilding` (`geo/placement.validatePlacement`); and where neighbours settle for `startFarm` (`geo/rivals`). `apply` takes them from an `ApplyContext`, an interface defined in `sim/apply.ts` and implemented in `geo/context.ts` (`regionContext(region)`), which the store passes in. So the sim still never imports `geo/`, and the same check runs wherever a command comes from. Sim tests use `testContext(fields)` from `sim/testkit.ts`, whose made-up fields have no shapes.
+
+**Replays.** `send` appends each command that was done, as `{ hour, farmId, cmd }`, to a log for the current session, kept outside `GameState` (in `app/store.ts`) so saves don't grow. `sim/replay.ts` plays a start state plus that log again (`replay`, `replayAll`); dev builds can download the record for a bug report (see [development.md](development.md#in-the-browser)).
 
 UI state that the map also shows goes through store actions, which keep the two in step: `selectField(id, fly?)`, `setPlacing(p)`, and `openGame(g)` / `closeGame()`, which share one reset of the per-game UI state (selection, panel, placement, popup, hover, celebration).
 
@@ -84,6 +88,7 @@ UI state that the map also shows goes through store actions, which keep the two 
 |---|---|
 | `sim/data/` | **All content and balance numbers**, one file per topic (`difficulty`, `crops`, `soil`, `market`, `machines`, `animals`, `buildings`, `ledger`, `progression`), re-exported from `data/index.ts`. Start here to tune the game. |
 | `sim/state.ts` | Types for the whole save, `newGame(regionId, seed, difficulty)`, `fillCommodities()`, `nextId()`, `log()` (keeps the last 120 entries). |
+| `sim/apply.ts`, `sim/replay.ts` | The `Command` union, `apply(s, farmId, cmd, ctx)` and the `ApplyContext` interface; replaying a start state plus a command log. `geo/context.ts` builds the context from a region. |
 | `sim/commands.ts` | Every player action except field work: buy or lease land, fence, buildings, machines, animals, market, loans. Their read-only rules (`fieldPrice`, `machinePrice`, `machineSlots`, `relocateCost`, `locationError`) are in `sim/rules.ts`. |
 | `sim/jobs.ts`, `sim/work.ts` | Field work. `jobs.ts` changes the game: `startJob`, hourly progress, wear, completion. `work.ts` is read-only: `jobBlocker`, `quoteJob` (own machines or contractor), `contractorWait`, `jobStint`/`jobPhase` (where a crew is). |
 | `sim/crops.ts`, `sim/fields.ts` | Growth, yield, rotation and `harvestField` (shared with the neighbours); `makeField` for a newly acquired field. |
@@ -97,7 +102,7 @@ UI state that the map also shows goes through store actions, which keep the two 
 | `map/MapView.ts` | The MapLibre wrapper: sources, `syncFarm`, `frame`, `destroy`. Layers are in `map/layers.ts`, hover, picking and the placement ghost in `map/interaction.ts`, animals in `map/animals.ts`, machines in `map/machines.ts`. See [map-rendering.md](map-rendering.md#modules-srcmap). |
 | `geo/local.ts`, `geo/polygon.ts` | Metres per degree and a local metric frame; point-in-polygon, segment-inside and ring area helpers. |
 | `geo/fieldLanes.ts` | Driving routes for field work, which stay inside the field. See [map-rendering.md](map-rendering.md). |
-| `app/store.ts` | Zustand store, speeds, `act()`, `selectField`, `setPlacing`, `openGame`/`closeGame`, toasts, day/night toggle; `useGame()` and `useGameSelector(fn, isEqual?)`. Dev builds expose `window.__of` and `window.__ofsim`. |
+| `app/store.ts` | Zustand store, speeds, `send()` and the session's command log (`replay()`), `selectField`, `setPlacing`, `openGame`/`closeGame`, toasts, day/night toggle; `useGame()` and `useGameSelector(fn, isEqual?)`. Dev builds expose `window.__of`, `window.__ofsim` and `window.__ofreplay`. |
 | `app/ui.tsx`, `app/charts.tsx` | Shared UI parts: `PriceButton` and `Choice` (greyed out while the farm can't pay), `ConfirmButton` (asks once more before anything that can't be undone), `ShopTile`, `LevelBar`, `Section` and the asset pictures; the charts' scale, ticks, tips, bars and `Sparkline`. |
 | `app/saving.ts` | `trySave()`: saving from the UI with a calm toast when the browser refuses. |
 

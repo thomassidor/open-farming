@@ -12,8 +12,8 @@ export interface MapCallbacks {
   onFieldHover(fieldId: string | null, x: number, y: number): void;
   /**
    * A spot was chosen in placement mode; `moving` is the id of the building being moved, if any.
-   * The spot has already passed `validatePlacement` (owned field, fits inside, clear of buildings
-   * and roads): the sim has no geometry, so this is the only place those rules are checked.
+   * The spot has passed `validatePlacement` here, so the ghost can show it; `apply` checks it
+   * again through the region's `ApplyContext` when the command arrives.
    */
   onPlace(type: BuildingType, fieldId: string, lon: number, lat: number, rotation: number, moving: string | null): void;
   onPlaceError(msg: string): void;

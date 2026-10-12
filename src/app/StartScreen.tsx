@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { newGame } from '../sim/state';
-import { startFarm } from '../sim/commands';
-import { addRivals, DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
-import { rivalSeeds } from '../geo/rivals';
+import { DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
 import { landPrice, formatMoney, startBudget } from '../sim/economy';
 import { DIFFICULTY, ECONOMY, type Difficulty } from '../sim/data';
 import { AUTOSAVE, importSave, listSaves, loadGame, type SaveMeta } from '../save/persistence';
@@ -150,11 +148,7 @@ function PickHome({ rivals, target }: { rivals: number; target: number }) {
   const confirm = () => {
     if (!info) return;
     const st = useStore.getState();
-    const started = st.act((g) => {
-      const err = startFarm(g, info);
-      if (!err) addRivals(g, rivalSeeds(region, info.id, rivals, g.seed), target);
-      return err;
-    });
+    const started = st.send({ type: 'startFarm', fieldId: info.id, rivals, raceTarget: target });
     if (!started) return;
     // Go straight to placing the farmhouse, aligned with the field.
     st.setPlacing({ type: 'farmhouse', rotation: st.map?.fieldRotation(info.id) ?? 0 });

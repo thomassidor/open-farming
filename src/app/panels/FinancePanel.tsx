@@ -1,6 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { CW, ChartTip, linear, pointerX, polyPoints, roundedBar, short, ticks } from '../charts';
-import { repayLoan, takeLoan } from '../../sim/commands';
 import { bills, formatMoney, maxLoan } from '../../sim/economy';
 import { formatMonth, formatShortDate, monthIndex, toDate, yearStartHour } from '../../sim/calendar';
 import { ECONOMY } from '../../sim/data';
@@ -401,7 +400,7 @@ function StatementRows(props: {
 // ---------- loan ----------
 
 function LoanSection({ g }: { g: GameState }) {
-  const act = useStore((s) => s.act);
+  const send = useStore((s) => s.send);
   const max = maxLoan(g);
   const { lease, leaseYear, interest, instalment, startLoanMonths: monthsLeft } = bills(g);
   return (
@@ -438,12 +437,12 @@ function LoanSection({ g }: { g: GameState }) {
       </p>
       <div className="btn-row">
         {[100_000, 500_000].map((a) => (
-          <button key={a} className="btn small" disabled={g.loan + a > max} onClick={() => act((s) => takeLoan(s, a))}>
+          <button key={a} className="btn small" disabled={g.loan + a > max} onClick={() => send({ type: 'takeLoan', amount: a })}>
             Borrow {formatMoney(a)}
           </button>
         ))}
         {[100_000, g.loan].map((a, i) => (
-          <PriceButton key={i} price={Math.min(a, g.loan)} disabled={g.loan <= 0} onClick={() => act((s) => repayLoan(s, a))}>
+          <PriceButton key={i} price={Math.min(a, g.loan)} disabled={g.loan <= 0} onClick={() => send({ type: 'repayLoan', amount: a })}>
             Repay {i === 1 ? 'all' : formatMoney(a)}
           </PriceButton>
         ))}

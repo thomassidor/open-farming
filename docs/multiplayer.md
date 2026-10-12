@@ -30,6 +30,9 @@ apply(state, farmId, cmd): string | null   // null = done, string = player-facin
 - `apply` is the only way the game changes apart from `tickHour`. It validates everything itself (money, ownership, placement geometry) because a remote player can send anything.
 - The command carries **ids and choices, never derived data** (no prices, no route plans): the host recomputes them.
 - Seed + the ordered list of `(hour, farmId, command)` replays a game exactly. That is the save-game log, the bug report and the network protocol in one.
+- **Done (step 2).** `Command` and `apply(s, farmId, cmd, ctx)` are in `sim/apply.ts`; the UI sends commands with `useStore.getState().send(cmd)`. Until step 4 only the player's farm id, `PLAYER` (`'p1'`), is accepted.
+- **ApplyContext.** What a command needs from the region's geometry comes from an `ApplyContext` passed to `apply`: `fieldInfo(id)` (area, soil, perimeter), `planTrip(s, fieldId, contractor)` (the road trip for field work), `placementError(s, {building, fieldId, lon, lat, rotation, moving?})` and `rivalSeeds(home, n, seed)`. It is defined in the sim and implemented in `geo/context.ts` from the region, so the host needs the region data, but the sim still never imports `geo/`. Each method is pure, so the host and a replay get the same answers.
+- **The log.** `sim/replay.ts` has `CommandEntry` (`{ hour, farmId, cmd }`), `applyLogged`, `replay(start, entries, ctx, toHour)` and `ReplayRecord` (start state, entries, end hour). The app keeps this session's log outside `GameState`, and dev builds can download it (`window.__ofreplay.download()`). A test checks that a game played through commands equals the replay of its log.
 
 ### 2. World and farms
 ```ts
@@ -74,7 +77,7 @@ The host owns the clock. In multiplayer the speed is the host's choice, capped b
 
 ## Roadmap
 1. Guard rails: CI, lint rules for the layer boundaries, a committed determinism test.
-2. Commands as data, with `apply` and a command log.
+2. Commands as data, with `apply` and a command log. **Done.**
 3. Separate random streams.
 4. World/farm split; computer neighbours become farms with an `npc` controller.
 5. `GameHost` with `LocalHost` and `WorkerHost`.
