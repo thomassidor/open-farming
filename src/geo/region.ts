@@ -1,6 +1,8 @@
 import * as turf from '@turf/turf';
 import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
 import type { FieldInfo } from '../sim/state';
+import { metresPerDeg, type XY } from './local';
+import { ringArea, ringCentre } from './polygon';
 
 export interface FieldProps {
   id: string;
@@ -20,24 +22,67 @@ export interface RegionData {
   attribution: string;
   fields: FeatureCollection<Polygon, FieldProps>;
   roads: FeatureCollection<LineString, { kind: string; name: string | null }>;
-  buildings: FeatureCollection<Polygon>;
+  buildings: RegionBuilding[];
   water: FeatureCollection<Polygon>;
   woods: FeatureCollection<Polygon>;
 }
+
+/**
+ * A building from OpenStreetMap, as the game uses it: where its outline starts (the density grid
+ * counts that point), its centre and its floor area in m² (worked out at the region's centre
+ * latitude). Their outlines are never drawn, so the bake keeps only these.
+ */
+export interface RegionBuilding {
+  first: XY;
+  centre: XY;
+  areaM2: number;
+}
+
+/** A building as baked: `[firstLon, firstLat, centreLon, centreLat, areaM2]`. */
+export type BakedBuilding = [number, number, number, number, number];
+
+/** A region file as fetched: buildings baked as tuples, or as outlines in files from before that. */
+export type RegionFile = Omit<RegionData, 'buildings'> & { buildings: BakedBuilding[] | FeatureCollection<Polygon> };
 
 export interface Region extends RegionData {
   info: Map<string, FieldInfo>;
   feature: Map<string, Feature<Polygon, FieldProps>>;
 }
 
+/** What the game keeps of each building outline (see `RegionBuilding`), for the bake. */
+export function bakeBuildings(outlines: Feature<Polygon>[], center: [number, number]): BakedBuilding[] {
+  const [kx, ky] = metresPerDeg(center[1]);
+  return outlines.map((b) => {
+    const ring = b.geometry.coordinates[0];
+    const c = ringCentre(ring);
+    return [ring[0][0], ring[0][1], c[0], c[1], ringArea(ring, kx, ky, c)];
+  });
+}
+
+/** Where region `id`'s baked data is served (the page and the game host's worker both fetch it). */
+export function regionUrl(id: string): string {
+  return new URL(`${import.meta.env.BASE_URL}data/regions/${id}.json`, location.href).href;
+}
+
+/**
+ * Start downloading a region's data without waiting for it, while the start screen shows that
+ * place, so starting a farm there finds it in the browser's cache.
+ */
+export function prefetchRegion(id: string) {
+  void fetch(regionUrl(id), { priority: 'low' } as RequestInit).catch(() => {});
+}
+
 export async function loadRegion(id: string): Promise<Region> {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/regions/${id}.json`);
+  const res = await fetch(regionUrl(id));
   if (!res.ok) throw new Error(`Could not load region ${id} (${res.status})`);
   return regionFromData(await res.json());
 }
 
 /** A region from its baked data: field facts and shapes by id, and road bounding boxes. Takes over `data`. */
-export function regionFromData(data: RegionData): Region {
+export function regionFromData(file: RegionFile): Region {
+  const baked = Array.isArray(file.buildings) ? file.buildings : bakeBuildings(file.buildings.features, file.center);
+  const buildings = baked.map(([x0, y0, cx, cy, areaM2]): RegionBuilding => ({ first: [x0, y0], centre: [cx, cy], areaM2 }));
+  const data: RegionData = { ...file, buildings };
   // Bounding boxes up front, so placement checks can skip far-away roads without writing to shared data.
   for (const r of data.roads.features) r.bbox = turf.bbox(r);
   const info = new Map<string, FieldInfo>();

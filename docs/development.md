@@ -92,6 +92,13 @@ The frame times in a headless sandbox are dominated by SwiftShader's software We
 
 Playwright isn't a project dependency: the script finds a global install through `npm root -g` (or `PLAYWRIGHT_MODULE`), and Chromium under `PLAYWRIGHT_BROWSERS_PATH` (or `CHROME`). Take screenshots at a fixed game hour, because the day/night cycle darkens evening shots.
 
+### Performance probe
+`scripts/perf.mjs` measures a running dev server the same way each time, so changes can be compared on one machine:
+```bash
+EDGE=1 PLAYWRIGHT_MODULE=<path to playwright-core> node scripts/perf.mjs /tmp/perf/run.json
+```
+It times the start (page to store, new game to the map's set-up), then opens a mature game (aged ten years on the host with the debug kit's `tickHours`, kept in `perf-game.json` beside the output for later runs) in Village B with contractor work on every field. It then runs scenarios: Normal, Fast and Very fast at several zooms, mouse hover, placing a farmhouse, each panel open at Fast, and the field pane. For each it records frame times, long tasks, the main thread's script and task time per second, the host's updates (rate, bytes, time applying them) and how often each map source is re-sent. `PERF_ONLY=<pattern>` runs some scenarios, `PERF_SECONDS` sets their length and `PERF_PROFILE=1` adds the functions with the most self time. Headless frame pacing follows the machine (120–144 fps here), so compare main-thread time per second rather than frame rates.
+
 ### Lint, cycles and CI
 - `npm run lint` runs ESLint with a small rule set in `eslint.config.js` about the project's rules, not style:
   - `src/sim`: no `Math.random`, `Date.now`, `new Date()`, `performance`, `window`, `document`, `localStorage` or other browser globals, and no imports from React, MapLibre, idb-keyval, zustand, `app/`, `map/`, `assets/` or `save/` (tests may import `save/` for round-trips).
@@ -109,6 +116,17 @@ Playwright isn't a project dependency: the script finds a global install through
 1. `npm run check` passes (type check, lint, tests and cycles).
 2. For anything visual, load it in the browser, check the console is clean, and look at a screenshot.
 3. `npm run build` for larger changes.
+
+## Deploying
+The game is served by Caddy from a small Hetzner Cloud VPS (EU, about €5 a month with 20 TB of traffic), which can later run the multiplayer host too.
+
+**Setting up a server (once).** In the Hetzner console, create a server: Ubuntu 24.04 or newer (the live one runs 26.04), a small shared plan (CX23 or similar) in Falkenstein, Nuremberg or Helsinki, your SSH public key, and the contents of `deploy/cloud-init.yaml` pasted under *Cloud config*. After a few minutes `https://<ip-with-dashes>.sslip.io/` shows a placeholder. The server allows only SSH (keys only) and the web ports, applies security updates by itself, and has a `deploy` user that owns `/srv/homefield` and may only reload Caddy. Admin work is done as root over SSH.
+
+**Deploying.** Put `DEPLOY_HOST=<the server's IP>` in `.env`, then `npm run deploy`. It builds with your `.env` (the Dataforsyningen token and Aptabase key go into the bundle), streams `dist/` to `/srv/homefield/releases/<time>`, uploads `deploy/Caddyfile`, switches the `current` link in one step and reloads Caddy. The last five releases are kept, and `npm run deploy -- --rollback` switches back one. `--no-build` uploads the `dist/` that is already there.
+
+**A domain.** Point the domain's A record at the server, set `DEPLOY_SITE=<the domain>` in `.env` and deploy again; Caddy gets the certificate itself. Restrict the Dataforsyningen token to the address players use.
+
+**Caching.** `deploy/Caddyfile` marks Vite's hashed `/assets/*` as cacheable for a year and everything else (the page, the region data) as `no-cache`, so browsers check back and get a 304 when nothing changed.
 
 ## Recipes
 

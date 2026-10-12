@@ -1,6 +1,6 @@
 // Which game host this page uses. The real app runs the simulation in a Web Worker; `?host=local`
 // (or a browser without module workers, or a worker that fails to start) runs it in the page.
-import type { Region } from '../geo/region';
+import { regionUrl, type Region } from '../geo/region';
 import { regionContext } from '../geo/context';
 import type { GameHost } from '../host/host';
 import { LocalHost } from '../host/local';
@@ -20,7 +20,7 @@ export async function createHost(region: Region): Promise<GameHost> {
   const dev = import.meta.env.DEV;
   const local = () => new LocalHost(regionContext(region), { freeze: dev });
   if (askedFor() === 'local' || typeof Worker === 'undefined') return local();
-  const url = new URL(`${import.meta.env.BASE_URL}data/regions/${region.id}.json`, location.href).href;
+  const url = regionUrl(region.id);
   let host: WorkerHost | null = null;
   try {
     host = new WorkerHost(url, { dev, freeze: dev });

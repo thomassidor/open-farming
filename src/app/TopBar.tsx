@@ -41,7 +41,7 @@ export function TopBar() {
   const dayNight = useStore((s) => s.dayNight);
   return (
     <div className="topbar">
-      <div className="brand">🌾 Marklands</div>
+      <div className="brand">🌾 Homefield Farms</div>
       <DateChip />
       <WeatherChip />
       <MoneyChip />

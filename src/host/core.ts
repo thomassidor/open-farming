@@ -7,7 +7,7 @@ import type { ApplyContext, Command } from '../sim/apply';
 import { applyLogged, replayRecord, type CommandEntry, type ReplayRecord } from '../sim/replay';
 import { refreshFieldFacts } from '../sim/fields';
 import { refreshFarmsteads } from '../sim/farmstead';
-import { tickHour } from '../sim/tick';
+import { tickHour, tickHours } from '../sim/tick';
 import * as stateKit from '../sim/state';
 import * as progressKit from '../sim/progress';
 import { newGame, type FarmId, type GameState } from '../sim/state';
@@ -29,8 +29,8 @@ export interface HostCoreOptions {
   debugSource?: boolean;
 }
 
-/** What the debug hook's function gets besides the state: the sim's state and farm-book helpers. */
-export const DEBUG_KIT = { ...stateKit, ...progressKit };
+/** What the debug hook's function gets besides the state: the sim's state and farm-book helpers, and `tickHours` to age a game (perf setups). */
+export const DEBUG_KIT = { ...stateKit, ...progressKit, tickHours };
 export type DebugFn = (s: GameState, arg: unknown, kit: typeof DEBUG_KIT) => unknown;
 
 /**

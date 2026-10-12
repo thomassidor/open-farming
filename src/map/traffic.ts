@@ -1,6 +1,6 @@
 // Ambient traffic: cars, vans, lorries and buses wander the real road network. Purely visual;
 // nothing here touches the sim.
-import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import { buildingDensity } from '../geo/density';
 import { metresPerDeg, type XY } from '../geo/local';
 import { PUBLIC_ROADS, type PublicRoad } from '../geo/roadKinds';
@@ -90,7 +90,7 @@ export class Traffic {
 
   constructor(
     roads: FeatureCollection<LineString, { kind: string }>,
-    buildings: FeatureCollection<Polygon>,
+    buildings: readonly { first: XY }[],
     private maxCars = 180,
   ) {
     const first = roads.features[0]?.geometry.coordinates[0] ?? [0, 0];

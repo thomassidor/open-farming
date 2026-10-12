@@ -199,17 +199,84 @@ export function renderAsset(id: string, pixelRatio: number, readBack = false): H
   // Canvases whose pixels are read back stay in memory: reading a GPU canvas costs ~15 ms each.
   const g = c.getContext('2d', { willReadFrequently: readBack })!;
   g.scale(pixelRatio, pixelRatio);
+  drawAsset(g, a, base, dir);
+  return c;
+}
+
+/** Draw an asset at the context's origin, in CSS px: its override file, a turned texture, or its drawing. */
+function drawAsset(g: Ctx, a: AssetDef, base: string, dir: number) {
   const file = overrides.get(base);
   if (file) g.drawImage(file, 0, 0, a.w, a.h);
   else if (dir) drawPattern(g, base, dir);
   else a.draw(g);
-  return c;
 }
 
+/** Pixels of an image for `map.addImage(id, img, { pixelRatio: MAP_PIXEL_RATIO })`. */
+export type MapImage = { width: number; height: number; data: Uint8ClampedArray };
+
 /** Pixels of asset `id` for `map.addImage(id, img, { pixelRatio: MAP_PIXEL_RATIO })`. */
-export function mapImage(id: string): { width: number; height: number; data: Uint8ClampedArray } {
+export function mapImage(id: string): MapImage {
   const c = renderAsset(id, MAP_PIXEL_RATIO, true);
   return { width: c.width, height: c.height, data: c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data };
+}
+
+/**
+ * Draw asset `id` at MAP_PIXEL_RATIO on an `OffscreenCanvas` (in a worker, see `imageWorker.ts`).
+ * Override files aren't available there; `mapImagesReady` draws on the page when there are any.
+ */
+export function offscreenImage(id: string): MapImage {
+  const [base, dir] = splitDir(id);
+  const a = ASSETS.get(base);
+  if (!a) throw new Error(`Unknown asset ${id}`);
+  const c = new OffscreenCanvas(Math.round(a.w * MAP_PIXEL_RATIO), Math.round(a.h * MAP_PIXEL_RATIO));
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.scale(MAP_PIXEL_RATIO, MAP_PIXEL_RATIO);
+  drawAsset(g as unknown as Ctx, a, base, dir);
+  return { width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data };
+}
+
+let ready: Promise<Map<string, MapImage>> | null = null;
+
+/**
+ * Every map image (`mapAssetIds`), drawn once per page. Drawing them all takes over a second, so
+ * they are drawn in a worker, started as the app loads, while the start screen and the region
+ * load; the map waits for them before adding its layers. Without OffscreenCanvas, or with image
+ * files overriding drawn assets, they are drawn here instead.
+ */
+export function mapImagesReady(): Promise<Map<string, MapImage>> {
+  ready ??= drawMapImages();
+  return ready;
+}
+
+function onPage(ids: string[]): Map<string, MapImage> {
+  return new Map(ids.map((id) => [id, mapImage(id)]));
+}
+
+function drawMapImages(): Promise<Map<string, MapImage>> {
+  const ids = mapAssetIds();
+  if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined' || overrides.size) return Promise.resolve(onPage(ids));
+  return new Promise((resolve) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./imageWorker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      return resolve(onPage(ids));
+    }
+    const fallBack = () => {
+      worker.terminate();
+      resolve(onPage(ids));
+    };
+    worker.onerror = fallBack;
+    worker.onmessage = (e: MessageEvent<{ images: [string, number, number, ArrayBuffer][] } | { error: string }>) => {
+      if ('error' in e.data) {
+        console.warn(`[assets] drawing map images in a worker failed (${e.data.error}); drawing them here.`);
+        return fallBack();
+      }
+      worker.terminate();
+      resolve(new Map(e.data.images.map(([id, width, height, buf]) => [id, { width, height, data: new Uint8ClampedArray(buf) }])));
+    };
+    worker.postMessage({ ids });
+  });
 }
 
 /** Ids of every image the map shows, textures in every row direction; all registered up front in `MapView.setup()`. */

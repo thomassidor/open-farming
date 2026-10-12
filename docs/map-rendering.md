@@ -1,6 +1,6 @@
 # Map and rendering
 
-All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery underneath, with GeoJSON layers and canvas-drawn sprites on top.
+All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery underneath, with GeoJSON layers and canvas-drawn sprites on top. What moves every frame (cars, machines, animals, the newest bit of a worked strip) and the night lights are drawn by small custom WebGL layers instead of GeoJSON sources (see [Moving things and lights](#moving-things-and-lights-custom-layers)).
 
 ## Modules (`src/map/`)
 | File | What it does |
@@ -12,7 +12,9 @@ All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery un
 | `machines.ts` | `Machines`: waiting badges, machines on the road and on the field, worked strips, the drive home. |
 | `animals.ts` | `Herds`: grazing animals. No MapLibre dependency; `step(herds, dt)` returns sprites. |
 | `traffic.ts` | `Traffic`: ambient road traffic, the same way. |
-| `night.ts` | Night layers, lights and `setDarkness`. |
+| `night.ts` | Night shade, the lights' data and `setDarkness`. |
+| `sprites.ts` | `SpriteAtlas`, `SpriteLayer` (cars with their night glow, machines and animals) and `StripLayer` (the newest stretch of each worked strip): custom WebGL layers. |
+| `lights.ts` | `LightLayer`: house, farm and street lights, a custom WebGL layer. |
 | `interaction.ts` | Hover, clicks, icon picking (`MapPick`) and the building placement preview. |
 | `imagery/providers.ts` | Imagery sources. |
 
@@ -27,10 +29,11 @@ mpp(z) = 78271.52 × cos(lat) / 2^z      // metres per CSS pixel
 
 Anything that should keep its real size uses an `['interpolate', ['exponential', 2], ['zoom'], …]` expression built from `mpp` by `metresExpr(lat, metres, stops, minPx?)` in `map/scale.ts`. Because `mpp` halves each zoom level, base-2 interpolation between two stops is exact. `metres` can be a number or a data expression such as `['get', 'k']`; each stop multiplies it by a boost. Examples:
 - **Building roofs:** `icon-size = (1 / BUILDING_PX_PER_M) / mpp(z)` between zoom 10 and 24. Exact, with no boost.
-- **Animals and machines (`entities` layer):** true size scaled by a "boost" at low zoom so they stay visible (`SPRITE_BOOST`): ×14 at z13, ×7 at z15, ×3 at z17, ×1.5 at z19, ×1 at z22.
+- **Animals and machines (`entities` sprite layer):** true size scaled by a "boost" at low zoom so they stay visible (`SPRITE_BOOST`): ×14 at z13, ×7 at z15, ×3 at z17, ×1.5 at z19, ×1 at z22.
 - **Cars:** a milder boost (`CAR_BOOST`, ×8 at z13 down to ×1), so they read as traffic rather than blobs.
 - **Night lights:** `LIGHT_BOOST`, a little larger when zoomed out, and at least 1 px.
 - **Worked strips:** each strip carries its width in metres (`w`), and the layer's `line-width` scales it with the zoom, so strips aren't resent when you zoom.
+- The custom layers (`sprites.ts`, `lights.ts`) work out the same sizes on the CPU or in their shader: `pxPerMetre(stops, lat, zoom)` interpolates the stops' pixel values exponentially, base 2, as MapLibre does.
 
 ## Layer order (bottom to top)
 
@@ -43,25 +46,33 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `outside` | `outside` | The land beyond the round region, dimmed: a world polygon with the circle and its border fields cut out (`outsideMask`, `map/outside.ts`), so the dim never cuts a field. The circle is drawn in the same flat projection as `insideCircle`, and fields within 3 m of the edge also count as border fields, because the 96-gon's sides cut up to 1.9 m inside the radius. The mask is built once per region and cached. Opacity 0.35 in play, 0.6 while choosing a home field (`MapView.setPicking`). |
 | `fields-hit` | `fields` | Near-invisible fill used for hover and click picking. Feature-state `hover`, `selected`, `owned`, `tenure`. |
 | `farm-fill` | `farm` | Owned fields: `fill-pattern` from `directedPattern(patternId(field), dir)` (crop and stage texture, rows along the field). |
-| `work` | `work` | The strip a machine has worked so far. |
+| `work` | `work` | The strip a machine has worked so far, up to the last route point sent (see below). |
+| `work-tips` | custom | The rest of each strip, on to its machine (`StripLayer`). |
 | `season-farm` | `farm` | Snow on the farms' own crops, the same as `season-fields`. |
 | `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
-| `hedges`, `hedges-crown` | `hedges` | Shelterbelts on any farm's fields: the field's outline drawn 2 m inside its edge (`insetOutline`, a polygon buffer made once per field and cached in `MapView`), a dark band with round bush dots on top, wider and darker as the hedge grows (`g`, in tenths so it redraws a few times a year). Width from `HEDGE.width` with `HEDGE_BOOST`. |
+| `hedges`, `hedges-crown` | `hedges` | Shelterbelts on any farm's fields: the field's outline drawn 2 m inside its edge (`insetOutline` in `geo/inset.ts`, a polygon buffer made once per field and cached in `MapView`; the module, with its geometry library, loads with the first hedge), a dark band with round bush dots on top, wider and darker as the hedge grows (`g`, in tenths so it redraws a few times a year). Width from `HEDGE.width` with `HEDGE_BOOST`. |
 | `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
 | `yard-gravel` | `courtyards` | Each farmstead's gravel yard (`yardShape`: `yardOutline` kept within the field), in the `p-gravel` texture. |
 | `driveways-verge`, `driveways` | `driveways` | Each farmhouse's driveway to the road (`geo/farmstead.driveway`): a soft darker verge under a `drive-gravel` line pattern (wheel tracks, a grass strip down the middle, grassy edges). |
 | `courtyards` | `courtyards` | Every farmhouse's cobbled courtyard (`courtyardFootprint`), in the `p-cobbles` texture. |
 | `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow (not under troughs and ponds, which are too small or flat for a fixed-pixel offset). |
 | `buildings` | `farm-building-roofs` | Symbol layer: rotated roof sprite `bld-<type>` at the building centre. |
-| `night-shade`, `night-houses`, `night-farm`, `night-lamps`, `night-lamps-core` | `night-*` | Night overlay and lights (see below). Inserted before `ghost`. |
+| `night-shade`, `night-lights` | `night-shade`, custom | Night overlay and lights (see below). Inserted before `ghost`. |
 | `ghost` | `ghost` | Building placement preview, green or red. A farmhouse shows its yard (faint), its courtyard, its wings when it is moved, each side kept for a wing (paler; green where one fits) and, in `ghost-drive`, the driveway it would get; the Build panel previews a wing's side here too (`MapView.previewWing`). |
-| `night-cars` | `traffic` | Headlight and tail-light glow under the cars. |
-| `traffic` | `traffic` | Ambient cars. |
+| `traffic` | custom | Ambient cars, with their headlight and tail-light glow under them at night (`SpriteLayer`). |
 | `yards` | `yards` | Contractor yard signs (`mk-yard`), screen-sized. |
-| `entities` | `entities` | Machines (sort key z=10) and animals (z=1). |
+| `entities` | custom | Machines (sort key z=10) and animals (z=1) (`SpriteLayer`). |
 | `markers` | `markers` | "Work waiting" badges (`mk-waiting`) on fields whose job hasn't set off yet. |
 
-Visual properties that change come from **feature-state** (cheap) or from rebuilding GeoJSON in `syncFarm` (only when `visualKey` changes). Each frame, `frame()` resends `entities`; `work` and `markers` only when they changed, and `traffic` only after the cars moved. While paused, nothing is resent unless the game changed.
+Visual properties that change come from **feature-state** (cheap) or from rebuilding GeoJSON in `syncFarm` (only when `visualKey` changes, and then only the sources whose content changed: a crop growing re-sends `farm`, not the buildings; feature-state is set only where it differs). Each frame, `frame()` hands the cars, machines and animals to their sprite layers; `work` is re-sent only when a job starts or ends, or a few times a second while machines pass route points (`WORK_RESEND_MS`), and `markers` only when they changed. While paused, nothing is resent unless the game changed.
+
+## Moving things and lights (custom layers)
+A GeoJSON source is cut into tiles in MapLibre's worker, and every `setData` lays out every visible tile again; for icon layers each tile also gets its own icon atlas, copied, premultiplied and uploaded on the main thread. Re-sending the cars and animals every frame that way took most of the main thread (about 0.5 s of every second at Normal). So what moves every frame is drawn by custom layers that write one small vertex buffer a frame:
+- **`SpriteLayer`** (`traffic`, `entities`): one rotated quad per sprite from `SpriteAtlas`, a single texture of every vehicle, animal and glow sprite drawn up front with the map. Vertices are world pixels from the view's centre, so float32 stays sharp at any zoom. Cars draw in two passes, the night glow under the car. Machines and animals can't be queried with `queryRenderedFeatures`, so `Interaction` asks the layer (`pickAt`), which remembers where it drew each sprite.
+- **`StripLayer`** (`work-tips`): the newest stretch of each worked strip, a short polyline from the last route point in `work` to the machine, with mitred joins and the `work` layer's opacity.
+- **`LightLayer`** (`night-lights`): house, farm and street lights as instanced quads drawn like MapLibre's blurred circles. The points are uploaded once (the farm's again when its buildings change); darkness is a uniform, and each light fades in by its threshold in the shader. As a circle layer, its data-driven opacity made MapLibre reload ten thousand points at every step of dusk and dawn.
+
+`setDarkness` and `setSeason` change only paint values and uniforms, and switch a layer's visibility only when it really changes (seasons with some hysteresis), because MapLibre reloads a layer's whole source when its visibility changes.
 
 ## The farmyard on the ground (`geo/farmstead.ts`)
 - **The yard.** A farmhouse stands in a gravel yard (`yardOutline` in `geo/placement.ts`): the box round the house, its courtyard and the sides it keeps for wings (`farmsteadBox`), grown by `YARD.margin` with rounded corners, its edge pushed in and out by up to `YARD.wobble` with smooth noise seeded from where the house stands, so it looks laid by hand and the same every time. Nothing else may be built on it.
@@ -82,7 +93,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
 - **Drawn in code.** The drawing lives by kind: `crops.ts` (textures), `vehicles.ts` (tractors, combines, implements, road traffic), `animals.ts`, `buildings.ts` and `markers.ts`. Shared canvas helpers are in `draw.ts`, and colours used by both map and UI in `palette.ts`.
 - **Replaceable by files.** `src/assets/files/<id>.png` (or .webp, .svg, .jpg) replaces the drawing everywhere that asset appears, at the asset's size. `loadAssetFiles()` runs in `main.tsx` before anything renders, so the map can still register images synchronously. Open the app with `?assets` to see every id and size.
 - **One picture per thing.** Use the lookups rather than hard-coding ids: `machineAsset`, `animalAsset`, `buildingAsset`, `cropAsset`, `patternId(field)` and `jobAsset(state, job)`. In the UI, `AssetIcon`, `TileArt` and `TextureSwatch` (in `app/ui.tsx`) render them from cached data URLs drawn at 3× resolution.
-- **On the map**, every asset except bare implements is registered up front in `setup()` through `mapAssetIds()` and `mapImage()`, at pixel ratio 2 (`MAP_PIXEL_RATIO`). Adding images lazily through `styleimagemissing` left some tiles blank, so don't go back to that.
+- **On the map**, every asset except bare implements is registered up front in `setup()` through `mapAssetIds()`, at pixel ratio 2 (`MAP_PIXEL_RATIO`). Adding images lazily through `styleimagemissing` left some tiles blank, so don't go back to that. Drawing all of them (over 800, mostly textures in eight row directions) takes over a second, so `mapImagesReady()` draws them in a worker (`imageWorker.ts`, with `OffscreenCanvas`) as soon as the app loads, while the start screen and the region load; `MapView` waits for them before adding its layers. Without `OffscreenCanvas`, or when image files override drawn assets, they are drawn on the page (`mapImage()`).
 - Crop textures are seamless 48 px tiles keyed by `p-<state>-<crop>-<stage>`, each crop with its own illustrated look per stage (`crops.ts`). `patternId(field)` maps a field to its texture.
 - **Crop rows follow the field.** Fill patterns can't rotate, so every texture with rows is also registered in 7 more directions as `<id>@<dir>`. `MapView` picks the nearest direction to the field's working lanes (`fieldAngle` → `patternDir` → `directedPattern`). The directions are small integer vectors (`DIRS` in `tiles.ts`), and the row spacing is chosen so the rows line up again one tile over, so turned tiles still have no seams. Pasture (`p-grass-*`) has no rows and comes in one direction only.
 - **Machines at work** are one sprite per job: a combine, or a `rig-<own|hire>-<small|large>-<implement>` with the implement hitched behind the tractor. Contractors bring large tractors. Your own job uses a large tractor if one is assigned to it.
@@ -137,10 +148,10 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
 - **Darkness:** each frame, `darkness(hour + fraction, lat)` from the sun sets the darkness (0–1). It eases only after jumps: toggling, crossing the Very fast threshold, or loading a game. At Very fast (48 h/s) it stays day to avoid strobing.
 - **Lights:**
   - `night-shade` is a dark blue fill over the world, with opacity 0.68 × darkness.
-  - Each light has a threshold `th`. Its opacity is `clamp((darkness − th) / 0.08)`, so **lights come on one by one**: houses at 0.08–0.68, lamps at 0.28–0.40, the farmhouse at 0.15.
+  - Each light has a threshold `th`. Its opacity is `clamp((darkness − th) / 0.08)`, worked out in `LightLayer`'s shader, so **lights come on one by one**: houses at 0.08–0.68, lamps at 0.28–0.40, the farmhouse at 0.15.
   - House lights: 72% of OSM buildings, as a warm glow sized from the footprint area. Street lamps: every 32 m along major and minor roads where town > 0.12 (or > 0.05 on major roads). Farm lights follow your own buildings.
   - Vehicle lights use a glow sprite per kind (`car-glow`, `bus-glow`, …, from `vehicleGlow(length)`): beams ahead and tail lights behind, centred on the vehicle, at 0.5 m per px. Each traffic feature names its glow in `glow`.
-- **Sprites dim** to 1 − 0.4 × darkness. Night layers are hidden when darkness is 0, so they cost nothing by day.
+- **Sprites dim** to 1 − 0.4 × darkness. By day the shade is hidden and the light layers draw nothing, so they cost nothing.
 - The toggle lives in the store (`dayNight`, saved in `localStorage` under `open-farming:daynight`). It is on by default, and **N** or the 🌗/☀️ button switches it.
 
 ## Imagery providers (`map/imagery/providers.ts`)

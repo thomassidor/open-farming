@@ -4,11 +4,10 @@ import { formatMoney } from '../../sim/economy';
 import { AUTOSAVE, CANT_OPEN, cantOpen, deleteSave, importSave, listSaves, loadGame, opensOnThisMap, type SaveMeta } from '../../save/persistence';
 import type { GameState } from '../../sim/state';
 import { LOAD_FAILED, trySave, tryExport } from '../saving';
-import { useGame, useStore } from '../store';
+import { useStore } from '../store';
 import { ConfirmButton } from '../ui';
 
 export function SavesPanel() {
-  useGame();
   const toast = useStore((s) => s.toast);
   const [saves, setSaves] = useState<SaveMeta[]>([]);
   const [name, setName] = useState('My farm');

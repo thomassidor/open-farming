@@ -50,8 +50,8 @@ export type MapPick =
 
 /** Which icon wins when several are under the pointer: markers first, then machines over animals, then buildings and yards underneath. */
 const PICK_RANK: MapPick['pick'][] = ['waiting', 'machine', 'herd', 'building', 'yard'];
-/** Icon layers that answer clicks. */
-const PICKABLE = ['markers', 'yards', 'entities', 'buildings'];
+/** Icon layers that answer clicks, besides the machines and animals (`pickSprites`). */
+const PICKABLE = ['markers', 'yards', 'buildings'];
 /** Pixels of slack around an icon, so small machines are easy to hit. */
 const PICK_SLACK = 7;
 
@@ -80,6 +80,8 @@ export class Interaction {
   /** Setting beehives down: their field, its shape as farmed (round the farmstead), and how many hives. */
   private hives: HivePlacement | null = null;
   private lastMouse: [number, number] | null = null;
+  /** The last pointer event's pick (see `pickFor`). */
+  private lastPick: { ev: Event; pick: ReturnType<Interaction['pickAt']> } | null = null;
   /** Only owned land can be built on, so the ghost mustn't go green on leased fields. */
   private ownedIds: string[] = [];
   private leasedIds: string[] = [];
@@ -90,6 +92,8 @@ export class Interaction {
     private map: MLMap,
     private region: Region,
     private cb: MapCallbacks,
+    /** Machines and animals near a screen point: they are drawn by a custom layer, which can't be queried. */
+    private pickSprites: (pt: { x: number; y: number }, slack: number) => Feature<Point>[],
   ) {}
 
   /** Start listening; call once the layers exist. */
@@ -97,7 +101,7 @@ export class Interaction {
     const m = this.map;
     const onFieldMove = (e: MapLayerMouseEvent) => {
       // An icon on top of the field gets the click, so it shouldn't get the field's tooltip either.
-      const f = this.placing || !this.pickAt(e.point) ? e.features?.[0] : undefined;
+      const f = this.placing || !this.pickFor(e) ? e.features?.[0] : undefined;
       const id = f ? (f.id as number) : null;
       if (id !== this.hovered) {
         if (this.hovered !== null) m.setFeatureState({ source: 'fields', id: this.hovered }, { hover: false });
@@ -115,7 +119,7 @@ export class Interaction {
     const onMove = (e: MapMouseEvent) => {
       this.lastMouse = [e.lngLat.lng, e.lngLat.lat];
       if (this.placing || this.hives) this.updateGhost();
-      else m.getCanvas().style.cursor = this.pickAt(e.point) ? 'pointer' : '';
+      else m.getCanvas().style.cursor = this.pickFor(e) ? 'pointer' : '';
     };
     m.on('mousemove', 'fields-hit', onFieldMove);
     m.on('mouseleave', 'fields-hit', clearHover);
@@ -161,17 +165,23 @@ export class Interaction {
     this.updateGhost();
   }
 
+  /** The pick under a mouse event's pointer, worked out once though both move handlers ask. */
+  private pickFor(e: MapMouseEvent): ReturnType<Interaction['pickAt']> {
+    if (this.lastPick?.ev !== e.originalEvent) this.lastPick = { ev: e.originalEvent, pick: this.pickAt(e.point) };
+    return this.lastPick.pick;
+  }
+
   /** The topmost clickable icon near a screen point. */
   pickAt(pt: { x: number; y: number }): { pick: MapPick; at: [number, number] } | null {
     const box: [[number, number], [number, number]] = [
       [pt.x - PICK_SLACK, pt.y - PICK_SLACK],
       [pt.x + PICK_SLACK, pt.y + PICK_SLACK],
     ];
-    const hits = this.map.queryRenderedFeatures(box, { layers: PICKABLE.filter((l) => this.map.getLayer(l)) });
+    const hits: Feature[] = [...this.map.queryRenderedFeatures(box, { layers: PICKABLE.filter((l) => this.map.getLayer(l)) }), ...this.pickSprites(pt, PICK_SLACK)];
     const rank = (p: MapPick['pick']) => PICK_RANK.indexOf(p);
-    const f = hits.filter((h) => h.properties?.pick).sort((a, b) => rank(a.properties.pick) - rank(b.properties.pick))[0];
+    const f = hits.filter((h) => h.properties?.pick).sort((a, b) => rank(a.properties!.pick) - rank(b.properties!.pick))[0];
     if (!f) return null;
-    return { pick: toPick(f.properties), at: (f.geometry as Point).coordinates as [number, number] };
+    return { pick: toPick(f.properties!), at: [...(f.geometry as Point).coordinates] as [number, number] };
   }
 
   private handleClick(e: MapMouseEvent) {

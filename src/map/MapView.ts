@@ -6,23 +6,28 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Polygon } from 'geojson';
 import { BUILDINGS, type BuildingType, type WingSide } from '../sim/data';
 import { landPrice } from '../sim/economy';
-import type { Farm, FarmId, FieldState, GameState } from '../sim/state';
+import type { Building, Farm, FarmId, FieldState, GameState } from '../sim/state';
 import { fieldAngle } from '../geo/fieldLanes';
 import { dispatchFor, type Dispatch } from '../geo/dispatch';
-import { buildingFootprint, courtyardFootprint, insetOutline } from '../geo/placement';
+import { buildingFootprint, courtyardFootprint } from '../geo/placement';
 import { carvedField, driveway, yardShape } from '../geo/farmstead';
 import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
-import { MAP_PIXEL_RATIO, directedPattern, mapAssetIds, mapImage, patternDir, patternId } from '../assets';
+import { MAP_PIXEL_RATIO, directedPattern, mapImagesReady, patternDir, patternId, type MapImage } from '../assets';
 import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
 import { OUTSIDE_DIM, outsideMask } from './outside';
-import { farmLights, houseLights, setDarkness, streetLamps } from './night';
+import { LIGHTS, farmLights, houseLights, nightLights, setDarkness, streetLamps } from './night';
+import type { LightLayer } from './lights';
 import { SUMMER_DAY, resetSeason, seasonLook, setSeason, type SeasonLook } from './season';
 import { Herds, MAX_SPRITES } from './animals';
 import { Machines } from './machines';
 import { Interaction, type MapCallbacks } from './interaction';
-import { SPRITE_LAYERS, addLayers } from './layers';
+import { addLayers, spriteLayers, type SpriteLayers } from './layers';
+import { SpriteAtlas } from './sprites';
+
+/** Where a building stands, as far as drawing it goes (a farmhouse's wing sides shape its yard). */
+const buildingKey = (b: Building) => `${b.lon},${b.lat},${b.rotation},${(b.slots ?? []).join('+')}`;
 
 /** Metres inside the field's edge that a shelterbelt is drawn. */
 const HEDGE_INSET_M = 2;
@@ -48,6 +53,16 @@ export class MapView {
   private farmIds: string[] = [];
   /** Fields the neighbours farm, for clearing their outline when they let one go. */
   private rivalIds: string[] = [];
+  /** Each field's feature-state as last set, so unchanged fields aren't set again (each call repaints its tiles). */
+  private fieldStates = new Map<number, Record<string, unknown>>();
+  /** The farm's water points by field, for the animals (see `waterOn`). */
+  private water: { of: unknown; byField: Map<string, [number, number][]> } = { of: null, byField: new Map() };
+  /** The hedge outline maker (see `insetOutline`), and the last `syncFarm` call, to draw again once it loads. */
+  private inset: typeof import('../geo/inset').insetOutline | null = null;
+  private insetLoading = false;
+  private lastSync: [GameState, FarmId] | null = null;
+  /** What each farm source last got, so `syncFarm` re-sends only the ones that changed. */
+  private sent = new Map<string, string>();
   /** Row direction of each field's texture, along its working lanes. */
   private rowDirs = new Map<string, number>();
   /** The farm whose animals are drawn, so they graze its fields as carved round its farmstead. */
@@ -62,9 +77,14 @@ export class MapView {
   private herds: Herds;
   private machines: Machines;
   private interaction: Interaction;
+  /** Cars, and the farm's machines and animals, drawn by custom WebGL layers (made in `setup`). */
+  private sprites: SpriteLayers | null = null;
+  /** House, farm and street lights at night, a custom WebGL layer (made in `setup`). */
+  private lights: LightLayer | null = null;
   private darkness = 0;
   private season = seasonLook(SUMMER_DAY);
   private setupDone = false;
+  private destroyed = false;
 
   constructor(container: HTMLElement, region: Region, provider: ImageryProvider, cb: MapCallbacks) {
     this.region = region;
@@ -94,15 +114,21 @@ export class MapView {
         layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#3d4a35' } }],
       },
     });
-    this.interaction = new Interaction(this.map, region, cb);
+    this.interaction = new Interaction(this.map, region, cb, (pt, slack) => this.sprites?.entities.pickAt(pt, slack) ?? []);
     this.map.touchZoomRotate.disableRotation();
     this.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    // Every image is registered before the layers that use it, so the map waits for them (they are
+    // drawn off the main thread, usually long before the map has loaded).
+    const images = mapImagesReady();
     this.ready = new Promise((resolve) =>
-      this.map.on('load', () => {
-        this.setup(provider);
-        resolve();
-      }),
+      this.map.on('load', () =>
+        void images.then((imgs) => {
+          if (this.destroyed) return;
+          this.setup(provider, imgs);
+          resolve();
+        }),
+      ),
     );
   }
 
@@ -117,19 +143,22 @@ export class MapView {
     this.machines.clear();
     this.rowDirs.clear();
     this.hedgeLines.clear();
+    this.fieldStates.clear();
+    this.sent.clear();
     this.setupDone = false;
+    this.destroyed = true;
     this.stillKey = '';
     this.map.remove();
   }
 
   // ---------------- setup ----------------
 
-  private setup(provider: ImageryProvider) {
+  private setup(provider: ImageryProvider, images: Map<string, MapImage>) {
     const m = this.map;
     this.setImagery(provider);
 
     // Register every asset up front: lazily added images can leave some tiles blank.
-    for (const id of mapAssetIds()) m.addImage(id, mapImage(id), { pixelRatio: MAP_PIXEL_RATIO });
+    for (const [id, img] of images) m.addImage(id, img, { pixelRatio: MAP_PIXEL_RATIO });
 
     m.addSource('fields', { type: 'geojson', data: this.region.fields });
     m.addSource('roads', { type: 'geojson', data: this.region.roads });
@@ -144,18 +173,19 @@ export class MapView {
     m.addSource('hedges', { type: 'geojson', data: EMPTY });
     m.addSource('farm-building-roofs', { type: 'geojson', data: EMPTY });
     m.addSource('ghost', { type: 'geojson', data: EMPTY });
-    m.addSource('entities', { type: 'geojson', data: EMPTY });
     m.addSource('markers', { type: 'geojson', data: EMPTY });
     m.addSource('yards', {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: this.dispatch.yards.map((p, index) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: { icon: 'mk-yard', pick: 'yard', index } })) },
     });
-    m.addSource('traffic', { type: 'geojson', data: EMPTY });
-    m.addSource('night-houses', { type: 'geojson', data: houseLights(this.region.buildings) });
-    m.addSource('night-farm', { type: 'geojson', data: EMPTY });
-    m.addSource('night-lamps', { type: 'geojson', data: streetLamps(this.region.roads, buildingDensity(this.region.buildings)) });
 
-    addLayers(m, this.region.center[1]);
+    this.sprites = spriteLayers(new SpriteAtlas(), this.region.center[1]);
+    const lights = (this.lights = nightLights(this.region.center[1], this.region.center));
+    lights.setLights(LIGHTS.houses, houseLights(this.region.buildings).features);
+    const lamps = streetLamps(this.region.roads, buildingDensity(this.region.buildings)).features;
+    lights.setLights(LIGHTS.lamps, lamps);
+    lights.setLights(LIGHTS.lampCores, lamps);
+    addLayers(m, this.region.center[1], this.sprites, lights);
     this.setupDone = true;
     this.setDarkness(this.darkness);
     this.setSeason(this.season);
@@ -191,7 +221,13 @@ export class MapView {
   /** How dark it is, 0 (day) to 1 (night). */
   setDarkness(d: number) {
     this.darkness = d;
-    if (this.setupDone) setDarkness(this.map, d, SPRITE_LAYERS);
+    const { sprites, lights } = this;
+    if (this.setupDone && sprites && lights)
+      setDarkness(this.map, d, lights, (dim, glow) => {
+        sprites.traffic.setOpacity(0, glow);
+        sprites.traffic.setOpacity(1, dim);
+        sprites.entities.setOpacity(0, dim);
+      });
   }
 
   setSelected(fieldId: string | null) {
@@ -256,29 +292,68 @@ export class MapView {
   }
 
   /**
+   * The hedge outline maker, once its module has loaded; until then null, and the module is
+   * fetched and the farms drawn again when it arrives.
+   */
+  private insetOutline(): typeof import('../geo/inset').insetOutline | null {
+    if (this.inset) return this.inset;
+    if (!this.insetLoading) {
+      this.insetLoading = true;
+      void import('../geo/inset').then((m) => {
+        this.inset = m.insetOutline;
+        if (this.lastSync && !this.destroyed) this.syncFarm(...this.lastSync);
+      });
+    }
+    return null;
+  }
+
+  /** Set a field's feature-state, unless it already holds those values. */
+  private fieldState(fieldId: string, state: { owned?: boolean; tenure?: string | null; rival?: string | number }) {
+    const id = numericId(fieldId);
+    const prev = this.fieldStates.get(id);
+    if (prev && Object.entries(state).every(([k, v]) => prev[k] === v)) return;
+    this.fieldStates.set(id, { ...prev, ...state });
+    this.map.setFeatureState({ source: 'fields', id }, state);
+  }
+
+  /** `setData` on a farm source, unless what it would get (`key`) is what it last got. */
+  private sendIfChanged(source: string, key: string, data: () => Feature[]) {
+    if (this.sent.get(source) === key) return;
+    this.sent.set(source, key);
+    this.setData(source, data());
+  }
+
+  /**
    * Called whenever the farms' state changed meaningfully. Farm `me` (this browser's) is drawn in
    * full and can be picked; every other farm, neighbour or player, is outlined in its colour with
-   * its crops and buildings showing.
+   * its crops and buildings showing. Each source is re-sent only when what it shows changed: a crop
+   * growing re-sends the fields, not the buildings.
    */
   syncFarm(s: GameState, me: FarmId) {
     const m = this.map;
     if (!m.getSource('farm')) return;
+    this.lastSync = [s, me];
     const mine = s.farms[me];
     if (!mine) return;
     const prev = new Set(this.farmIds);
     this.farmIds = Object.keys(mine.fields);
     for (const id of prev) {
-      if (!mine.fields[id]) m.setFeatureState({ source: 'fields', id: numericId(id) }, { owned: false, tenure: null });
+      if (!mine.fields[id]) this.fieldState(id, { owned: false, tenure: null });
     }
     // Crops, grazing and fences stop at the farmstead: each farm's fields are drawn with its yard and driveway carved out.
     const shape = (farm: Farm, id: string) => carvedField(this.region, this.dispatch.net, id, farm)?.shape.geometry;
+    // The carving follows each farm's farmhouse, so the fields' key includes where those stand.
+    const houseKey = (farm: Farm) => farm.buildings.filter((b) => b.type === 'farmhouse').map(buildingKey).join(';');
+    let farmKey = `${me}|${houseKey(mine)}|`;
     const feats: Feature<Polygon | MultiPolygon>[] = [];
     for (const f of Object.values(mine.fields)) {
-      m.setFeatureState({ source: 'fields', id: numericId(f.id) }, { owned: true, tenure: f.tenure });
+      this.fieldState(f.id, { owned: true, tenure: f.tenure });
       const geo = this.region.feature.get(f.id);
       const carved = shape(mine, f.id);
       if (!geo || !carved) continue;
-      feats.push({ type: 'Feature', geometry: carved, properties: { id: f.id, pattern: this.fieldPattern(f, geo.geometry), fenced: f.fenced, rival: false } });
+      const pattern = this.fieldPattern(f, geo.geometry);
+      farmKey += `${f.id}:${pattern}:${f.fenced ? 1 : 0};`;
+      feats.push({ type: 'Feature', geometry: carved, properties: { id: f.id, pattern, fenced: f.fenced, rival: false } });
     }
     // Everyone else's fields: outlined in their colour, with their crops showing.
     const others = Object.keys(s.farms)
@@ -288,69 +363,78 @@ export class MapView {
     const prevRival = new Set(this.rivalIds);
     this.rivalIds = [];
     for (const r of others) {
+      farmKey += `#${houseKey(r)}|`;
       for (const f of Object.values(r.fields)) {
         this.rivalIds.push(f.id);
         prevRival.delete(f.id);
-        m.setFeatureState({ source: 'fields', id: numericId(f.id) }, { rival: r.colour });
+        this.fieldState(f.id, { rival: r.colour });
         const geo = this.region.feature.get(f.id);
         const carved = shape(r, f.id);
-        if (geo && carved) feats.push({ type: 'Feature', geometry: carved, properties: { id: f.id, pattern: this.fieldPattern(f, geo.geometry), fenced: false, rival: true } });
+        if (!geo || !carved) continue;
+        const pattern = this.fieldPattern(f, geo.geometry);
+        farmKey += `${f.id}:${pattern};`;
+        feats.push({ type: 'Feature', geometry: carved, properties: { id: f.id, pattern, fenced: false, rival: true } });
       }
     }
-    for (const id of prevRival) m.setFeatureState({ source: 'fields', id: numericId(id) }, { rival: -1 });
+    for (const id of prevRival) this.fieldState(id, { rival: -1 });
     // Shelterbelts, on any farm's fields, drawn a couple of metres inside the edge and thickening as they grow.
+    // Their outlines come from a module loaded with the first hedge; until it is in, they wait (and are drawn once it arrives).
     const hedges: Feature<MultiLineString>[] = [];
+    let hedgeKey = '';
     for (const farm of Object.values(s.farms)) {
       for (const f of Object.values(farm.fields)) {
         if (f.hedge === null || f.hedge === undefined) continue;
-        if (!this.hedgeLines.has(f.id)) {
+        const inset = this.insetOutline();
+        if (!this.hedgeLines.has(f.id) && inset) {
           const geo = this.region.feature.get(f.id);
-          this.hedgeLines.set(f.id, geo ? insetOutline(geo, HEDGE_INSET_M) : null);
+          this.hedgeLines.set(f.id, geo ? inset(geo, HEDGE_INSET_M) : null);
         }
         const line = this.hedgeLines.get(f.id);
-        if (line) hedges.push({ type: 'Feature', geometry: line, properties: { g: Math.round(f.hedge * 10) / 10 } });
+        const g = Math.round(f.hedge * 10) / 10;
+        hedgeKey += `${f.id}:${g}:${line ? 1 : 0};`;
+        if (line) hedges.push({ type: 'Feature', geometry: line, properties: { g } });
       }
     }
-    (m.getSource('hedges') as GeoJSONSource).setData({ type: 'FeatureCollection', features: hedges });
-    (m.getSource('farm') as GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
-    // Buildings: this farm's can be picked; other players' are just shown.
+    this.sendIfChanged('hedges', hedgeKey, () => hedges);
+    this.sendIfChanged('farm', farmKey, () => feats);
+    // Buildings: this farm's can be picked; other players' are just shown. They change far less often than the crops.
     const buildings = [...mine.buildings.map((b) => ({ b, pick: true })), ...others.flatMap((r) => r.buildings.map((b) => ({ b, pick: false })))];
-    (m.getSource('farm-buildings') as GeoJSONSource).setData({
-      type: 'FeatureCollection',
-      features: buildings.map(({ b }) => ({
+    const buildingsKey = buildings.map(({ b, pick }) => `${pick ? 1 : 0}${b.id}:${b.type}@${buildingKey(b)}`).join(';');
+    this.sendIfChanged('farm-buildings', buildingsKey, () =>
+      buildings.map(({ b }) => ({
         type: 'Feature',
         geometry: buildingFootprint(b),
         properties: { id: b.id, roof: BUILDINGS[b.type].roof, kind: BUILDINGS[b.type].kind, type: b.type },
       })),
-    });
+    );
     // Every farmhouse stands in a gravel yard (which takes in the sides kept for wings), with a cobbled courtyard in front and a driveway out to the road.
     const houses = buildings.filter(({ b }) => b.type === 'farmhouse').map(({ b }) => b);
-    (m.getSource('courtyards') as GeoJSONSource).setData({
-      type: 'FeatureCollection',
-      features: houses.flatMap((h) => [
+    this.sendIfChanged('courtyards', buildingsKey, () =>
+      houses.flatMap((h) => [
         ...(yardShape(this.region, h) ? [{ ...yardShape(this.region, h)!, properties: { kind: 'yard' } }] : []),
         { type: 'Feature' as const, geometry: courtyardFootprint(h), properties: { kind: 'cobbles' } },
       ]),
-    });
-    (m.getSource('driveways') as GeoJSONSource).setData({
-      type: 'FeatureCollection',
-      features: houses.flatMap((h) => {
+    );
+    this.sendIfChanged('driveways', buildingsKey, () =>
+      houses.flatMap((h) => {
         const d = driveway(this.dispatch.net, h);
         return d ? [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: d }, properties: {} }] : [];
       }),
-    });
-    (m.getSource('farm-building-roofs') as GeoJSONSource).setData({
-      type: 'FeatureCollection',
-      features: buildings.map(({ b, pick }) => ({
+    );
+    this.sendIfChanged('farm-building-roofs', buildingsKey, () =>
+      buildings.map(({ b, pick }) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [b.lon, b.lat] },
         // footprints turn anti-clockwise; MapLibre turns icons clockwise
         properties: pick ? { icon: `bld-${b.type}`, rotate: -b.rotation, pick: 'building', buildingId: b.id } : { icon: `bld-${b.type}`, rotate: -b.rotation },
       })),
-    });
-    // Troughs and ponds have no lights.
-    const lit = buildings.map(({ b }) => b).filter((b) => BUILDINGS[b.type].kind !== 'water');
-    (m.getSource('night-farm') as GeoJSONSource).setData(farmLights(lit, buildingFootprint));
+    );
+    if (this.sent.get('night-farm') !== buildingsKey) {
+      this.sent.set('night-farm', buildingsKey);
+      // Troughs and ponds have no lights.
+      const lit = buildings.map(({ b }) => b).filter((b) => BUILDINGS[b.type].kind !== 'water');
+      this.lights?.setLights(LIGHTS.farm, farmLights(lit, buildingFootprint).features);
+    }
     // Only owned land can be built on (troughs and ponds aside), so the ghost mustn't go green on leased fields.
     this.interaction.setFarm(
       this.farmIds.filter((id) => mine.fields[id].tenure === 'owned'),
@@ -376,23 +460,37 @@ export class MapView {
 
     // Machines and animals: this browser's farm (other players' aren't drawn yet).
     const mach = this.machines.step(s.world, farm, fracHour);
-    const water = (fieldId: string) =>
-      farm.buildings.filter((b) => b.fieldId === fieldId && BUILDINGS[b.type].kind === 'water').map((b): [number, number] => [b.lon, b.lat]);
+    const water = (fieldId: string) => this.waterOn(farm).get(fieldId) ?? [];
     this.herdFarm = farm;
     const animals = this.herds.step(farm.herds, animDt, water);
     // Cars speed up with the game, but gently: at full speed they would just be streaks.
     if (animDt > 0) this.traffic.step(Math.sqrt(animDt * dt), (s.world.hour + fracHour) % 24);
     if (this.trafficSent !== this.traffic.version) {
       this.trafficSent = this.traffic.version;
-      this.setData('traffic', this.traffic.features());
+      this.sprites?.traffic.setFeatures(this.traffic.features());
     }
-    this.setData('entities', mach.entities.concat(animals));
+    this.sprites?.entities.setFeatures(mach.entities.concat(animals));
     if (mach.work) this.setData('work', mach.work);
+    this.sprites?.workTips.setStrips(mach.tips);
     if (mach.markers) this.setData('markers', mach.markers);
   }
 
   private setData(source: string, features: Feature[]) {
     (this.map.getSource(source) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
+  }
+
+  /** Where the farm's troughs and ponds are, by field; worked out again only when its buildings change. */
+  private waterOn(farm: Farm): Map<string, [number, number][]> {
+    if (this.water.of === farm.buildings) return this.water.byField;
+    const byField = new Map<string, [number, number][]>();
+    for (const b of farm.buildings) {
+      if (BUILDINGS[b.type].kind !== 'water') continue;
+      const list = byField.get(b.fieldId) ?? [];
+      list.push([b.lon, b.lat]);
+      byField.set(b.fieldId, list);
+    }
+    this.water = { of: farm.buildings, byField };
+    return byField;
   }
 
   /** Everything the moving layers depend on while the game is paused (sizes follow the zoom by themselves). */

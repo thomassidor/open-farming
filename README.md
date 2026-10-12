@@ -1,4 +1,4 @@
-# Marklands
+# Homefield Farms
 
 A calm, Sim Farm–style farming game on **real Danish fields**: around Village A or Village B on Zealand, Torø Huse on Funen, Village C in West Jutland or Østerlars on Bornholm. It runs entirely in the browser.
 

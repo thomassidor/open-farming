@@ -3,6 +3,7 @@
 // geometry across, and then runs a `HostCore` on a timer, passing protocol messages through.
 import { regionContext } from '../geo/context';
 import { regionFromData } from '../geo/region';
+import { dispatchFor } from '../geo/dispatch';
 import { HostCore } from './core';
 import { STEP_MS } from './local';
 import type { ClientMessage, HostMessage } from './protocol';
@@ -25,7 +26,8 @@ async function init(regionUrl: string, dev: boolean) {
   try {
     const res = await fetch(regionUrl);
     if (!res.ok) throw new Error(`Could not load the region (${res.status})`);
-    const ctx = regionContext(regionFromData(await res.json()));
+    const region = regionFromData(await res.json());
+    const ctx = regionContext(region);
     const host = new HostCore(ctx, post, { debugSource: dev });
     core = host;
     for (const m of queue.splice(0)) host.handle(m);
@@ -36,6 +38,8 @@ async function init(regionUrl: string, dev: boolean) {
       last = now;
     }, STEP_MS);
     post({ t: 'ready' });
+    // Build the region's road dispatch now, while the player looks around, rather than on the first job order.
+    setTimeout(() => dispatchFor(region), 0);
   } catch (err) {
     post({ t: 'failed', error: String((err as Error)?.message ?? err) });
   }

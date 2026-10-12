@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import type { Feature, Polygon } from 'geojson';
 import { Dispatch } from './dispatch';
-import type { FieldProps, Region, RegionData } from './region';
+import { regionFromData, type Region } from './region';
 import { insideCircle, REGIONS } from './regions';
 import { newGame } from '../sim/state';
 
 function region(id = 'village-a'): Region {
-  const data: RegionData = JSON.parse(readFileSync(`public/data/regions/${id}.json`, 'utf8'));
-  const feature = new Map<string, Feature<Polygon, FieldProps>>(data.fields.features.map((f) => [f.properties.id, f]));
-  return { ...data, info: new Map(), feature };
+  return regionFromData(JSON.parse(readFileSync(`public/data/regions/${id}.json`, 'utf8')));
 }
 
 describe('dispatch', () => {

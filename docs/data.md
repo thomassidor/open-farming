@@ -13,7 +13,7 @@ Each region is round: a circle of `REGION_RADIUS_M` (3.45 km, about 37 km², 50%
 | Id | Place | Fields | Notes |
 |---|---|---|---|
 | `village-a` | Village A, Zealand | 461 | The original map and the default. |
-| `village-b` | Village B, by the fjord | 420 | The circle sits east of the town, over the farmland towards the next village. It still holds much of the town (about 17,000 buildings, so it's the largest file at 6.5 MB). |
+| `village-b` | Village B, by the fjord | 420 | The circle sits east of the town, over the farmland towards the next village. It still holds much of the town (about 17,000 buildings, so it's the largest file at 2.9 MB). |
 | `toroe-huse` | Torø Huse (Thorøhuse), south of Assens, Funen | 291 | The centre is near the coast, so a good part of the circle is sea; it includes the south of Assens. |
 | `village-c` | Village C, Thy | 609 | Many small fields, and few buildings. |
 | `oesterlars` | Østerlars, Bornholm | 459 | |
@@ -28,7 +28,8 @@ The start screen offers every region in `REGIONS`, and the browser remembers the
 | `bbox` `[w,s,e,n]` | Around everything kept: the circle and the border fields that reach past it. The map's bounds use it. Roads and buildings reach about 600 m past the circle, beyond the bbox, so traffic, lamps and the building-density grid work from the extent of that data instead. |
 | `fields` | `FeatureCollection<Polygon, { id: 'f<n>', ha, soil, realCrop }>`. The feature `id` is the number `n`, which MapLibre feature-state needs (`numericId('f12') === 12`). |
 | `roads` | `FeatureCollection<LineString, { kind: 'major'\|'minor'\|'track'\|'path', name }>` |
-| `buildings`, `water`, `woods` | `FeatureCollection<Polygon>`. `water` (OSM `natural=water`) gives fields their natural water for animals (`geo/region.fieldHasWater`, worked out per field when asked and cached). |
+| `buildings` | `[firstLon, firstLat, centreLon, centreLat, areaM2][]` (`bakeBuildings` in `geo/region.ts`): where each outline starts (the building-density grid counts that point), its centre and its floor area at the region's centre latitude. Outlines are never drawn, so the bake doesn't keep them; this made the files about half the size (Village B 6.5 → 2.9 MB). `regionFromData` turns them into `RegionBuilding`s, and still reads older files that hold outlines. |
+| `water`, `woods` | `FeatureCollection<Polygon>`. `water` (OSM `natural=water`) gives fields their natural water for animals (`geo/region.fieldHasWater`, worked out per field when asked and cached). |
 
 For Village A that's 461 fields (53 with holes), 2,188 roads and 7,928 buildings.
 
