@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_VERSION, newGame, rivalOwner, type FieldInfo, type GameState } from './state';
-import { acceptContract, buildFence, buyAnimals, buyField, leaseField, buyMachine, deliverContract, demolishBuilding, fieldPrice, machinePrice, moveBuilding, placeBuilding, relocateCost, repairCost, repairMachine, resaleValue, repayLoan, sell, sellAnimals, takeLoan, setSowReminder, startFarm, startOrganic, stopOrganic } from './commands';
+import { acceptContract, buildFence, buyAnimals, buyField, leaseField, buyMachine, deliverContract, demolishBuilding, fieldPrice, machinePrice, moveBuilding, placeBuilding, relocateCost, repairMachine, repayLoan, sell, sellAnimals, takeLoan, setSowReminder, startFarm, startOrganic, stopOrganic } from './commands';
 import { contractorWait, jobBlocker, jobPhase, jobStint, jobWorking, quoteJob, startJob } from './jobs';
 import { tickHour, tickHours } from './tick';
 import { canWork, nextMoisture } from './weather';
-import { DRIFT_MAX, DRIFT_MIN, MONTHS_KEPT, addMoney, annualLease, landPrice, areaPayment, maxLoan, startBudget, fenceCost, gradeLabel, organicStatus, price, salePrice, storageCapacity, store, updateMarket } from './economy';
+import { DRIFT_MAX, DRIFT_MIN, MONTHS_KEPT, addMoney, annualLease, landPrice, areaPayment, maxLoan, startBudget, fenceCost, gradeLabel, organicStatus, price, repairCost, resaleValue, salePrice, storageCapacity, store, updateMarket } from './economy';
 import { dailyCrops, effectiveHa, expectedYield, harvestQuality, limeFactor, pollinationFactor, rotationFactor, soilFactor } from './crops';
 import { outbreakReduction } from './protection';
 import { OFFER_DAYS } from './contracts';
-import { goalEvent, yearResult } from './goals';
-import { CATEGORY_GROUPS, WEEKS_KEPT, sampleFinance, statement } from './finance';
+import { goalEvent } from './goals';
+import { CATEGORY_GROUPS, WEEKS_KEPT, playerNetWorth, sampleFinance, statement, yearResult } from './finance';
 import { inWindow, monthIndex, toDate } from './calendar';
 import { AREA_PAYMENT_PER_HA, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WEANER_PRICE, WET_SOIL } from './data';
 import { manureCapacity, spaceFor } from './animals';
 import { deserialize, serialize } from '../save/persistence';
 import { checkMilestones, learnNode, unlockAll, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
-import { addRivals, chooseCrop, playerNetWorth, rivalMaxLoan, rivalNetWorth, standings, type RivalSeed } from './rivals';
+import { addRivals, chooseCrop, rivalMaxLoan, rivalNetWorth, standings, type RivalSeed } from './rivals';
 
 const HOME: FieldInfo = { id: 'f1', ha: 10, soil: 0.8, perimeterM: 1300, realCrop: 'Vårbyg' };
 const PASTURE: FieldInfo = { id: 'f2', ha: 5, soil: 0.6, perimeterM: 900, realCrop: 'Permanent græs, normalt udbytte' };

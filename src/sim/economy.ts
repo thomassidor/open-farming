@@ -1,7 +1,7 @@
-import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CROPS, ECO_BONUS_PER_HA, ECONOMY, ORGANIC, QUALITY, SPECIES, WILDFLOWER_BONUS_PER_HA, type Commodity, type Species } from './data';
+import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CROPS, ECO_BONUS_PER_HA, ECONOMY, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, type Commodity, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
-import { log, type FieldState, type GameState } from './state';
+import { log, type FieldState, type GameState, type Machine } from './state';
 import { buyerPremium } from './offers';
 
 // ---------- money & ledger ----------
@@ -159,6 +159,18 @@ export function sellCommodity(s: GameState, c: Commodity, tonnes: number) {
   s.storage[c] -= t;
   addMoney(s, income, 'Crop sales');
   return income;
+}
+
+// ---------- machines ----------
+
+/** What a dealer pays for a used machine: less the more worn it is. */
+export function resaleValue(m: Machine): number {
+  return Math.round(m.boughtFor * ECONOMY.machineResale * (0.5 + 0.5 * m.condition));
+}
+
+/** What a full service costs. */
+export function repairCost(m: Machine): number {
+  return Math.round(MACHINES[m.type].price * (1 - m.condition) * REPAIR_SHARE);
 }
 
 // ---------- land ----------

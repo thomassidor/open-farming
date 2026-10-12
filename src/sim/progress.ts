@@ -2,8 +2,7 @@
 // new kinds of farming (crops, machines, buildings, animals), and the know-how earned sets the farm level.
 import { toDate } from './calendar';
 import { BUILDINGS, CROPS, MACHINES, SPECIES, type BuildingType, type CropId, type MachineType, type Species } from './data';
-import { yearResult } from './goals';
-import { playerNetWorth } from './rivals';
+import { playerNetWorth, yearResult } from './finance';
 import { log, type GameState } from './state';
 
 export type UnlockKind = 'crop' | 'machine' | 'building' | 'species';

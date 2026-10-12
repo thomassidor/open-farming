@@ -11,8 +11,8 @@ import { inWindow, type GameDate } from './calendar';
 import { addLime, addNitrogen, clearHarvest, expectedYield, fertilityFactor, growFieldDay, harvestQuality, isDrought, limeFactor, plowField, prepareSowing, rotationFactor, soilFactor, sowField, weatherHit } from './crops';
 import { annualLease, areaPaymentFor, creditLine, formatMoney, landPrice, price, startBudget, startLoanInstalment } from './economy';
 import { contractorWait, leavesStraw } from './jobs';
-import { makeField } from './commands';
-import { netWorth, worthParts } from './finance';
+import { makeField } from './fields';
+import { playerNetWorth } from './finance';
 import { rand } from './rng';
 import { log, rivalOwner, tuning, type FieldInfo, type FieldState, type GameState, type Rival, type RivalWork, type Temper } from './state';
 
@@ -310,11 +310,6 @@ function fieldNo(id: string): string {
 }
 
 // ---------- the race ----------
-
-/** Everything the player's farm is worth: cash and land, stores, machines, animals and buildings, less the loan. */
-export function playerNetWorth(s: GameState): number {
-  return netWorth(worthParts(s));
-}
 
 /** A neighbour's worth: cash and owned land, less the loan. */
 export function rivalNetWorth(r: Rival): number {
