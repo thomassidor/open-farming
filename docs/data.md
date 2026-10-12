@@ -44,7 +44,7 @@ npm run fetch-region -- kirke-hyllinge
 ```
 1. Read the region definition from `src/geo/regions.ts` (`bbox`, `center`).
 2. Fetch the fields from the WFS within the bbox, clip them to the bbox, simplify them (tolerance 8e-6°, high quality), drop anything under 0.3 ha, and round coordinates to 1e-7.
-3. Fetch OSM ways from Overpass and sort them into buildings, water, woods and roads. Road kinds (`roadKind()`):
+3. Fetch OSM ways from Overpass and sort them into buildings, water, woods and roads. Road kinds (`roadKind()` in `src/geo/roadKinds.ts`, which also defines `PUBLIC_ROADS` and `DRIVABLE` for traffic, lamps and machine routing):
    - `major`: motorway, trunk, primary and secondary.
    - `minor`: tertiary, unclassified, residential and living street.
    - `track`: track and service.

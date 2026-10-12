@@ -1,5 +1,6 @@
 import type { Polygon } from 'geojson';
 import { frameAt, rotate, toLocal, toLonLat, type XY } from './local';
+import { insideRings, ringArea, segmentInside } from './polygon';
 
 export interface FieldPath {
   /** lon/lat coordinates of the boustrophedon route. */
@@ -30,43 +31,13 @@ export function mainAngle(ring: XY[]): number {
 /** Polygon area in m² of local rings (outer minus holes). */
 export function localArea(rings: XY[][]): number {
   let a = 0;
-  rings.forEach((r, i) => {
-    let s = 0;
-    for (let k = 0; k < r.length - 1; k++) s += r[k][0] * r[k + 1][1] - r[k + 1][0] * r[k][1];
-    a += (i === 0 ? 1 : -1) * Math.abs(s / 2);
-  });
+  rings.forEach((r, i) => (a += (i === 0 ? 1 : -1) * ringArea(r)));
   return a;
 }
 
 /** Choose lane spacing so big fields don't get hundreds of lanes. */
 export function laneSpacing(areaM2: number, minWidth = 3): number {
   return Math.max(minWidth, Math.sqrt(areaM2) / 28);
-}
-
-/** Even-odd point-in-polygon over the outer ring and any holes. */
-function inside(p: XY, rings: XY[][]): boolean {
-  let c = false;
-  for (const r of rings) {
-    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-      const [xi, yi] = r[i], [xj, yj] = r[j];
-      if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
-    }
-  }
-  return c;
-}
-
-const cross = (o: XY, a: XY, b: XY) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-
-/** True if the straight drive from p to q stays inside the field (crosses no boundary). */
-function clear(p: XY, q: XY, rings: XY[][]): boolean {
-  for (const r of rings) {
-    for (let i = 0; i < r.length - 1; i++) {
-      const a = r[i], b = r[i + 1];
-      const d1 = cross(a, b, p), d2 = cross(a, b, q), d3 = cross(p, q, a), d4 = cross(p, q, b);
-      if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return false;
-    }
-  }
-  return inside([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], rings);
 }
 
 /**
@@ -98,7 +69,7 @@ class Router {
         }
         for (const sgn of [1, -1]) {
           const c: XY = [v[0] + dx * inset * sgn, v[1] + dy * inset * sgn];
-          if (inside(c, rings)) {
+          if (insideRings(c, rings)) {
             this.nodes.push(c);
             break;
           }
@@ -110,18 +81,18 @@ class Router {
   private see(i: number, j: number): boolean {
     const k = i < j ? i * 100_000 + j : j * 100_000 + i;
     let v = this.vis.get(k);
-    if (v === undefined) this.vis.set(k, (v = clear(this.nodes[i], this.nodes[j], this.rings)));
+    if (v === undefined) this.vis.set(k, (v = segmentInside(this.nodes[i], this.nodes[j], this.rings)));
     return v;
   }
 
   /** Points to drive through from p to q (excluding p, including q), or null if there's no way round. */
   route(p: XY, q: XY): XY[] | null {
-    if (clear(p, q, this.rings)) return [q];
+    if (segmentInside(p, q, this.rings)) return [q];
     const n = this.nodes.length;
     const len = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const toQ = this.nodes.map((c) => clear(c, q, this.rings));
+    const toQ = this.nodes.map((c) => segmentInside(c, q, this.rings));
     // Dijkstra over the corner points (fields have at most a few hundred).
-    const dist: number[] = this.nodes.map((c) => (clear(p, c, this.rings) ? len(p, c) : Infinity));
+    const dist: number[] = this.nodes.map((c) => (segmentInside(p, c, this.rings) ? len(p, c) : Infinity));
     const prev: number[] = new Array(n).fill(-1);
     const done: boolean[] = new Array(n).fill(false);
     let best = Infinity, bestEnd = -1;

@@ -16,9 +16,12 @@ export const WORK_COLOR: Record<JobKind, string> = {
   weed: '#7a6446',
 };
 
-/** Body colours: your own machines are red, contractors' blue (and a yellow combine). */
+/** Body colours: your own tractors are red, contractors' blue; markers for contractors use the blue too. */
 export const OWN_COLOUR = '#c8302a';
 export const HIRE_COLOUR = '#2f6fb3';
+/** Harvesters come in their own colours: green for yours, yellow for the contractor's. */
+export const OWN_HARVESTER_COLOUR = '#3c8c3a';
+export const HIRE_HARVESTER_COLOUR = '#d0a21e';
 
 /** Body colours for ambient traffic; index matches the `car-<i>` assets. */
 export const CAR_BODIES = ['#d8dadc', '#2c2f33', '#a3242a', '#2d5d9f', '#8c9399', '#f1f1ee'];

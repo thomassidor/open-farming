@@ -70,7 +70,7 @@ export function App() {
     return () => {
       cancelled = true;
       stop?.();
-      view?.map.remove();
+      view?.destroy();
       useStore.setState({ region: null, map: null });
     };
   }, [regionId]);
