@@ -43,6 +43,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `farm-fill` | `farm` | Owned fields: `fill-pattern` from `directedPattern(patternId(field), dir)` (crop and stage texture, rows along the field). |
 | `work` | `work` | The strip a machine has worked so far. |
 | `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
+| `hedges`, `hedges-crown` | `hedges` | Shelterbelts on any farm's fields: the field's outline drawn 2 m inside its edge (`insetOutline`, a polygon buffer made once per field and cached in `MapView`), a dark band with round bush dots on top, wider and darker as the hedge grows (`g`, in tenths so it redraws a few times a year). Width from `HEDGE.width` with `HEDGE_BOOST`. |
 | `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
 | `courtyards` | `courtyards` | Every farmhouse's gravel courtyard (`courtyardFootprint`), filled with the `p-gravel` texture. |
 | `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow (not under a pond). |

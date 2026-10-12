@@ -58,3 +58,7 @@ Short records of choices that shape the code, newest last, so they aren't argued
 ## 2026-10 · The farmhouse grows wings on fixed sides of a courtyard
 **Decision.** Wings (hayloft, workshop, farm shop, farmhand's flat) join the farmhouse on its left, right and far side of a courtyard, at fixed spots (`WING_SLOTS`), rather than being placed freely near it. The command names only the wing and the side; the host works out where it stands, and moving the farmhouse moves its wings. The courtyard counts as built land and nothing else may be built on it.
 **Why.** It reads as one farmstead, the Danish four-winged farm, and it is easy to get right on the map. Free placement within a distance of the house was fiddlier to use and made moving the farmhouse awkward. One shared footprint for every wing means one roof sprite per wing type.
+
+## 2026-10 · A shelterbelt is the whole field's edge, and it grows
+**Decision.** A shelterbelt (læhegn) is planted round a whole field, like the fence, rather than drawn as a line, and `FieldState.hedge` holds how grown it is rather than when it was planted. Planting is only allowed in the dormant season.
+**Why.** Fences already work per field and fields are real shapes, so a drawn hedge would add a line-drawing tool and geometry the sim can't check without a new context method, for little gain. Keeping its growth on the field lets the yield and weather rules use it without the clock, and lets old saves and neighbours carry `null` with no effect.

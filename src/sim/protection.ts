@@ -3,7 +3,7 @@
 // the neighbours pay for spraying when they sow (see `rivals.ts`).
 import { CROPS, HOEING, PRESSURE, SPRAYS, type CropId, type Pressure, type SprayProduct } from './data';
 import { SEASON_MONTHS, inMonths, type GameDate } from './calendar';
-import { growthFactor } from './crops';
+import { growthFactor, hedgeHa } from './crops';
 import { organicStatus } from './economy';
 import { fieldLabel } from './query';
 import { farmRand } from './rng';
@@ -35,13 +35,14 @@ export function needsCare(f: FieldState): boolean {
   return exposed(f) && worstPressure(f) >= PRESSURE.careAt;
 }
 
-/** Share of the farm under wildflowers; their insects keep pests down. */
+/** Share of the farm under wildflowers and grown hedges; their insects keep pests down. */
 export function beneficialShare(farm: Farm): number {
   let all = 0;
   let wild = 0;
   for (const f of Object.values(farm.fields)) {
     all += f.ha;
     if (f.crop === 'wildflowers' && f.status === 'growing') wild += f.ha;
+    wild += hedgeHa(f) * (f.hedge ?? 0); // shelterbelts harbour ladybirds and hoverflies too
   }
   return all ? wild / all : 0;
 }

@@ -44,6 +44,8 @@ export interface FieldState {
   fenced: boolean;
   /** Natural water on the field, from the region (`FieldInfo.water`): animals here need no trough. */
   naturalWater: boolean;
+  /** A shelterbelt round the field: how grown it is (0 just planted, 1 full grown), or null for none. */
+  hedge: number | null;
   status: FieldStatus;
   crop: CropId | null;
   /** 0..1 progress to ripeness (or grass biomass for pastures). */

@@ -6,7 +6,7 @@ import type { JobKind, MachineType } from './machines';
 import type { Species } from './animals';
 
 export type UnlockKind = 'crop' | 'machine' | 'building' | 'species';
-export type Perk = 'organic' | 'contracts';
+export type Perk = 'organic' | 'contracts' | 'hedges';
 export type Branch = 'fields' | 'machinery' | 'livestock' | 'business';
 export type NodeId =
   | 'soilCare'
@@ -31,7 +31,8 @@ export type NodeId =
   | 'beekeeping'
   | 'farmWorkshop'
   | 'farmhand'
-  | 'farmShop';
+  | 'farmShop'
+  | 'shelterbelts';
 
 /** What a node's badge shows: an asset of something it unlocks, or a symbol for a perk. */
 export type NodeArt = { kind: UnlockKind; id: string } | { kind: 'symbol'; symbol: string };
@@ -213,6 +214,18 @@ export const TREE: Record<NodeId, NodeDef> = {
     buildings: ['pigsty'],
     art: { kind: 'species', id: 'pig' },
   },
+  shelterbelts: {
+    id: 'shelterbelts',
+    name: 'Shelterbelts',
+    branch: 'fields',
+    cost: 1,
+    requires: ['soilCare'],
+    x: 2,
+    y: 2,
+    text: 'Plant hedges round your fields: in a few years they shelter the crop, feed the bees and keep pests down, and earn a small payment.',
+    perks: ['hedges'],
+    art: { kind: 'symbol', symbol: '🌳' },
+  },
   farmWorkshop: {
     id: 'farmWorkshop',
     name: 'Farm workshop',
@@ -365,6 +378,7 @@ export const TREE: Record<NodeId, NodeDef> = {
 export const PERK_NAME: Record<Perk, string> = {
   organic: 'Organic conversion',
   contracts: 'Forward contracts',
+  hedges: 'Shelterbelts',
 };
 
 /** Know-how earned (in total) for each farm level, and the level's title. */

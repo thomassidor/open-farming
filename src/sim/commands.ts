@@ -7,7 +7,7 @@ import { serviceCost, type Pose } from './farmstead';
 import { animalUnits, grazersOn, herdsAt, mergeIntoHerd, spaceFor, waterCapacity, waterRoom } from './animals';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
-import { fieldPrice, locationError, machinePrice, machineSlots, relocateCost } from './rules';
+import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost, locationError, machinePrice, machineSlots, relocateCost } from './rules';
 import { lockedReason } from './progress';
 import { log, nextId, ownerOf, type Farm, type FieldInfo, type FieldState, type GameState, type Herd, type World } from './state';
 
@@ -118,6 +118,33 @@ export function buildFence(w: World, farm: Farm, fieldId: string): string | null
   f.fenced = true;
   log(w, farm, `Put up ${Math.round(f.perimeterM)} m of fence.`);
   farm.flags.fenced = true;
+  return null;
+}
+
+/** Plant a shelterbelt round a field. It grows over a few years (`HEDGE`). */
+export function plantHedge(w: World, farm: Farm, fieldId: string): string | null {
+  const f = farm.fields[fieldId];
+  if (!f) return 'Not your field.';
+  const blocked = hedgeBlocker(w, farm, f);
+  if (blocked) return blocked;
+  const cost = hedgeCost(f);
+  if (farm.money < cost) return 'Not enough money.';
+  addMoney(w, farm, -cost, 'Hedges');
+  f.hedge = 0;
+  log(w, farm, `Planted ${Math.round(f.perimeterM)} m of shelterbelt. It will take a few years to grow.`, 'good', fieldId);
+  return null;
+}
+
+/** Grub out a field's shelterbelt. */
+export function removeHedge(w: World, farm: Farm, fieldId: string): string | null {
+  const f = farm.fields[fieldId];
+  if (!f) return 'Not your field.';
+  if (f.hedge === null) return 'There is no shelterbelt here.';
+  const cost = hedgeRemovalCost(f);
+  if (farm.money < cost) return 'Not enough money.';
+  addMoney(w, farm, -cost, 'Hedges');
+  f.hedge = null;
+  log(w, farm, 'Grubbed out the shelterbelt.', 'info', fieldId);
   return null;
 }
 

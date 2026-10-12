@@ -1,4 +1,4 @@
-import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, COURTYARD, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
+import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, COURTYARD, HEDGE, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
 import { SEASON_MONTHS, inMonths, inWindow, type GameDate } from './calendar';
 import { isDroughtDay } from './weather';
 import { hiveCount } from './query';
@@ -11,9 +11,19 @@ export function builtArea(farm: Farm, fieldId: string): number {
     .reduce((a, b) => a + BUILDINGS[b.type].size[0] * BUILDINGS[b.type].size[1] + (b.type === 'farmhouse' ? COURTYARD.w * COURTYARD.h : 0), 0);
 }
 
-/** Field area minus what is built on it. */
+/** Hectares of a field's shelterbelt: a strip round its edge. */
+export function hedgeHa(f: FieldState): number {
+  return f.hedge === null || f.hedge === undefined ? 0 : (f.perimeterM * HEDGE.width) / 10_000;
+}
+
+/** Field area minus what is built on it, and the half of a shelterbelt's strip that is on the field. */
 export function effectiveHa(farm: Farm, f: FieldState): number {
-  return Math.max(0.05, f.ha - builtArea(farm, f.id) / 10_000);
+  return Math.max(0.05, f.ha - builtArea(farm, f.id) / 10_000 - hedgeHa(f) / 2);
+}
+
+/** Yield multiplier from a shelterbelt round the field, as it grows. */
+export function shelterFactor(f: FieldState): number {
+  return 1 + HEDGE.yieldBonus * (f.hedge ?? 0);
 }
 
 /** Yield multiplier from soil quality. `weight` is how much the crop cares: hardy rye barely minds poor soil. */
@@ -46,6 +56,8 @@ export function flowerHa(farm: Farm): number {
     if (c.pollinated || c.id === 'wildflowers') ha += f.ha;
     else if (c.id === 'grass') ha += f.ha * 0.5;
   }
+  // Hawthorn, elder and wild rose in the shelterbelts flower too.
+  for (const f of Object.values(farm.fields)) ha += hedgeHa(f) * (f.hedge ?? 0);
   return ha;
 }
 
@@ -121,7 +133,7 @@ export function expectedYield(farm: Farm, f: FieldState): number {
   const growth = c.perennial ? Math.min(1, f.growth) : 1;
   return (
     c.baseYield * ha * soilFactor(f.soil, c.soilWeight) * growth * f.health * f.sowFactor * f.rotation * fertilityFactor(f.nitrogen) *
-    limeFactor(f, c.id) * pollinationFactor(farm, f) * (1 - (f.damage ?? 0))
+    limeFactor(f, c.id) * pollinationFactor(farm, f) * shelterFactor(f) * (1 - (f.damage ?? 0))
   );
 }
 
@@ -143,6 +155,7 @@ export function dailyCrops(w: World, farm: Farm, d: GameDate) {
   const drought = isDrought(w, d);
   weatherDamage(w, farm);
   for (const f of Object.values(farm.fields)) {
+    if (f.hedge !== null && f.hedge < 1) f.hedge = Math.min(1, f.hedge + 1 / (HEDGE.yearsToGrow * 365));
     const event = growFieldDay(w, f, d, drought);
     if (event === 'ripe') log(w, farm, `${CROPS[f.crop!].name} is ripe and ready to harvest.`, 'good');
     if (event === 'spoiling') log(w, farm, `A ripe ${CROPS[f.crop!].name.toLowerCase()} field is starting to spoil.`, 'warn');
@@ -209,12 +222,14 @@ export function weatherHit(w: World, f: FieldState): 'frost' | 'storm' | null {
   if (!f.crop || (f.status !== 'growing' && f.status !== 'ripe')) return null;
   const t = tuning(w);
   const c = CROPS[f.crop];
+  // A grown shelterbelt takes the edge off the wind and the frost.
+  const shelter = 1 - HEDGE.shelter * (f.hedge ?? 0);
   if (kind === 'frost' && f.status === 'growing' && c.sowWindow.from > 200 && !c.cover && !c.hardy && f.growth < 0.12) {
-    f.health = Math.max(0.4, f.health - t.frostKill);
+    f.health = Math.max(0.4, f.health - t.frostKill * shelter);
     return 'frost';
   }
   if (kind === 'storm' && c.harvestWith === 'combine' && (f.status === 'ripe' || f.growth > 0.8)) {
-    f.health = Math.max(0.4, f.health - t.stormLodging);
+    f.health = Math.max(0.4, f.health - t.stormLodging * shelter);
     return 'storm';
   }
   return null;

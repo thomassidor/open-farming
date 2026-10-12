@@ -1,4 +1,4 @@
-import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type JobKind, type LedgerCategory, type Species } from './data';
+import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, HEDGE, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type JobKind, type LedgerCategory, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
 import { log, type Farm, type FieldState, type Machine, type World } from './state';
@@ -77,7 +77,7 @@ export function samplePrices(w: World) {
   }
 }
 
-/** The EU area payment due on 1 December: per hectare farmed, plus the eco bonus for green cover. */
+/** The EU area payment due on 1 December: per hectare farmed, plus the eco bonus for green cover and shelterbelts. */
 export function areaPayment(farm: Farm): number {
   return areaPaymentFor(Object.values(farm.fields));
 }
@@ -89,6 +89,7 @@ export function areaPaymentFor(fields: FieldState[]): number {
     const green = f.status === 'grass' || (f.status === 'growing' && !!f.crop && !!CROPS[f.crop].cover);
     const meadow = f.status === 'growing' && f.crop === 'wildflowers';
     total += f.ha * (AREA_PAYMENT_PER_HA + (meadow ? WILDFLOWER_BONUS_PER_HA : green ? ECO_BONUS_PER_HA : 0));
+    if (f.hedge !== null && f.hedge !== undefined) total += f.perimeterM * HEDGE.paymentPerMetre;
   }
   return Math.round(total);
 }

@@ -15,6 +15,7 @@ export function makeField(info: FieldInfo, tenure: FieldState['tenure']): FieldS
     value: landPrice(info.ha, info.soil),
     fenced: false,
     naturalWater: !!info.water,
+    hedge: null,
     ...initialStatus(info.realCrop),
     health: 1,
     sowFactor: 1,

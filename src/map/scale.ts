@@ -34,6 +34,14 @@ export const CAR_BOOST: Stops = [
   [19, 1.3],
   [22, 1],
 ];
+/** Shelterbelts: a few metres wide, boosted when zoomed out so the farm's hedges still show. */
+export const HEDGE_BOOST: Stops = [
+  [13, 5],
+  [15, 3],
+  [17, 1.6],
+  [19, 1],
+  [22, 1],
+];
 /** Night lights: a little larger when zoomed out, so towns still twinkle. */
 export const LIGHT_BOOST: Stops = [
   [11, 4],

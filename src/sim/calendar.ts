@@ -118,6 +118,8 @@ export const SEASON_MONTHS = {
   summer: { from: 5, to: 8 },
   /** May to July: insects break out in warm weather, and bees forage. */
   earlySummer: { from: 5, to: 7 },
+  /** November to March: bare-root hedge plants go in while they are dormant. */
+  hedgePlanting: { from: 11, to: 3 },
   /** April to October: Danish summer time, approximated by month. */
   summerTime: { from: 4, to: 10 },
 } satisfies Record<string, MonthRange>;

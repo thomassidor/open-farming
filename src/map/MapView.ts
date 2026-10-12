@@ -3,13 +3,13 @@ import type { GeoJSONSource, Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre finds its worker relative to its own module URL, which breaks under bundling.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import type { Feature, FeatureCollection, MultiLineString, Polygon } from 'geojson';
 import { BUILDINGS, type BuildingType, type WingSide } from '../sim/data';
 import { landPrice } from '../sim/economy';
 import type { Farm, FarmId, FieldState, GameState } from '../sim/state';
 import { fieldAngle } from '../geo/fieldLanes';
 import { dispatchFor, type Dispatch } from '../geo/dispatch';
-import { buildingFootprint, courtyardFootprint } from '../geo/placement';
+import { buildingFootprint, courtyardFootprint, insetOutline } from '../geo/placement';
 import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
 import { MAP_PIXEL_RATIO, directedPattern, mapAssetIds, mapImage, patternDir, patternId } from '../assets';
@@ -21,6 +21,9 @@ import { Herds } from './animals';
 import { Machines } from './machines';
 import { Interaction, type MapCallbacks } from './interaction';
 import { SPRITE_LAYERS, addLayers } from './layers';
+
+/** Metres inside the field's edge that a shelterbelt is drawn. */
+const HEDGE_INSET_M = 2;
 
 export type { MapCallbacks, MapPick } from './interaction';
 
@@ -45,6 +48,8 @@ export class MapView {
   private rivalIds: string[] = [];
   /** Row direction of each field's texture, along its working lanes. */
   private rowDirs = new Map<string, number>();
+  /** Each hedged field's outline drawn just inside its edge, made once (it is a polygon buffer). */
+  private hedgeLines = new Map<string, MultiLineString | null>();
   /** What the moving layers last showed while paused, so a still frame isn't re-sent. */
   private stillKey = '';
   /** The traffic version last sent to its source. */
@@ -105,6 +110,7 @@ export class MapView {
     this.herds.clear();
     this.machines.clear();
     this.rowDirs.clear();
+    this.hedgeLines.clear();
     this.setupDone = false;
     this.stillKey = '';
     this.map.remove();
@@ -126,6 +132,7 @@ export class MapView {
     m.addSource('work', { type: 'geojson', data: EMPTY });
     m.addSource('farm-buildings', { type: 'geojson', data: EMPTY });
     m.addSource('courtyards', { type: 'geojson', data: EMPTY });
+    m.addSource('hedges', { type: 'geojson', data: EMPTY });
     m.addSource('farm-building-roofs', { type: 'geojson', data: EMPTY });
     m.addSource('ghost', { type: 'geojson', data: EMPTY });
     m.addSource('entities', { type: 'geojson', data: EMPTY });
@@ -262,6 +269,20 @@ export class MapView {
       }
     }
     for (const id of prevRival) m.setFeatureState({ source: 'fields', id: numericId(id) }, { rival: -1 });
+    // Shelterbelts, on any farm's fields, drawn a couple of metres inside the edge and thickening as they grow.
+    const hedges: Feature<MultiLineString>[] = [];
+    for (const farm of Object.values(s.farms)) {
+      for (const f of Object.values(farm.fields)) {
+        if (f.hedge === null || f.hedge === undefined) continue;
+        if (!this.hedgeLines.has(f.id)) {
+          const geo = this.region.feature.get(f.id);
+          this.hedgeLines.set(f.id, geo ? insetOutline(geo, HEDGE_INSET_M) : null);
+        }
+        const line = this.hedgeLines.get(f.id);
+        if (line) hedges.push({ type: 'Feature', geometry: line, properties: { g: Math.round(f.hedge * 10) / 10 } });
+      }
+    }
+    (m.getSource('hedges') as GeoJSONSource).setData({ type: 'FeatureCollection', features: hedges });
     (m.getSource('farm') as GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
     // Buildings: this farm's can be picked; other players' are just shown.
     const buildings = [...mine.buildings.map((b) => ({ b, pick: true })), ...others.flatMap((r) => r.buildings.map((b) => ({ b, pick: false })))];
