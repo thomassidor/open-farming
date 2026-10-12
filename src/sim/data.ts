@@ -141,7 +141,18 @@ export interface CropDef {
   pollinated?: boolean;
   /** How prone the crop is to weeds, pests and disease (default 1 each). */
   pressure?: Partial<Pressure>;
+  /** What its insect pests are called in the diary (default "aphids"). */
+  pestName?: string;
+  /** What its disease is called (default "mildew" on cereals, otherwise "leaf disease"). */
+  diseaseName?: string;
+  /** What a premium sample is sold as ("malting barley"; default "premium"). */
+  premiumName?: string;
+  /** Matches the real declared crop names (Danish, lower case) that this game crop stands for. */
+  realName?: RegExp;
 }
+
+/** Families that break a cereal rotation: roots, oilseeds, pulses and grass leave the soil in good heart. */
+export const BREAK_FAMILIES: ReadonlySet<CropFamily> = new Set<CropFamily>(['oilseed', 'pulse', 'ley', 'root']);
 
 /** Weeds, insect pests and fungal disease on a growing crop, each 0..1. */
 export interface Pressure {
@@ -169,6 +180,8 @@ export const CROPS: Record<CropId, CropDef> = {
     family: 'cereal',
     nUse: 0.4,
     colors: ['#7fb24a', '#5f9a35', '#d9b65a'],
+    premiumName: 'bread wheat',
+    realName: /hvede/,
   },
   springBarley: {
     id: 'springBarley',
@@ -182,6 +195,8 @@ export const CROPS: Record<CropId, CropDef> = {
     family: 'cereal',
     nUse: 0.3,
     colors: ['#8cc05a', '#6fa743', '#e3c977'],
+    premiumName: 'malting barley',
+    realName: /byg/,
   },
   oats: {
     id: 'oats',
@@ -195,6 +210,7 @@ export const CROPS: Record<CropId, CropDef> = {
     family: 'cereal',
     nUse: 0.25,
     colors: ['#93c27a', '#73a85a', '#d8c58e'],
+    realName: /havre/,
   },
   winterRye: {
     id: 'winterRye',
@@ -212,6 +228,7 @@ export const CROPS: Record<CropId, CropDef> = {
     hardy: true,
     limeSense: 0.1,
     pressure: { weeds: 0.7, disease: 0.6 },
+    realName: /(^|vinter|hybrid|vår)rug/, // not "landbrug" or "frugt"
   },
   winterRapeseed: {
     id: 'winterRapeseed',
@@ -228,6 +245,8 @@ export const CROPS: Record<CropId, CropDef> = {
     bloom: '#f2d62c',
     pollinated: true,
     pressure: { pests: 1.5 },
+    pestName: 'pollen beetles',
+    realName: /raps/,
   },
   fieldBeans: {
     id: 'fieldBeans',
@@ -246,6 +265,8 @@ export const CROPS: Record<CropId, CropDef> = {
     limeSense: 0.5,
     pollinated: true,
     pressure: { weeds: 1.3, pests: 1.2 },
+    diseaseName: 'chocolate spot',
+    realName: /bønne|ært/,
   },
   potatoes: {
     id: 'potatoes',
@@ -260,6 +281,8 @@ export const CROPS: Record<CropId, CropDef> = {
     nUse: 0.4,
     colors: ['#6f9a4c', '#3f7a35', '#7a6a45'],
     pressure: { disease: 1.8 },
+    diseaseName: 'blight',
+    realName: /kartof/,
   },
   sugarBeet: {
     id: 'sugarBeet',
@@ -275,6 +298,8 @@ export const CROPS: Record<CropId, CropDef> = {
     colors: ['#6aa64e', '#3f8a3a', '#5f7d3c'],
     limeSense: 0.5,
     pressure: { weeds: 1.6 },
+    pestName: 'beet flies',
+    realName: /roe/,
   },
   maize: {
     id: 'maize',
@@ -289,6 +314,7 @@ export const CROPS: Record<CropId, CropDef> = {
     nUse: 0.35,
     colors: ['#7dba52', '#3f8a35', '#b7a55a'],
     pressure: { weeds: 1.4, pests: 0.6 },
+    realName: /majs/,
   },
   grass: {
     id: 'grass',
@@ -304,6 +330,7 @@ export const CROPS: Record<CropId, CropDef> = {
     nFix: 0.002,
     perennial: true,
     colors: ['#7bb15a', '#4e9a3e', '#4e9a3e'],
+    realName: /græs|kløver/,
   },
   catchCrop: {
     id: 'catchCrop',
@@ -406,19 +433,21 @@ export interface CommodityDef {
   basePrice: number;
   /** Delivered straight to the factory at harvest, never stored (sugar beet). */
   direct?: boolean;
+  /** Buyers offer forward contracts for it. */
+  contracts?: boolean;
 }
 
 export const COMMODITIES: Record<Commodity, CommodityDef> = {
-  wheat: { id: 'wheat', name: 'Wheat', basePrice: 1500 },
-  barley: { id: 'barley', name: 'Barley', basePrice: 1350 },
-  oats: { id: 'oats', name: 'Oats', basePrice: 1300 },
-  rye: { id: 'rye', name: 'Rye', basePrice: 1250 },
-  rapeseed: { id: 'rapeseed', name: 'Rapeseed', basePrice: 3200 },
-  beans: { id: 'beans', name: 'Field beans', basePrice: 1900 },
-  potatoes: { id: 'potatoes', name: 'Potatoes', basePrice: 850 },
+  wheat: { id: 'wheat', name: 'Wheat', basePrice: 1500, contracts: true },
+  barley: { id: 'barley', name: 'Barley', basePrice: 1350, contracts: true },
+  oats: { id: 'oats', name: 'Oats', basePrice: 1300, contracts: true },
+  rye: { id: 'rye', name: 'Rye', basePrice: 1250, contracts: true },
+  rapeseed: { id: 'rapeseed', name: 'Rapeseed', basePrice: 3200, contracts: true },
+  beans: { id: 'beans', name: 'Field beans', basePrice: 1900, contracts: true },
+  potatoes: { id: 'potatoes', name: 'Potatoes', basePrice: 850, contracts: true },
   sugarBeet: { id: 'sugarBeet', name: 'Sugar beet', basePrice: 320, direct: true },
   silage: { id: 'silage', name: 'Maize silage', basePrice: 550 },
-  hay: { id: 'hay', name: 'Hay & silage', basePrice: 700 },
+  hay: { id: 'hay', name: 'Hay & silage', basePrice: 700, contracts: true },
   straw: { id: 'straw', name: 'Straw', basePrice: 450 },
 };
 

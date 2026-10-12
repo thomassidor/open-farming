@@ -1,5 +1,5 @@
 import { get, set, del, keys } from 'idb-keyval';
-import { SAVE_VERSION, type GameState } from '../sim/state';
+import { SAVE_VERSION, fillCommodities, type GameState } from '../sim/state';
 import { checkMilestones, unlockAll } from '../sim/progress';
 import { initialLime } from '../sim/crops';
 
@@ -114,17 +114,14 @@ function migrate(s: GameState): GameState {
   }
   if (s.version < 14) {
     // v14: new crops and animals, soil lime, and weeds, pests and disease. Crops already in
-    // the ground start clean; the new commodities start empty.
-    for (const c of ['rye', 'beans', 'sugarBeet', 'silage'] as const) {
-      s.storage[c] ??= 0;
-      s.quality[c] ??= 1;
-      s.priceHistory[c] ??= [];
-      s.priceDrift[c] ??= 1;
-    }
+    // the ground start clean; the new commodities (rye, beans, sugar beet, silage) start empty
+    // when `fillCommodities` runs below.
     const fields = [...Object.values(s.fields), ...s.rivals.flatMap((r) => Object.values(r.fields))];
     for (const f of fields) Object.assign(f, { lime: initialLime(f.soil), weeds: 0, pests: 0, disease: 0, damage: 0 });
     s.version = 14;
   }
+  // Commodities added in any version start empty.
+  fillCommodities(s);
   return s;
 }
 

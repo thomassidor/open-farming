@@ -67,17 +67,13 @@ export function seedWeeds(s: GameState, f: FieldState, crop: CropId) {
 
 /** What the pests are called on this crop, for the diary. */
 export function pestName(crop: CropId): string {
-  if (crop === 'winterRapeseed') return 'pollen beetles';
-  if (crop === 'sugarBeet') return 'beet flies';
-  return 'aphids';
+  return CROPS[crop].pestName ?? 'aphids';
 }
 
 /** What the disease is called on this crop, for the diary. */
 export function diseaseName(crop: CropId): string {
-  if (crop === 'potatoes') return 'blight';
-  if (crop === 'fieldBeans') return 'chocolate spot';
-  if (CROPS[crop].family === 'cereal') return 'mildew';
-  return 'leaf disease';
+  const c = CROPS[crop];
+  return c.diseaseName ?? (c.family === 'cereal' ? 'mildew' : 'leaf disease');
 }
 
 /** A calm word for a pressure level. */
