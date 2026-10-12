@@ -6,7 +6,7 @@
 import { BUILDINGS, MACHINES, implementFor, type BuildingType, type CropId, type MachineType, type Species } from '../sim/data';
 import type { Farm, Job } from '../sim/state';
 import { allPatternIds, cropPatternId, directedPattern, drawPattern, hasRows, PATTERN_DIRS, PATTERN_PX } from './crops';
-import { roof } from './buildings';
+import { gravel, roof } from './buildings';
 import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
 import { markerWaiting, markerYard } from './markers';
 import { CAR_BODIES, HIRE_COLOUR, HIRE_HARVESTER_COLOUR, OWN_COLOUR, OWN_HARVESTER_COLOUR } from './palette';
@@ -76,6 +76,7 @@ add('goat', 'animal', goat, 1.3);
 add('bees', 'animal', beehive, 0.6);
 
 for (const t of Object.keys(BUILDINGS) as BuildingType[]) add(`bld-${t}`, 'building', roof(t), BUILDINGS[t].size[1]);
+add('p-gravel', 'texture', gravel);
 
 add('mk-waiting', 'marker', markerWaiting);
 add('mk-yard', 'marker', markerYard);

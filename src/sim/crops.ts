@@ -1,15 +1,19 @@
-import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
+import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, COURTYARD, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
 import { SEASON_MONTHS, inMonths, inWindow, type GameDate } from './calendar';
 import { isDroughtDay } from './weather';
 import { hiveCount } from './query';
 import { log, tuning, type Farm, type FieldState, type World } from './state';
 
-/** Field area minus building footprints. */
+/** Square metres of a field built on: building footprints, and the farmhouse's courtyard. */
+export function builtArea(farm: Farm, fieldId: string): number {
+  return farm.buildings
+    .filter((b) => b.fieldId === fieldId)
+    .reduce((a, b) => a + BUILDINGS[b.type].size[0] * BUILDINGS[b.type].size[1] + (b.type === 'farmhouse' ? COURTYARD.w * COURTYARD.h : 0), 0);
+}
+
+/** Field area minus what is built on it. */
 export function effectiveHa(farm: Farm, f: FieldState): number {
-  const built = farm.buildings
-    .filter((b) => b.fieldId === f.id)
-    .reduce((a, b) => a + (BUILDINGS[b.type].size[0] * BUILDINGS[b.type].size[1]) / 10_000, 0);
-  return Math.max(0.05, f.ha - built);
+  return Math.max(0.05, f.ha - builtArea(farm, f.id) / 10_000);
 }
 
 /** Yield multiplier from soil quality. `weight` is how much the crop cares: hardy rye barely minds poor soil. */

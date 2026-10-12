@@ -19,6 +19,7 @@ import { SEASON_MONTHS, inMonths, monthName, type GameDate } from './calendar';
 import { addMoney, formatMoney, organicStatus, price } from './economy';
 import { addNitrogen, effectiveHa, flowerHa } from './crops';
 import { hiveCount } from './query';
+import { shopHoney } from './farmstead';
 import { farmRand } from './rng';
 import { log, tuning, type Farm, type Herd, type World } from './state';
 
@@ -162,6 +163,7 @@ function bees(w: World, farm: Farm, h: Herd, d: GameDate) {
     const kg = h.count * (HONEY.base + HONEY.perForage * (h.forage ?? 0)) * h.health;
     const income = kg * HONEY.price;
     addMoney(w, farm, income, 'Honey');
+    shopHoney(w, farm, kg);
     log(w, farm, `Honey harvest: ${Math.round(kg)} kg sold for ${formatMoney(income)}.${(h.forage ?? 0) < 0.4 ? ' More flowers nearby would help the bees.' : ''}`, 'money');
     h.forage = 0;
   }

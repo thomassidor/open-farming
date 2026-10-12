@@ -4,12 +4,12 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre finds its worker relative to its own module URL, which breaks under bundling.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
-import { BUILDINGS, type BuildingType } from '../sim/data';
+import { BUILDINGS, type BuildingType, type WingSide } from '../sim/data';
 import { landPrice } from '../sim/economy';
 import type { Farm, FarmId, FieldState, GameState } from '../sim/state';
 import { fieldAngle } from '../geo/fieldLanes';
 import { dispatchFor, type Dispatch } from '../geo/dispatch';
-import { buildingFootprint } from '../geo/placement';
+import { buildingFootprint, courtyardFootprint } from '../geo/placement';
 import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
 import { MAP_PIXEL_RATIO, directedPattern, mapAssetIds, mapImage, patternDir, patternId } from '../assets';
@@ -125,6 +125,7 @@ export class MapView {
     m.addSource('farm', { type: 'geojson', data: EMPTY });
     m.addSource('work', { type: 'geojson', data: EMPTY });
     m.addSource('farm-buildings', { type: 'geojson', data: EMPTY });
+    m.addSource('courtyards', { type: 'geojson', data: EMPTY });
     m.addSource('farm-building-roofs', { type: 'geojson', data: EMPTY });
     m.addSource('ghost', { type: 'geojson', data: EMPTY });
     m.addSource('entities', { type: 'geojson', data: EMPTY });
@@ -204,6 +205,11 @@ export class MapView {
     this.interaction.setPlacement(type, rotation, moving);
   }
 
+  /** Show where a wing on `side` of the farmhouse would go (from the Build panel); null clears it. */
+  previewWing(side: WingSide | null) {
+    this.interaction.previewWing(side);
+  }
+
   /** Default rotation for a building placed in a field: aligned with its long edge. */
   fieldRotation(fieldId: string): number {
     const p = this.dispatch.fieldPath(fieldId);
@@ -266,6 +272,11 @@ export class MapView {
         geometry: buildingFootprint(b),
         properties: { id: b.id, roof: BUILDINGS[b.type].roof, kind: BUILDINGS[b.type].kind, type: b.type },
       })),
+    });
+    // Every farmhouse has its gravel courtyard in front.
+    (m.getSource('courtyards') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: buildings.filter(({ b }) => b.type === 'farmhouse').map(({ b }) => ({ type: 'Feature', geometry: courtyardFootprint(b), properties: {} })),
     });
     (m.getSource('farm-building-roofs') as GeoJSONSource).setData({
       type: 'FeatureCollection',

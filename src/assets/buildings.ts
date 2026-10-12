@@ -1,6 +1,6 @@
 // Farm buildings: top-down roofs drawn to scale from the footprint in `BUILDINGS`.
 import { BUILDINGS, type BuildingType } from '../sim/data';
-import { circle, ellipse, hash, mix, poly, roundRect, texture, withClip, type Ctx, type Pt, type Shape } from './draw';
+import { circle, ellipse, hash, mix, poly, roundRect, speckle, texture, withClip, type Ctx, type Pt, type Shape } from './draw';
 
 /** Building sprites are drawn at this many CSS pixels per metre of footprint. */
 export const BUILDING_PX_PER_M = 4;
@@ -135,6 +135,47 @@ const ROOFS: Record<BuildingType, (g: Ctx, w: number, h: number) => void> = {
     g.fillStyle = '#d9a53a';
     g.fillRect(cx, cy - 1.2, r, 2.4);
   },
+  hayloft(g, w, h) {
+    pitchedRoof(g, w, h, { base: BUILDINGS.hayloft.roof, lines: 'tiles' });
+    // loft hatches on both slopes, with a wisp of hay
+    for (const y of [h * 0.22, h * 0.62]) {
+      g.fillStyle = '#5a3a26';
+      g.fillRect(w * 0.45, y, 12, 7);
+      g.fillStyle = '#d8b65a';
+      g.fillRect(w * 0.45 + 2, y + 4, 8, 2);
+    }
+  },
+  workshop(g, w, h) {
+    pitchedRoof(g, w, h, { base: BUILDINGS.workshop.roof, lines: 'ribs' });
+    // roof lights along the ridge and a stove pipe
+    g.fillStyle = 'rgba(200,225,240,0.85)';
+    for (const x of [w * 0.2, w * 0.4, w * 0.6]) g.fillRect(x, h * 0.2, 10, 6);
+    g.fillStyle = '#3b3633';
+    circle(g, w * 0.82, h * 0.32, 2.6);
+  },
+  farmShop(g, w, h) {
+    pitchedRoof(g, w, h, { base: BUILDINGS.farmShop.roof, lines: 'tiles' });
+    // a striped awning over the shop door and a chimney
+    const ax = w * 0.62;
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = i % 2 ? '#f3efe4' : '#3e7a4a';
+      g.fillRect(ax + i * 3, h - 7, 3, 7);
+    }
+    g.fillStyle = '#5b5550';
+    g.fillRect(w * 0.25 - 3, h / 2 - 4.5, 6, 6);
+  },
+  farmhand(g, w, h) {
+    pitchedRoof(g, w, h, { base: BUILDINGS.farmhand.roof, lines: 'tiles', hip: true });
+    // a chimney and two dormer windows
+    g.fillStyle = '#5b5550';
+    g.fillRect(w * 0.5 - 3, h / 2 - 4.5, 6, 6);
+    for (const x of [w * 0.3, w * 0.7]) {
+      g.fillStyle = '#eee8dc';
+      g.fillRect(x - 5, h - 15, 10, 9);
+      g.fillStyle = '#6d8fa6';
+      g.fillRect(x - 3, h - 12, 6, 4);
+    }
+  },
   trough(g, w, h) {
     // A galvanised tank with a rolled rim, the water inside catching the sky.
     g.fillStyle = '#6f777c';
@@ -172,6 +213,20 @@ const ROOFS: Record<BuildingType, (g: Ctx, w: number, h: number) => void> = {
     // a few lily pads
     g.fillStyle = '#5f8d45';
     for (const [x, y] of [[0.38, 0.42], [0.62, 0.58], [0.55, 0.36]]) circle(g, w * x, h * y, 2.2);
+  },
+};
+
+/** The farmhouse's courtyard: a seamless tile of raked gravel, as a fill pattern. */
+export const GRAVEL_PX = 48;
+export const gravel: Shape = {
+  w: GRAVEL_PX,
+  h: GRAVEL_PX,
+  draw(g) {
+    g.fillStyle = '#cbbd9f';
+    g.fillRect(0, 0, GRAVEL_PX, GRAVEL_PX);
+    speckle(g, GRAVEL_PX, '#a8987a', 70, 501, 0.9);
+    speckle(g, GRAVEL_PX, '#e6dcc6', 60, 733, 0.8);
+    speckle(g, GRAVEL_PX, '#8d7f66', 25, 911, 0.6);
   },
 };
 

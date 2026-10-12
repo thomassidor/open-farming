@@ -182,7 +182,7 @@ export function jobWorking(w: World, job: Job, hour = w.hour): boolean {
   if (hour === job.createdHour) return false;
   if (job.startAfter !== undefined && hour < job.startAfter) return false;
   if (job.brokenUntil !== undefined && hour < job.brokenUntil) return false;
-  return jobActive(w, job.kind, hour);
+  return jobActive(w, job.kind, hour, job.workUntil);
 }
 
 /**
@@ -219,6 +219,6 @@ export function jobPhase(w: World, job: Job, x: number): JobPhase {
 }
 
 /** True if field work of this kind can be done in game hour `hour` (daytime and workable weather). */
-export function jobActive(w: World, kind: JobKind, hour = w.hour): boolean {
-  return isWorkHour(toDate(hour).hour) && canWork(w.weather, kind);
+export function jobActive(w: World, kind: JobKind, hour = w.hour, workUntil?: number): boolean {
+  return isWorkHour(toDate(hour).hour, workUntil) && canWork(w.weather, kind);
 }

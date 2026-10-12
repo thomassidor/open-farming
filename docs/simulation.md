@@ -36,7 +36,7 @@ The game rules live in `src/sim/`. The target feel is **cozy-light**: calm, read
 - **Start budget:** `startFarm` buys the home field from `startBudget()` = savings (`ECONOMY.startMoney`) + the bank's start loan (`ECONOMY.startLoan`). A field that costs more is refused, and the start screen shades those fields red on the map (`MapView.setBudget`). What is left of the budget is the money to farm with. The purchase is booked as 'Home field' in the 'Starting capital' group, so it isn't counted in the year's result.
 - **Start loan:** it is part of `s.loan`, and `s.startLoanLeft` (added in save version 12) tracks what is still owed on it. Each month `monthlyBills` pays an equal instalment over `ECONOMY.startLoanYears` on top of the interest. Early repayments go off the start loan first, so it ends sooner. What is left of it is added to the credit line in `maxLoan`.
 - `initialStatus(realCrop)`: fields whose real declared crop contains "græs" or "kløver" start as grass. All others start as stubble. `realCropId` matches the declared name against each crop's `realName` pattern in `CROPS`, grass first. `fields.makeField` builds a newly acquired field (player's or neighbour's).
-- `effectiveHa` is the field area minus building footprints. Yields and pasture capacity use it.
+- `effectiveHa` is the field area minus what is built on it (`builtArea`: building footprints and the farmhouse's courtyard). Yields and pasture capacity use it.
 
 ## Difficulty
 `World.difficulty` is `'cozy'` ("Relaxed", the default) or `'hard'` ("Challenging"), chosen on the start screen. Every penalty knob lives in `DIFFICULTY` in `data/difficulty.ts` and is read with `tuning(w)`: rotation penalty, winter milk loss, contract penalty, frost and storm damage, machine wear and breakdowns, contractor waits, and how hard weeds, pests and disease hit (`pestDamage`). Challenging makes the same mistakes cost two to three times as much. Adverse events (hail, illness, broken fences, a fox among free-range hens) only happen on Challenging.
@@ -148,13 +148,22 @@ Each species is described in `SPECIES` (`data/animals.ts`): what it eats and whe
 
 ## Buildings
 - Defined in `BUILDINGS`, which sets the footprint size in metres, storage, animal housing and machine slots.
-- `BuildingDef.kind` says what a building is: a `building` proper, or a `water` point for animals (see Animals). Water points have no lights at night, may stand on leased land and cost only `ECONOMY.relocateShare` of their price to move.
+- `BuildingDef.kind` says what a building is: a `building` proper, a `wing` of the farmhouse (see Farmstead below), or a `water` point for animals (see Animals). Water points have no lights at night, may stand on leased land and cost only `ECONOMY.relocateShare` of their price to move.
 - Placement is checked in `geo/placement.validatePlacement`, which `apply` calls through the `ApplyContext` for every `placeBuilding` and `moveBuilding` command (the map also runs it to colour the ghost):
   - The footprint must lie fully inside a field you own (or lease, for a water point).
-  - It can't overlap other buildings or roads.
+  - It can't overlap other buildings, roads or the farmhouse's courtyard. A farmhouse's courtyard must fit in the field too, and when the farmhouse moves, so must its wings.
 - The farmhouse is free, there can only be one, and it must come first. It gives a few machine slots and a little storage (`BUILDINGS.farmhouse`).
 - Demolishing refunds `ECONOMY.demolishRefund` of the build price.
 - `moveBuilding` moves a building to a new spot on land you own, for `relocateCost`: `ECONOMY.relocateShare` of the build price, at least `ECONOMY.relocateMin`, so the free farmhouse still costs something to move. Animals and machines inside move with it. On the map, click a building to move or demolish it.
+
+## Farmstead (`farmstead.ts`)
+The farmhouse faces a gravel courtyard (`COURTYARD`, in the house's own frame), and wings can be built onto its three other sides, so the house and wings make a four-winged farm (firelænget gård). Every wing has the same footprint (`WING_SIZE`); `WING_SLOTS` says where each side's wing stands relative to the house.
+- `buildWing` is a command of choices only (`{ wing, side }`): `apply` asks the `ApplyContext` where the wing would stand (`wingPlacement`, from `geo/placement.validateWing`: inside the farmhouse's field, clear of roads and of every building but the house and its wings) and the sim checks the rest: a farmhouse, the farm book, one wing of each kind, a free side and the money. The wing is a `Building` with `wing: side`.
+- Wings can't be placed or moved on their own. Moving the farmhouse moves them: `apply` takes their new spots from `ctx.wingPose` and `moveBuilding` sets them. Demolishing a wing works like any building.
+- **Hayloft** (basics): storage, cheaper per tonne than a barn.
+- **Workshop** (*Farm workshop*): servicing costs `FARMSTEAD.workshopRepairShare` of the usual (`serviceCost`), and a breakdown takes `workshopBreakdownShare` of the time, with no mechanic's call-out. It also holds a machine.
+- **Farmhand's flat** (*Farmhand*): your own machines work `FARMSTEAD.extraHours` longer each day. `startJob` bakes it into the job as `job.workUntil` (read by `jobWorking` and `jobActive`), so the map and the sim agree and a job ordered before the flat was built keeps its hours. The wage (`farmhandWage`) is paid on the 1st of the month ('Wages').
+- **Farm shop** (*Farm shop*): every day up to `shopEggsPerDay` eggs, on Saturdays up to `shopPotatoesPerWeek` t of potatoes from store, and on honey day up to `shopHoneyKg` of honey are sold at the gate. The extra over the usual sale is booked as 'Farm shop' (`farmShopDay`, `shopHoney`).
 
 ## Sowing reminders
 - `setSowReminder(farm, fieldId, crop, on)` keeps one reminder per field in `Farm.reminders` (added in save version 3).
@@ -208,6 +217,7 @@ These are what the numbers in `sim/data/` add up to in play, not settings. Re-ch
 | Laying hens | about 100 kr per hen housed, 200 kr free-range |
 | Dairy goats | about 900 kr per goat, plus kid sales |
 | Beehives | about 300–1,500 kr per hive, more with flowers about; they also pollinate rapeseed and beans |
+| Farm shop | about 30,000 kr a year from 150+ hens, plus about 35,000 kr from potatoes in store and a little honey |
 | Starting budget | `ECONOMY.startMoney` savings + `ECONOMY.startLoan` start loan over `ECONOMY.startLoanYears` |
 
 When changing balance, update or extend the guard tests in `sim/balance.test.ts`.

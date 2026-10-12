@@ -3,7 +3,7 @@
 import type { ApplyContext } from '../sim/apply';
 import { BUILDINGS } from '../sim/data';
 import { dispatchFor } from './dispatch';
-import { validatePlacement } from './placement';
+import { validatePlacement, validateWing, wingSpot } from './placement';
 import { fieldHasWater, type Region } from './region';
 import { rivalSeeds } from './rivals';
 
@@ -29,11 +29,21 @@ function makeContext(region: Region): ApplyContext {
       const owned = Object.values(farm.fields)
         .filter((f) => water || f.tenure === 'owned')
         .map((f) => f.id);
-      const others = p.moving ? farm.buildings.filter((b) => b.id !== p.moving) : farm.buildings;
-      const v = validatePlacement(region, owned, others, p.building, p.lon, p.lat, p.rotation);
+      // A moved farmhouse takes its wings along: they are checked at the new spot, not in the way.
+      const house = p.building === 'farmhouse' && !!p.moving;
+      const others = farm.buildings.filter((b) => b.id !== p.moving && !(house && b.wing));
+      const wings = house ? farm.buildings.flatMap((b) => (b.wing ? [b.wing] : [])) : [];
+      const v = validatePlacement(region, owned, others, p.building, p.lon, p.lat, p.rotation, wings);
       if ('error' in v) return v.error;
       return v.fieldId === p.fieldId ? null : 'Build on a field you own.';
     },
+    wingPlacement(farm, side) {
+      const house = farm.buildings.find((b) => b.type === 'farmhouse');
+      if (!house) return 'Place your farmhouse first.';
+      const v = validateWing(region, farm.buildings, house, side);
+      return 'error' in v ? v.error : { fieldId: house.fieldId, ...v };
+    },
+    wingPose: (house, side) => ({ fieldId: house.fieldId, ...wingSpot(house, side) }),
     rivalSeeds: (homeFieldId, n, seed) => rivalSeeds(region, homeFieldId, n, seed),
   };
 }

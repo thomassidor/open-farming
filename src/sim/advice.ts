@@ -8,7 +8,7 @@ import { grazersOn, waterShare } from './animals';
 import { organicStatus } from './economy';
 import { sprayBlocker } from './protection';
 import { weatherBlock } from './weather';
-import { formatShortDate, isWorkHour, toDate } from './calendar';
+import { WORK_END, formatShortDate, isWorkHour, toDate } from './calendar';
 import { JOB_LABEL, herdLabel, jobWhat, stageLabel } from './labels';
 import { tuning, type Farm, type FieldState, type Job, type World } from './state';
 
@@ -88,11 +88,11 @@ export function progressOf(w: World, farm: Farm, f: FieldState): { steps: Step[]
 /** Why a job's machines aren't moving right now. */
 export function waitingReason(w: World, job: Job): string {
   const kind = job.kind;
-  if (job.createdHour === w.hour && jobActive(w, kind)) return `Setting off at ${toDate(w.hour + 1).hour}:00.`;
+  if (job.createdHour === w.hour && jobActive(w, kind, w.hour, job.workUntil)) return `Setting off at ${toDate(w.hour + 1).hour}:00.`;
   const at = (h: number) => (toDate(h).dayOfYear === toDate(w.hour).dayOfYear ? `${toDate(h).hour}:00` : `${formatShortDate(h)}, ${toDate(h).hour}:00`);
   if (job.startAfter !== undefined && w.hour < job.startAfter) return `⏳ The contractor is busy elsewhere at this time of year: can start about ${at(job.startAfter)}.`;
   if (job.brokenUntil !== undefined && w.hour < job.brokenUntil) return `🔧 Broken down: back at work about ${at(job.brokenUntil)}.`;
-  if (!isWorkHour(toDate(w.hour).hour)) return '⏸ Waiting for morning: field work runs 6:00–20:00.';
+  if (!isWorkHour(toDate(w.hour).hour, job.workUntil)) return `⏸ Waiting for morning: field work runs 6:00–${job.workUntil ?? WORK_END}:00.`;
   const block = weatherBlock(w.weather, kind);
   if (block === 'rain') return `⏸ Waiting for dry weather: too wet to ${kind === 'mow' ? 'mow' : kind === 'spray' ? 'spray' : 'harvest'}.`;
   if (block === 'wet') return '⏸ The ground is waterlogged. Waiting for it to dry out.';

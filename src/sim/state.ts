@@ -1,4 +1,4 @@
-import type { BuildingType, Commodity, CropId, Difficulty, GameFlag, JobKind, MachineType, NodeId, Species, SpreadSource, SprayProduct, Tuning } from './data';
+import type { BuildingType, WingSide, Commodity, CropId, Difficulty, GameFlag, JobKind, MachineType, NodeId, Species, SpreadSource, SprayProduct, Tuning } from './data';
 import { streamSeed } from './rng';
 import { COMMODITIES, DIFFICULTY } from './data';
 
@@ -103,6 +103,8 @@ export interface Job {
   startAfter?: number;
   /** A broken-down machine is being repaired until this hour. */
   brokenUntil?: number;
+  /** The hour of the day work stops, if not `WORK_END`: a farmhand keeps your own machines going longer. */
+  workUntil?: number;
 }
 
 export interface Machine {
@@ -134,10 +136,12 @@ export interface Building {
   id: string;
   type: BuildingType;
   fieldId: string;
-  /** Centre lon/lat and rotation (degrees, clockwise from east-west alignment). */
+  /** Centre lon/lat and rotation (degrees, anti-clockwise from east-west alignment). */
   lon: number;
   lat: number;
   rotation: number;
+  /** A wing of the farmhouse: the side of the courtyard it stands on. It moves with the farmhouse. */
+  wing?: WingSide;
 }
 
 export type Weather = 'sun' | 'cloud' | 'rain' | 'storm' | 'snow' | 'frost';

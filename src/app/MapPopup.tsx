@@ -169,6 +169,7 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
     <>
       <Head icon={buildingAsset(b.type)} size={40}>{def.name}</Head>
       <p>{def.description}</p>
+      {b.wing && <p className="muted">A wing of the farmhouse; it moves with the house.</p>}
       {def.storage > 0 && (
         <p className="muted">
           Farm storage: {Math.round(storageUsed(farm))} of {Math.round(storageCapacity(farm))} t used
@@ -202,7 +203,7 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
         </div>
       ) : (
         <div className="btn-row">
-          {def.movable !== false && (
+          {def.movable !== false && !b.wing && (
             <PriceButton price={relocateCost(b.type)} onClick={move}>
               Move… · {formatMoney(relocateCost(b.type))}
             </PriceButton>

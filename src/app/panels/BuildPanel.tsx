@@ -1,9 +1,13 @@
-import { BUILDINGS, ECONOMY, type BuildingType } from '../../sim/data';
+import { useState } from 'react';
+import { BUILDINGS, ECONOMY, WING_SIDES, buildingsOfKind, type BuildingType, type WingSide } from '../../sim/data';
 import { formatMoney } from '../../sim/economy';
+import { farmhouseOf, freeSides, hasWing } from '../../sim/farmstead';
 import { buildingAsset } from '../../assets';
-import { useGame, useStore } from '../store';
+import { useGame, useStore, type GameView } from '../store';
 import { AssetIcon, ConfirmButton, ShopTile, TileArt } from '../ui';
 import { TREE, unlockedBy } from '../../sim/progress';
+
+const SIDE_LABEL: Record<WingSide, string> = { left: 'Left side', right: 'Right side', back: 'Across the far end' };
 
 export function BuildPanel() {
   const g = useGame();
@@ -21,7 +25,7 @@ export function BuildPanel() {
   return (
     <>
       <div className="grid-list">
-        {(Object.keys(BUILDINGS) as BuildingType[])
+        {[...buildingsOfKind('building'), ...buildingsOfKind('water')]
           .filter((t) => t !== 'farmhouse' || !hasHouse)
           .map((t) => {
             const b = BUILDINGS[t];
@@ -42,6 +46,7 @@ export function BuildPanel() {
             );
           })}
       </div>
+      {hasHouse && <Farmstead g={g} />}
       {farm.buildings.length > 0 && (
         <>
           <h3>Your buildings</h3>
@@ -62,6 +67,61 @@ export function BuildPanel() {
         </>
       )}
       <p className="muted small">Tip: press R to rotate while placing. Buildings take up part of the field they stand on.</p>
+    </>
+  );
+}
+
+/** Wings built onto the farmhouse around its courtyard: pick one, then the side it goes on. */
+function Farmstead({ g }: { g: GameView }) {
+  const { farm } = g;
+  const send = useStore((s) => s.send);
+  const map = useStore((s) => s.map);
+  const [chosen, setChosen] = useState<BuildingType | null>(null);
+  const sides = freeSides(farm);
+  const house = farmhouseOf(farm);
+  const preview = (side: WingSide | null) => map?.previewWing(side);
+  const build = (wing: BuildingType, side: WingSide) => {
+    preview(null);
+    void send({ type: 'buildWing', wing, side }).then((ok) => ok && setChosen(null));
+  };
+  return (
+    <>
+      <h3>Farmstead</h3>
+      <p className="muted small">
+        Build onto the farmhouse around its courtyard: a wing on either side and one across the far end, as on an old four-winged farm.
+        {sides.length === 0 && ' All three sides are built.'}
+      </p>
+      <div className="grid-list">
+        {buildingsOfKind('wing').map((t) => {
+          const b = BUILDINGS[t];
+          const node = unlockedBy('building', t);
+          const built = hasWing(farm, t);
+          return (
+            <ShopTile
+              key={t}
+              art={<TileArt id={buildingAsset(t)} size={72} />}
+              name={b.name}
+              description={b.description}
+              lockedBy={node && !farm.progress.learned.includes(node) ? TREE[node].name : null}
+              price={b.price}
+              on={chosen === t}
+              disabled={built || !sides.length || !house}
+              badge={built && <span className="badge">Built</span>}
+              onClick={() => setChosen(chosen === t ? null : t)}
+            />
+          );
+        })}
+      </div>
+      {chosen && !hasWing(farm, chosen) && (
+        <div className="btn-row">
+          <span className="small">Where should the {BUILDINGS[chosen].name.toLowerCase()} go?</span>
+          {WING_SIDES.filter((side) => sides.includes(side)).map((side) => (
+            <button key={side} className="btn small" onMouseEnter={() => preview(side)} onMouseLeave={() => preview(null)} onClick={() => build(chosen, side)}>
+              {SIDE_LABEL[side]}
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }

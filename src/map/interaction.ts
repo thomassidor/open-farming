@@ -2,9 +2,9 @@
 // building placement preview ("ghost"). Reads the farm; changes nothing but map styling.
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl';
 import type { FeatureCollection, Point } from 'geojson';
-import { BUILDINGS, type BuildingType } from '../sim/data';
+import { BUILDINGS, type BuildingType, type WingSide } from '../sim/data';
 import type { Building } from '../sim/state';
-import { footprint, validatePlacement } from '../geo/placement';
+import { courtyardFootprint, footprint, validatePlacement, validateWing, wingFootprint } from '../geo/placement';
 import type { Region } from '../geo/region';
 
 export interface MapCallbacks {
@@ -164,13 +164,34 @@ export class Interaction {
     this.cb.onFieldClick(f ? (f.properties as any).id : null);
   }
 
-  /** Check the current placement at a spot. A moving building may overlap where it stands now. */
+  /** Show where a wing on `side` of the farmhouse would stand, green or red; null clears it. */
+  previewWing(side: WingSide | null) {
+    const src = this.map.getSource('ghost') as GeoJSONSource | undefined;
+    const house = this.buildings.find((b) => b.type === 'farmhouse');
+    if (!src || this.placing) return;
+    if (!side || !house) {
+      src.setData(EMPTY);
+      return;
+    }
+    const ok = !('error' in validateWing(this.region, this.buildings, house, side));
+    src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: wingFootprint(house, side), properties: { ok } }] });
+  }
+
+  /** The wings a moving farmhouse takes along. */
+  private movingWings(): WingSide[] {
+    const p = this.placing;
+    if (!p?.moving || p.type !== 'farmhouse') return [];
+    return this.buildings.flatMap((b) => (b.wing ? [b.wing] : []));
+  }
+
+  /** Check the current placement at a spot. A moving building may overlap where it stands now, and a moving farmhouse its wings. */
   private validate(lon: number, lat: number) {
     const p = this.placing!;
-    const others = p.moving ? this.buildings.filter((b) => b.id !== p.moving) : this.buildings;
+    const wings = this.movingWings();
+    const others = this.buildings.filter((b) => b.id !== p.moving && !(wings.length && b.wing));
     // Troughs and ponds may go on leased land too; buildings only on land the farm owns.
     const fields = BUILDINGS[p.type].kind === 'water' ? [...this.ownedIds, ...this.leasedIds] : this.ownedIds;
-    return validatePlacement(this.region, fields, others, p.type, lon, lat, p.rotation);
+    return validatePlacement(this.region, fields, others, p.type, lon, lat, p.rotation, wings);
   }
 
   private updateGhost() {
@@ -181,10 +202,12 @@ export class Interaction {
       return;
     }
     const [lon, lat] = this.lastMouse;
-    const v = this.validate(lon, lat);
-    src.setData({
-      type: 'FeatureCollection',
-      features: [{ type: 'Feature', geometry: footprint(this.placing.type, lon, lat, this.placing.rotation), properties: { ok: !('error' in v) } }],
-    });
+    const ok = !('error' in this.validate(lon, lat));
+    const p = this.placing;
+    // A farmhouse shows its courtyard, and the wings it brings along when moved.
+    const spot = { lon, lat, rotation: p.rotation };
+    const shapes = [footprint(p.type, lon, lat, p.rotation)];
+    if (p.type === 'farmhouse') shapes.push(courtyardFootprint(spot), ...this.movingWings().map((side) => wingFootprint(spot, side)));
+    src.setData({ type: 'FeatureCollection', features: shapes.map((geometry) => ({ type: 'Feature', geometry, properties: { ok } })) });
   }
 }

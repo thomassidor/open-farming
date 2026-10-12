@@ -12,7 +12,7 @@ function visualKey(s: Readonly<GameState>, me: FarmId): string {
     const farm = s.farms[id];
     k += `#${id}${farm.colour}|${farm.buildings.length}|`;
     for (const f of Object.values(farm.fields)) k += id === me ? `${f.id}:${patternId(f)}:${f.fenced ? 1 : 0}:${f.tenure};` : `${f.id}:${patternId(f)};`;
-    for (const b of farm.buildings) k += b.id;
+    for (const b of farm.buildings) k += `${b.id}@${b.lon},${b.lat},${b.rotation};`; // a moved building is redrawn
   }
   return k;
 }

@@ -28,7 +28,10 @@ export type NodeId =
   | 'goats'
   | 'silage'
   | 'poultry'
-  | 'beekeeping';
+  | 'beekeeping'
+  | 'farmWorkshop'
+  | 'farmhand'
+  | 'farmShop';
 
 /** What a node's badge shows: an asset of something it unlocks, or a symbol for a perk. */
 export type NodeArt = { kind: UnlockKind; id: string } | { kind: 'symbol'; symbol: string };
@@ -65,7 +68,7 @@ export const BASICS = {
   text: 'Cereals and grass, a small tractor with a plough and seed drill, a farmhouse and a barn. Contractors will do any job, spraying included.',
   crops: ['springBarley', 'winterWheat', 'oats', 'winterRye', 'grass'] as CropId[],
   machines: ['tractorSmall', 'plow', 'seeder'] as MachineType[],
-  buildings: ['farmhouse', 'barn'] as BuildingType[],
+  buildings: ['farmhouse', 'barn', 'hayloft', 'trough', 'pond'] as BuildingType[],
   art: { kind: 'building', id: 'farmhouse' } as NodeArt,
   x: 0,
   y: 5,
@@ -209,6 +212,42 @@ export const TREE: Record<NodeId, NodeDef> = {
     species: ['pig'],
     buildings: ['pigsty'],
     art: { kind: 'species', id: 'pig' },
+  },
+  farmWorkshop: {
+    id: 'farmWorkshop',
+    name: 'Farm workshop',
+    branch: 'machinery',
+    cost: 1,
+    requires: [],
+    x: 1,
+    y: 5,
+    text: 'A workshop wing on the farmhouse: servicing costs less, and a breakdown is mended at home in half the time.',
+    buildings: ['workshop'],
+    art: { kind: 'building', id: 'workshop' },
+  },
+  farmhand: {
+    id: 'farmhand',
+    name: 'Farmhand',
+    branch: 'machinery',
+    cost: 2,
+    requires: ['bigMachinery'],
+    x: 3,
+    y: 5,
+    text: 'A flat for a farmhand in a wing of the farmhouse. Your own machines work two hours longer each day, for a monthly wage.',
+    buildings: ['farmhand'],
+    art: { kind: 'building', id: 'farmhand' },
+  },
+  farmShop: {
+    id: 'farmShop',
+    name: 'Farm shop',
+    branch: 'business',
+    cost: 2,
+    requires: ['contracts'],
+    x: 2,
+    y: 10,
+    text: 'A shop in a wing of the farmhouse: eggs, honey and potatoes sold at the gate for more.',
+    buildings: ['farmShop'],
+    art: { kind: 'building', id: 'farmShop' },
   },
   contracts: {
     id: 'contracts',
