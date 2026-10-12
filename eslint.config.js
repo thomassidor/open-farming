@@ -19,6 +19,7 @@ const parse = (files, plugins) => ({
 });
 
 const SIM_MSG = 'src/sim is pure, deterministic game logic: no UI, map, browser storage or saves.';
+const HOST_MSG = 'src/host runs the game wherever it is hosted: no UI, map, assets or browser storage.';
 const simImports = [
   ...pkgs(['react', 'react-dom', 'maplibre-gl', 'idb-keyval', 'zustand'], SIM_MSG),
   ...layers(['app', 'map', 'assets'], SIM_MSG),
@@ -101,6 +102,46 @@ export default [
     },
   },
   {
+    // The game host owns the live game and the clock. It runs in the page, in a Web Worker and
+    // (later) in Node, so it has no UI, map or storage of its own.
+    files: ['src/host/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...pkgs(['react', 'react-dom', 'maplibre-gl', 'idb-keyval', 'zustand'], HOST_MSG),
+            ...layers(['app', 'map', 'assets', 'save'], HOST_MSG),
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The core and its protocol don't know where they run: no browser APIs, no region loading
+    // (the transport builds the ApplyContext and hands it in).
+    files: ['src/host/{core,protocol}.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'performance', 'indexedDB', 'self', 'postMessage', 'fetch'].map((name) => ({
+          name,
+          message: 'The host core runs anywhere (page, worker, Node): transports bring the clock, the messages and the region.',
+        })),
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...pkgs(['react', 'react-dom', 'maplibre-gl', 'idb-keyval', 'zustand'], HOST_MSG),
+            ...layers(['app', 'map', 'assets', 'save', 'geo'], HOST_MSG),
+            { regex: '^\\./(local|worker|workerHost|host)$', message: 'The core knows no transport.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/assets/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: layers(['app', 'map'], 'The asset registry is shared by app and map, so it must not depend on either.') }],
@@ -133,6 +174,7 @@ export default [
         {
           patterns: [
             { regex: '(^|/)sim/(commands|jobs|tick|apply|replay)$', message: 'src/map only reads the game state; player actions go through the UI and store.send().' },
+            { regex: '(^|/)host/', message: 'src/map draws the game it is given; the UI talks to the host.' },
           ],
         },
       ],
