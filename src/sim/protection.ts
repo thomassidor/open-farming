@@ -2,7 +2,7 @@
 // Kept gentle: an untreated crop loses roughly 5–15% on Relaxed. Only the player's fields are
 // touched, so the neighbours' random streams stay exactly as they were.
 import { CROPS, HOEING, PRESSURE, SPRAYS, type CropId, type Pressure, type SprayProduct } from './data';
-import type { GameDate } from './calendar';
+import { SEASON_MONTHS, inMonths, type GameDate } from './calendar';
 import { growthFactor } from './crops';
 import { organicStatus } from './economy';
 import { rand } from './rng';
@@ -106,14 +106,14 @@ export function dailyPressure(s: GameState, d: GameDate) {
 
     // Insects: an outbreak in a warm early summer, which then builds until it cools off.
     const pests = PRESSURE.pests;
-    const warm = w.temp >= pests.warmFrom && d.month >= 5 && d.month <= 7;
+    const warm = w.temp >= pests.warmFrom && inMonths(d.month, SEASON_MONTHS.earlySummer);
     if (f.pests === 0) {
       if (warm && rand(s) < pests.chance * sensitivity(crop, 'pests') * (1 - reduction)) f.pests = pests.outbreak;
     } else f.pests = Math.min(1, Math.max(0, f.pests + (warm ? pests.change : -pests.change)));
 
     // Disease: spores spread on damp, mild days and stall in a dry spell.
     const disease = PRESSURE.disease;
-    const damp = w.soilMoisture > disease.dampAbove && w.temp >= disease.mildFrom && d.month >= 5 && d.month <= 8;
+    const damp = w.soilMoisture > disease.dampAbove && w.temp >= disease.mildFrom && inMonths(d.month, SEASON_MONTHS.summer);
     if (f.disease === 0) {
       if (damp && rand(s) < disease.chance * sensitivity(crop, 'disease')) f.disease = disease.outbreak;
     } else if (damp) f.disease = Math.min(1, f.disease + disease.spread * sensitivity(crop, 'disease'));

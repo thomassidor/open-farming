@@ -1,5 +1,6 @@
 import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, CROPS, GRASS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, RIPE, SOWING, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
-import { inWindow, type GameDate } from './calendar';
+import { SEASON_MONTHS, inMonths, inWindow, type GameDate } from './calendar';
+import { isDroughtDay } from './weather';
 import { log, tuning, type FieldState, type GameState } from './state';
 
 /** Field area minus building footprints. */
@@ -119,20 +120,16 @@ export function expectedYield(s: GameState, f: FieldState): number {
   );
 }
 
-function isWinter(month: number) {
-  return month <= 2 || month >= 11;
-}
-
 /** How fast plants grow today (0..1). */
 export function growthFactor(month: number, temp: number, dryDays: number): number {
-  if (isWinter(month)) return temp > 4 ? 0.25 : 0.12;
+  if (inMonths(month, SEASON_MONTHS.dormant)) return temp > 4 ? 0.25 : 0.12;
   let g = temp < 5 ? 0.5 : 1;
-  if (dryDays > 12 && month >= 5 && month <= 8) g *= 0.6;
+  if (isDroughtDay(month, dryDays)) g *= 0.6;
   return g;
 }
 
 export function grassRegrowth(s: GameState, f: FieldState, d: GameDate): number {
-  if (d.month < 4 || d.month > 10) return 0;
+  if (!inMonths(d.month, SEASON_MONTHS.grassGrowth)) return 0;
   return (growthFactor(d.month, s.weather.temp, s.weather.dryDays) / CROPS.grass.growDays) * (0.8 + 0.4 * f.soil);
 }
 
@@ -149,7 +146,7 @@ export function dailyCrops(s: GameState, d: GameDate) {
 
 /** Summer drought: a long dry spell in the growing season. */
 export function isDrought(s: GameState, d: GameDate): boolean {
-  return s.weather.dryDays > 12 && d.month >= 5 && d.month <= 8;
+  return isDroughtDay(d.month, s.weather.dryDays);
 }
 
 /**

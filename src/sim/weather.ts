@@ -1,11 +1,20 @@
 import type { JobKind } from './data';
 import { WET_SOIL } from './data';
 import type { GameState, Weather } from './state';
+import { SEASON_MONTHS, inMonths } from './calendar';
 import { rand, randn } from './rng';
 
 // Rough Zealand climate: mean temperature and rain chance per month.
 const MEAN_TEMP = [1, 1, 3, 7, 12, 15, 18, 17.5, 14, 9.5, 5, 2];
 const RAIN_CHANCE = [0.45, 0.38, 0.38, 0.3, 0.3, 0.32, 0.35, 0.38, 0.4, 0.45, 0.5, 0.5];
+
+/** More dry days in a row than this, in summer, is a drought. */
+export const DROUGHT_DRY_DAYS = 12;
+
+/** True if a run of `dryDays` dry days is a drought in this month: it slows growth and weakens crops. */
+export function isDroughtDay(month: number, dryDays: number): boolean {
+  return dryDays > DROUGHT_DRY_DAYS && inMonths(month, SEASON_MONTHS.summer);
+}
 
 export function rollWeather(s: GameState, month: number) {
   const temp = Math.round((MEAN_TEMP[month - 1] + randn(s) * 3) * 10) / 10;
