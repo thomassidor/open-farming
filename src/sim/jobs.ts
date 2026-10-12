@@ -58,7 +58,7 @@ function blockingHerd(s: GameState, f: FieldState): boolean {
 /** "malting barley", "bread wheat", or the plain grade name. */
 function premiumName(crop: CropId, grade: string): string {
   if (grade !== 'Premium') return grade.toLowerCase();
-  return crop === 'springBarley' ? 'malting barley' : crop === 'winterWheat' ? 'bread wheat' : 'premium';
+  return CROPS[crop].premiumName ?? 'premium';
 }
 
 /** Tonnes of manure needed to spread a field. */

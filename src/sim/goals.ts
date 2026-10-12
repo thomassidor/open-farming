@@ -1,6 +1,7 @@
 // Yearly goals: three gentle objectives each calendar year (the first set when the farm starts),
 // sized to the farm, each paid out as a small grant when met. Years match the Finance ledger.
 import { CROPS, SPECIES, type CropId, type Species } from './data';
+import { isBreakCrop } from './crops';
 import { addMoney, formatMoney } from './economy';
 import { yearResult } from './finance';
 import { rand } from './rng';
@@ -8,7 +9,6 @@ import { earnKnowHow, hasPerk, isUnlocked } from './progress';
 import { log, nextId, type GameState, type Goal } from './state';
 
 type Kind = Goal['kind'];
-const BREAK_CROPS: CropId[] = ['winterRapeseed', 'fieldBeans', 'potatoes', 'sugarBeet', 'grass'];
 /** Fertility the UI calls "good". */
 const GOOD_FERTILITY = 0.75;
 
@@ -87,7 +87,7 @@ export function goalEvent(s: GameState, e: { kind: 'harvest'; tonnes: number } |
     if (e.kind === 'harvest' && g.kind === 'harvest') {
       g.progress += e.tonnes;
       if (g.progress >= g.target) complete(s, g);
-    } else if (e.kind === 'sow' && g.kind === 'breakCrop' && BREAK_CROPS.includes(e.crop)) complete(s, g);
+    } else if (e.kind === 'sow' && g.kind === 'breakCrop' && isBreakCrop(e.crop)) complete(s, g);
     else if (e.kind === 'sow' && g.kind === 'catchCrop' && CROPS[e.crop].cover) complete(s, g);
     else if (e.kind === 'contract' && g.kind === 'contract') complete(s, g);
   }

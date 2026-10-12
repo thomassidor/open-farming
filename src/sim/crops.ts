@@ -1,4 +1,4 @@
-import { BUILDINGS, CATCH_CROP_N, CROPS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
+import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, CROPS, HONEY, LIME, N_MAX, N_MINERALISE, QUALITY, STRAW_CHOPPED_N, STRAW_PER_HA, type CropId } from './data';
 import { inWindow, type GameDate } from './calendar';
 import { log, tuning, type FieldState, type GameState } from './state';
 
@@ -70,9 +70,12 @@ export function pushHistory(f: FieldState, crop: CropId) {
   f.history = [...f.history, crop].slice(-3);
 }
 
-/** Crops that break a cereal rotation: roots, oilseeds and grass leave the soil in good heart. */
-const BREAK_FAMILIES = new Set(['oilseed', 'pulse', 'ley', 'root']);
 export const BREAK_CROP_BONUS = 1.1;
+
+/** True for a crop that breaks a cereal rotation (see `BREAK_FAMILIES`). */
+export function isBreakCrop(crop: CropId): boolean {
+  return BREAK_FAMILIES.has(CROPS[crop].family);
+}
 
 /**
  * Yield multiplier for sowing `crop` after the crops in `history`. Catch crops don't count:
@@ -297,25 +300,22 @@ export function harvestField(s: GameState, f: FieldState, how: { mow?: boolean; 
 
 /** Initial state when a field is acquired, based on what's really growing there. */
 export function initialStatus(realCrop: string): Pick<FieldState, 'status' | 'crop' | 'growth'> {
-  const r = realCrop.toLowerCase();
-  if (r.includes('græs') || r.includes('kløver')) return { status: 'grass', crop: 'grass', growth: 0.5 };
+  if (realCropId(realCrop) === 'grass') return { status: 'grass', crop: 'grass', growth: 0.5 };
   return { status: 'stubble', crop: null, growth: 0 };
 }
+
+/**
+ * Crops in the order their real names are tried: grass first, as a declared mix with grass or
+ * clover in it ("vårbyg med græsudlæg") is a grass field now; then the order of `CROPS`.
+ */
+const REAL_NAME_ORDER = Object.values(CROPS)
+  .filter((c) => c.realName)
+  .sort((a, b) => Number(!!b.perennial) - Number(!!a.perennial));
 
 /** The game crop closest to a real declared crop name (Danish), if any. */
 export function realCropId(realCrop: string): CropId | null {
   const r = realCrop.toLowerCase();
-  if (r.includes('græs') || r.includes('kløver')) return 'grass';
-  if (r.includes('hvede')) return 'winterWheat';
-  if (r.includes('byg')) return 'springBarley';
-  if (r.includes('havre')) return 'oats';
-  if (/(^|vinter|hybrid|vår)rug/.test(r)) return 'winterRye'; // not "landbrug" or "frugt"
-  if (r.includes('raps')) return 'winterRapeseed';
-  if (r.includes('bønne') || r.includes('ært')) return 'fieldBeans';
-  if (r.includes('kartof')) return 'potatoes';
-  if (r.includes('roe')) return 'sugarBeet';
-  if (r.includes('majs')) return 'maize';
-  return null;
+  return REAL_NAME_ORDER.find((c) => c.realName!.test(r))?.id ?? null;
 }
 
 /** Starting fertility: better soil holds more nitrogen. */

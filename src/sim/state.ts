@@ -299,17 +299,7 @@ export interface GameState {
 }
 
 export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficulty: Difficulty = 'cozy'): GameState {
-  const storage = {} as Record<Commodity, number>;
-  const drift = {} as Record<Commodity, number>;
-  const quality = {} as Record<Commodity, number>;
-  const priceHistory = {} as Record<Commodity, number[]>;
-  for (const c of Object.keys(COMMODITIES) as Commodity[]) {
-    storage[c] = 0;
-    drift[c] = 1;
-    quality[c] = 1;
-    priceHistory[c] = [];
-  }
-  return {
+  const s: GameState = {
     version: SAVE_VERSION,
     regionId,
     difficulty,
@@ -325,15 +315,15 @@ export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficult
     machines: [],
     herds: [],
     buildings: [],
-    storage,
+    storage: {} as Record<Commodity, number>,
     manure: 0,
-    quality,
-    priceHistory,
+    quality: {} as Record<Commodity, number>,
+    priceHistory: {} as Record<Commodity, number[]>,
     contracts: [],
     organic: null,
     goals: [],
     offers: [],
-    priceDrift: drift,
+    priceDrift: {} as Record<Commodity, number>,
     livestockDrift: 1,
     weather: { kind: 'cloud', temp: 6, dryDays: 0, soilMoisture: 0.5 },
     ledger: {},
@@ -346,6 +336,21 @@ export function newGame(regionId: string, seed = Date.now() % 2 ** 31, difficult
     race: null,
     progress: { points: 2, earned: 2, level: 1, learned: [], milestones: {}, harvestedT: 0 },
   };
+  fillCommodities(s);
+  return s;
+}
+
+/**
+ * Give every commodity in `COMMODITIES` its store, quality, price history and price drift, in
+ * the order they are listed. New games start with all of them; older saves get the ones added since.
+ */
+export function fillCommodities(s: GameState) {
+  for (const c of Object.keys(COMMODITIES) as Commodity[]) {
+    s.storage[c] ??= 0;
+    s.quality[c] ??= 1;
+    s.priceHistory[c] ??= [];
+    s.priceDrift[c] ??= 1;
+  }
 }
 
 /** The penalty knobs for this game's difficulty. */
