@@ -11,7 +11,7 @@ import { OFFER_DAYS } from './contracts';
 import { goalEvent } from './goals';
 import { CATEGORY_GROUPS, WEEKS_KEPT, playerNetWorth, sampleFinance, statement, yearResult } from './finance';
 import { inWindow, monthIndex, toDate } from './calendar';
-import { AREA_PAYMENT_PER_HA, COMMODITIES, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, FERTILISER_PER_HA, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SPECIES, WET_SOIL } from './data';
+import { AREA_PAYMENT_PER_HA, COMMODITIES, HONEY, LIME, SPRAYS, SPREADS, WILDFLOWER_BONUS_PER_HA, CROPS, MACHINES, type CropId, DIFFICULTY, ECO_BONUS_PER_HA, ECONOMY, MANURE_PER_HA, N_MAX, ORGANIC, QUALITY, SOWING, SPECIES, WET_SOIL } from './data';
 import { manureCapacity, spaceFor } from './animals';
 import { deserialize, serialize } from '../save/persistence';
 import { checkMilestones, learnNode, unlockAll, isUnlocked, MILESTONES, LEVELS, farmLevel } from './progress';
@@ -99,7 +99,7 @@ describe('crop lifecycle', () => {
     const s = farm();
     s.hour += 24 * 120; // late June
     expect(startJob(s, 'f1', 'sow', true, 'winterWheat')).toBeNull();
-    expect(s.fields.f1.sowFactor).toBeCloseTo(0.55 * 0.85);
+    expect(s.fields.f1.sowFactor).toBeCloseTo(SOWING.outOfSeason * SOWING.unploughed);
   });
 
   it('a poor grass sowing thins the first cut only', () => {
@@ -321,8 +321,8 @@ describe('soil and rotation', () => {
     const before = s.money;
     const n1 = f.nitrogen;
     expect(startJob(s, 'f1', 'spread', true)).toBeNull();
-    expect(s.ledger[1]['Fertiliser']).toBeCloseTo(-FERTILISER_PER_HA * effectiveHa(s, f));
-    expect(before - s.money).toBeGreaterThan(FERTILISER_PER_HA * 10);
+    expect(s.ledger[1]['Fertiliser']).toBeCloseTo(-SPREADS.fertiliser.perHa * effectiveHa(s, f));
+    expect(before - s.money).toBeGreaterThan(SPREADS.fertiliser.perHa * 10);
     runUntil(s, () => !f.jobId, 10);
     expect(f.nitrogen).toBeGreaterThan(n1 + 0.3);
 

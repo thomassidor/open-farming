@@ -2,6 +2,7 @@ import {
   BUILDINGS,
   ECONOMY,
   GRAIN_FEED,
+  GRASS,
   HONEY,
   ORGANIC,
   PASTURE_AU_PER_HA,
@@ -136,8 +137,8 @@ export function dailyAnimals(s: GameState, d: GameDate) {
   for (const f of Object.values(s.fields)) {
     const herds = herdsAt(s, 'field', f.id).filter((h) => SPECIES[h.species].grazes);
     if (!herds.length) continue;
-    if (f.status === 'grass' && f.growth > 0.08) {
-      const eat = (0.02 * animalUnits(herds)) / (effectiveHa(s, f) * PASTURE_AU_PER_HA);
+    if (f.status === 'grass' && f.growth > GRASS.grazeAbove) {
+      const eat = (GRASS.grazePerDay * animalUnits(herds)) / (effectiveHa(s, f) * PASTURE_AU_PER_HA);
       f.growth = Math.max(0, f.growth - eat);
       for (const h of herds) grazed.add(h.id);
     }
