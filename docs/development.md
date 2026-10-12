@@ -27,6 +27,7 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 - `geo/dispatch.test.ts`, `geo/placement.test.ts`, `geo/hash.test.ts`: contractor yards and routes, building placement, and that the shared hashes match the ones they replaced.
 - `map/animals.test.ts`, `map/scale.test.ts`: animals stay on their pasture at full speed, and zoom-size expressions.
 - `app/charts.test.ts`: the chart scale, gridlines and axis labels.
+- `host/core.test.ts`: the game host in Node: opening, commands, the clock (speed, pause, capped steps, waiting for a farm), snapshots that save and load, replays across two farms, debug changes, and the protocol: a client fed every update through JSON over two years of two players' farming ends deep-equal (as text) to the host, resyncs after a lost update, shares unchanged parts and is frozen, and carries the clock on without going back.
 
 Write sim tests against `newGame` and `tickHours`, the way `farm()` in `sim/testkit.ts` does. They run a simulated year in milliseconds. The player's farm in a test game is `s.farms.p1` (`PLAYER`), the world `s.world`, and the neighbours `npcFarms(s)`; call farm functions as the game does, `startJob(s.world, s.farms.p1, …)`.
 
@@ -42,41 +43,52 @@ A changed hash means the game now behaves differently for the same seed and comm
 
 The multiplayer plan relies on this: a seed plus an ordered list of commands must replay a game exactly ([multiplayer.md](multiplayer.md)).
 
+### Hosts
+The game runs behind a host (`src/host/`, see [architecture.md](architecture.md#the-host-and-the-copy-of-the-game)). The app uses a `WorkerHost` (the simulation in a Web Worker) unless:
+- the URL has `?host=local`, which runs it in the page (`LocalHost`), handy for stepping through the sim in the debugger;
+- the browser has no module workers, or the worker fails to start (it then logs a warning and falls back to `LocalHost`).
+
+`?host=worker` asks for the worker explicitly. Either way the page only has a read-only copy of the game, frozen in development builds: writing to `__of.getState().game` throws. Change the game with commands or the debug hook below.
+
 ### In the browser
 Dev builds expose hooks (see `app/store.ts`):
-- `window.__of` is the Zustand store: `__of.getState().game` (`{ version, world, farms }`), `.me` (the farm this browser plays), `.map`, `.region`, and `__of.setState({ speed: 3 })`.
-- `window.__ofsim` holds `apply`, `newGame`, `addPlayerFarm`, `PLAYER`, the farm lookups (`npcFarms`, `ownerOf`, `ownershipErrors`), the farm book (`unlockAll`), the replay functions and `regionContext`, for scripted setups. Play through commands, as the UI does, with the store's `send`, which sends as `me`:
+- `window.__of` is the Zustand store: `__of.getState().game` (the host's latest copy, `{ version, world, farms }`, read-only; while the clock runs it is taken from the host once a frame), `.me` (the farm this browser plays), `.host` (the `GameHost`: `.kind` is `'worker'` or `'local'`), `.debug(fn, arg)` (run code on the host's live game, below), `.map`, `.region`, and `__of.setState({ speed: 3 })` (the host follows).
+- `window.__ofsim` holds `apply`, `newGame`, `addPlayerFarm`, `PLAYER`, the farm lookups (`npcFarms`, `ownerOf`, `ownershipErrors`), the farm book (`unlockAll`), the replay functions and `regionContext`, for working on copies of the game (`structuredClone(__of.getState().game)`). Play through commands, as the UI does, with the store's `send`, which sends as `me` and resolves once the host has answered:
 
 ```js
-const sim = __ofsim, send = (cmd) => __of.getState().send(cmd);
-__of.setState({ game: sim.newGame(__of.getState().region.id, 42), me: 'p1', rev: 1 });   // the seed is required
-send({ type: 'startFarm', fieldId: 'f62', rivals: 2 });
-const g = __of.getState().game, farm = g.farms.p1;
-sim.unlockAll(farm); farm.money = 1e7;   // cheats, after startFarm (which resets money); replays won't match after them
-send({ type: 'buyField', fieldId: 'f31' }); send({ type: 'buildFence', fieldId: 'f31' });
-send({ type: 'buyAnimals', species: 'cow', count: 20, location: { kind: 'field', id: 'f31' } });
+const st = () => __of.getState(), send = (cmd) => st().send(cmd);
+await st().newGame('cozy');                                   // a new game on the host, as the start screen does
+await send({ type: 'startFarm', fieldId: 'f5', rivals: 2 });          // an affordable field in Kirke Hyllinge
+// Cheats run on the host, after startFarm (which resets money). The function must be
+// self-contained (it may run in the worker): pass data as the second argument, and use `kit`
+// (the sim's state and farm-book helpers) rather than imports. The replay record starts afresh after it.
+await st().debug((s, money, kit) => { kit.unlockAll(s.farms.p1); s.farms.p1.money = money; }, 1e7);
+await send({ type: 'buyField', fieldId: 'f31' }); await send({ type: 'buildFence', fieldId: 'f31' });
+await send({ type: 'buyAnimals', species: 'cow', count: 20, location: { kind: 'field', id: 'f31' } });
 __of.setState({ speed: 2 });
 ```
-`send` returns whether the command was done and shows a refusal as a toast. To apply a command without the store, call `sim.apply(g, 'p1', cmd, sim.regionContext(__of.getState().region))`.
+`send` resolves to whether the command was done and shows a refusal as a toast. To try a command without changing the game, apply it to a copy: `sim.apply(structuredClone(st().game), 'p1', cmd, sim.regionContext(st().region))`.
 
-To try a second player in the same world, add a farm before the session's first command and play it from this browser (the map then draws `p1` in its colour):
+To try a second player in the same world, open a copy of the game with a second farm on the host and play it from this browser (the map then draws `p1` in its colour):
 ```js
 const g = structuredClone(__of.getState().game);
-sim.addPlayerFarm(g, 'p2');
-__of.getState().openGame(g); __of.setState({ me: 'p2' });
-send({ type: 'startFarm', fieldId: 'f31' });
+__ofsim.addPlayerFarm(g, 'p2');
+await __of.getState().openGame(g); __of.setState({ me: 'p2' });
+await send({ type: 'startFarm', fieldId: 'f7' });
 ```
-- `window.__ofreplay` is for bug reports: `.download()` saves this session's replay record (the state the session started from, every command applied since with its game hour, and the hour reached) as JSON; `.record()` returns it; `.check()` plays it again and says whether it ends in the live game's state. A record replays headlessly with `replayAll(record, regionContext(regionFromData(json)))` from `sim/replay.ts` and `geo/context.ts`.
+- `window.__ofreplay` is for bug reports (each returns a promise): `.download()` saves this session's replay record (the state the session started from, every command applied since with its game hour, and the hour reached) as JSON; `.record()` returns it; `.check()` plays it again and says whether it ends in the host's state; `.mirror()` says whether the page's copy equals the host's (pause first, or it may be an update behind). A record replays headlessly with `replayAll(record, regionContext(regionFromData(json)))` from `sim/replay.ts` and `geo/context.ts`.
 
 `MapView` internals can be inspected from there too: `map.herds.groups`, `map.traffic.cars`, `map.darkness`. To select a field or start placing from a script, use the store's actions (`__of.getState().selectField('f31', true)`, `.setPlacing(…)`) so the map follows.
 
 ### Browser smoke test
-`scripts/smoke.mjs` drives a running dev server (start `npm run dev` first; the script starts nothing itself) with Playwright's Chromium, headless with SwiftShader WebGL:
+`scripts/smoke.mjs` drives a running dev server (start `npm run dev` first; the script starts nothing itself) with Playwright's Chromium, headless with SwiftShader WebGL. Run it with both hosts:
 ```bash
-node scripts/smoke.mjs /tmp/smoke            # screenshots go to /tmp/smoke/mp-*.png
-node scripts/smoke.mjs /tmp/smoke http://localhost:5174/
+node scripts/smoke.mjs /tmp/smoke                                   # the worker host; screenshots go to /tmp/smoke/mp-*.png
+node scripts/smoke.mjs /tmp/smoke-local "http://localhost:5173/?host=local"
 ```
-It starts a farm from the start screen, sends a range of commands through the store's `send` (buy, lease and fence fields, a neighbour's field, a farmhouse on a valid and an invalid spot, machines, own and contractor jobs, sheep bought, moved and sold, an empty sale, a loan and a repayment) and checks which are done and which are refused with a toast. Then it runs at Very fast for ten seconds (closing celebration cards as a player would), checks `__ofreplay.check()`, saves through the Saves panel, goes back to the title, loads the save from the start screen, checks it equals what was saved, plays on and checks the replay again. Last, it adds a second player (`p2`) to the world, plays it from this browser beside `p1` and checks that p1's farm is left alone. The day/night cycle is off, so screenshots look the same at any hour. Console errors fail it, except imagery and network failures (no token or network in a sandbox). It exits non-zero if any check fails.
+It starts a farm from the start screen, sends a range of commands through the store's `send` (buy, lease and fence fields, a neighbour's field, a farmhouse on a valid and an invalid spot, machines, own and contractor jobs, sheep bought, moved and sold, an empty sale, a loan and a repayment) and checks which are done and which are refused with a toast. It watches the clock the map is drawn at for three seconds at Normal (it must move on and never go back), then runs at Very fast for ten seconds (closing celebration cards as a player would), printing the main thread's frame times and busy time; it checks the page's copy equals the host's (`__ofreplay.mirror()`), that debug code runs on the host and that the session replays (`__ofreplay.check()`). It saves through the Saves panel, goes back to the title, loads the save from the start screen, checks it equals what was saved, plays on (printing the host's update rate and sizes) and checks the replay again. Last, it opens the world with a second player (`p2`), plays it from this browser beside `p1` and checks that p1's farm is left alone. The day/night cycle is off, so screenshots look the same at any hour. Console errors fail it, except imagery and network failures (no token or network in a sandbox). It exits non-zero if any check fails.
+
+The frame times in a headless sandbox are dominated by SwiftShader's software WebGL (about five frames a second), so compare runs on the same machine rather than reading them as real frame rates.
 
 Playwright isn't a project dependency: the script finds a global install through `npm root -g` (or `PLAYWRIGHT_MODULE`), and Chromium under `PLAYWRIGHT_BROWSERS_PATH` (or `CHROME`). Take screenshots at a fixed game hour, because the day/night cycle darkens evening shots.
 
@@ -86,7 +98,9 @@ Playwright isn't a project dependency: the script finds a global install through
   - Random streams: the farm modules (`animals`, `contracts`, `events`, `goals`, `jobs`, `protection`, `rivals`) may not import `rand`/`randn` (they use `farmRand(farm)`), and `weather` and `economy` may not import `farmRand`.
   - `src/geo`: no imports from React, MapLibre, `app/` or `map/`.
   - `src/app`: no imports of `sim/commands` or `sim/jobs`, nor of the functions in `sim/progress`, `sim/rivals` and `sim/state` that change the state (`learnNode`, `addRivals`, `dailyNeighbour`, `addPlayerFarm`, `log`, …). The UI sends commands; read-only rules live in `sim/rules.ts` and `sim/work.ts`.
-  - `src/map`: no imports of `sim/commands`, `sim/jobs`, `sim/tick`, `sim/apply` or `sim/replay` (the read-only `sim/work` helpers are fine).
+  - `src/app`: also no `sim/tick` (the host owns the clock), no `newGame` (open games on the host with the store's `newGame`), and none of `host/core` or `host/worker` (talk to a `GameHost`; `app/hosting.ts` makes one).
+  - `src/map`: no imports of `sim/commands`, `sim/jobs`, `sim/tick`, `sim/apply`, `sim/replay` or anything in `host/` (the read-only `sim/work` helpers are fine).
+  - `src/host`: no imports from React, MapLibre, idb-keyval, zustand, `app/`, `map/`, `assets/` or `save/`. `host/core.ts` and `host/protocol.ts` also use no browser globals (`window`, `self`, `fetch`, `performance`, …), import nothing from `geo/` and know no transport, so the core runs in a page, a worker or Node.
   - `src/assets`: no imports from `app/` or `map/`.
 - ESLint parses TypeScript with Babel (`@babel/eslint-parser`), and import cycles are found with dpdm (`npm run cycles`). typescript-eslint and madge need TypeScript's JS API, which TypeScript 7 doesn't ship; switch to them once they support it if type-aware rules are wanted.
 - **CI** (`.github/workflows/ci.yml`) runs on every push and pull request, on Node 22: `npm ci`, `tsc --noEmit`, lint, tests, the cycle check and the build.
@@ -145,8 +159,10 @@ Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/per
 - **Randomness:** `Math.random()` is fine in `src/map`, but never in `src/sim`.
 - **Money:** use `addMoney(w, farm, amount, category)`, never `farm.money +=`, or the Finance ledger drifts. Its category must be a `LedgerCategory` from `data/ledger.ts`.
 - **World or farm:** anything that happens to one farm reads and writes that farm and draws from its stream (`farmRand(farm)`); only the weather and market draw from the world's (`rand(w)`). Fields change hands only through the land commands, which keep `world.owners` in step.
-- **Log cap:** `log()` keeps 120 entries, so diff by the last entry's reference (as `loop.ts` does), not by array length.
-- **Speeds:** game hours per second are `SPEEDS = [0, 0.5, 2, 8, 48]`. Any visual that follows game time must stay sensible at 48 h/s (the day/night cycle switches off there, and cars use √ scaling).
+- **Log cap:** `log()` keeps 120 entries, so diff by the last entry (by its content, as `loop.ts` does), not by array length.
+- **Speeds:** game hours per second are `SPEEDS = [0, 0.5, 2, 8, 48]` (`host/protocol.ts`). Any visual that follows game time must stay sensible at 48 h/s (the day/night cycle switches off there, and cars use √ scaling).
+- **The game is a copy:** `store.game` is the host's latest copy, replaced by every update and frozen in development. Don't keep references to parts of it across frames expecting them to change (read the store again), don't compare diary entries by reference (`loop.ts` compares their content), and never write to it: send a command, or use `host.debug` in development.
+- **Commands are async:** `send` resolves once the host has answered (in the worker, a message round trip later). Await it before reading the change from `store.game`.
 - **Browser storage:** wrap `localStorage` in try/catch. It can throw in private mode.
 - **Geometry in metres:** use `geo/local.ts` (`metresPerDeg`, `frameAt`, `toLocal`, `toLonLat`) for field-sized maths rather than raw degrees, and `geo/polygon.ts` for point-in-polygon and ring areas.
 - **Commands, not calls:** a new player action is a new `Command` variant in `sim/apply.ts` (with its shape check in `wellFormed`), sent with `send`. Anything that needs the region's geometry goes through `ApplyContext` (`geo/context.ts`), never as data in the command: commands carry ids and choices, and `apply` works out prices, routes and placement itself.
