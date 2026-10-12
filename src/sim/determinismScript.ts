@@ -1,6 +1,6 @@
 // The determinism script: a scripted three-year game on synthetic fields, played entirely through
 // commands, with neighbours, several species, contracts, own machines and contractors. Shared by
-// the determinism golden test and the outcome checks, which look at the same game in different ways.
+// the determinism golden test and any check that wants to look at the same game another way.
 import { expect } from 'vitest';
 import { PLAYER, newGame, type FieldInfo, type GameState } from './state';
 import { apply, type Command } from './apply';
