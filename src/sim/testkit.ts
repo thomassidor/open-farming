@@ -8,6 +8,7 @@ import { inWindow, toDate } from './calendar';
 import { CROPS, type CropId, ECONOMY } from './data';
 import { unlockAll } from './progress';
 import { addRivals, type RivalSeed } from './rivals';
+import type { ApplyContext } from './apply';
 
 export const HOME: FieldInfo = { id: 'f1', ha: 10, soil: 0.8, perimeterM: 1300, realCrop: 'Vårbyg' };
 export const PASTURE: FieldInfo = { id: 'f2', ha: 5, soil: 0.6, perimeterM: 900, realCrop: 'Permanent græs, normalt udbytte' };
@@ -75,4 +76,18 @@ export function grow(s: GameState, crop: CropId, opts: { spray?: boolean } = {})
     expect(startJob(s, 'f1', 'spray', true, null, null, { product: 'herbicide' })).toBeNull();
   }
   runUntil(s, () => f.status === 'ripe', 400);
+}
+
+/**
+ * An `ApplyContext` for made-up fields, which have no shapes: every placement fits, jobs start at
+ * the field, and neighbours come from `rivalSeeds` above. `fields` are the ones commands may name.
+ */
+export function testContext(fields: FieldInfo[]): ApplyContext {
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  return {
+    fieldInfo: (id) => byId.get(id),
+    planTrip: () => null,
+    placementError: () => null,
+    rivalSeeds: (_home, n) => rivalSeeds(n),
+  };
 }

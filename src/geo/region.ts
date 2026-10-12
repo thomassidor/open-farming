@@ -30,7 +30,11 @@ export interface Region extends RegionData {
 export async function loadRegion(id: string): Promise<Region> {
   const res = await fetch(`${import.meta.env.BASE_URL}data/regions/${id}.json`);
   if (!res.ok) throw new Error(`Could not load region ${id} (${res.status})`);
-  const data: RegionData = await res.json();
+  return regionFromData(await res.json());
+}
+
+/** A region from its baked data: field facts and shapes by id, and road bounding boxes. Takes over `data`. */
+export function regionFromData(data: RegionData): Region {
   // Bounding boxes up front, so placement checks can skip far-away roads without writing to shared data.
   for (const r of data.roads.features) r.bbox = turf.bbox(r);
   const info = new Map<string, FieldInfo>();
