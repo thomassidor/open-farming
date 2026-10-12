@@ -1,4 +1,4 @@
-import { formatWindow, inWindow, toDate } from './calendar';
+import { formatWindow, inWindow, toDate, type GameDate } from './calendar';
 import { CROPS } from './data';
 import { dailyAnimals } from './animals';
 import { dailyCrops } from './crops';
@@ -11,52 +11,77 @@ import { hourlyJobs } from './jobs';
 import { checkMilestones } from './progress';
 import { sampleFinance } from './finance';
 import { fieldLabel } from './query';
-import { log, type GameState } from './state';
+import { farmIds, isNpc, log, type Farm, type GameState, type World } from './state';
 import { rollWeather } from './weather';
-import { dailyRivals, monthlyRivals } from './rivals';
+import { checkRace, dailyNeighbour, monthlyNeighbour } from './rivals';
 
-/** Advance the world by one in-game hour. */
+/**
+ * Advance the game by one in-game hour. At midnight the world moves first (weather, market), then
+ * every farm takes its day in a stable order (sorted farm ids): players' farms the full farm sim,
+ * neighbours their controller. Each farm draws only on its own random stream, so the order of
+ * farms changes nothing but the order of their diary entries.
+ */
 export function tickHour(s: GameState) {
-  s.hour++;
-  const d = toDate(s.hour);
+  const w = s.world;
+  w.hour++;
+  const d = toDate(w.hour);
+  const ids = farmIds(s);
   if (d.hour === 0) {
-    rollWeather(s, d.month);
-    updateMarket(s);
-    dailyCrops(s, d);
-    dailyPressure(s, d);
-    dailyRivals(s, d);
-    dailyAnimals(s, d);
-    dailyContracts(s);
-    dailyEvents(s);
-    if (Math.floor(s.hour / 24) % 7 === 0) {
-      samplePrices(s);
-      sampleFinance(s);
-    }
-    if (d.day === 1) {
-      monthlyBills(s);
-      monthlyRivals(s, d);
-      if (d.month === 1) {
-        log(s, `Happy new year! Welcome to year ${d.year}.`, 'good');
-        newGoalYear(s, d.year - 1);
+    rollWeather(w, d.month);
+    updateMarket(w);
+    const weekly = Math.floor(w.hour / 24) % 7 === 0;
+    if (weekly) samplePrices(w);
+    for (const id of ids) {
+      const farm = s.farms[id];
+      if (isNpc(farm)) dailyNeighbour(w, farm, d);
+      else playerDay(w, farm, d);
+      if (weekly) sampleFinance(w, farm);
+      if (isNpc(farm)) {
+        if (d.day === 1) monthlyNeighbour(s, farm, d);
+      } else {
+        if (d.day === 1) playerMonth(w, farm, d);
+        checkGoals(w, farm);
       }
-      if (d.month === 3) offerContracts(s, CONTRACT_DUE.spring);
-      if (d.month === 9) offerContracts(s, CONTRACT_DUE.autumn);
-      if (d.month === 12) payAreaSupport(s);
     }
-    checkGoals(s);
+    checkRace(s);
   }
-  if (d.hour === 6) sowReminders(s, d.dayOfYear);
-  hourlyJobs(s);
-  checkMilestones(s);
+  for (const id of ids) {
+    const farm = s.farms[id];
+    if (isNpc(farm)) continue;
+    if (d.hour === 6) sowReminders(w, farm, d.dayOfYear);
+    hourlyJobs(w, farm);
+    checkMilestones(w, farm);
+  }
+}
+
+/** A player's farm at midnight: crops, pests, animals, contracts and events. */
+function playerDay(w: World, farm: Farm, d: GameDate) {
+  dailyCrops(w, farm, d);
+  dailyPressure(w, farm, d);
+  dailyAnimals(w, farm, d);
+  dailyContracts(w, farm);
+  dailyEvents(w, farm);
+}
+
+/** A player's farm on the 1st of the month: bills, and the new year's goals, contract offers and area payment. */
+function playerMonth(w: World, farm: Farm, d: GameDate) {
+  monthlyBills(w, farm);
+  if (d.month === 1) {
+    log(w, farm, `Happy new year! Welcome to year ${d.year}.`, 'good');
+    newGoalYear(w, farm, d.year - 1);
+  }
+  if (d.month === 3) offerContracts(w, farm, CONTRACT_DUE.spring);
+  if (d.month === 9) offerContracts(w, farm, CONTRACT_DUE.autumn);
+  if (d.month === 12) payAreaSupport(w, farm);
 }
 
 /** In the morning, let the player know when a crop they are waiting for can be sown. */
-function sowReminders(s: GameState, dayOfYear: number) {
-  s.reminders = s.reminders.filter((r) => {
-    if (!s.fields[r.fieldId]) return false; // the field was sold or handed back
+function sowReminders(w: World, farm: Farm, dayOfYear: number) {
+  farm.reminders = farm.reminders.filter((r) => {
+    if (!farm.fields[r.fieldId]) return false; // the field was sold or handed back
     const c = CROPS[r.crop];
     if (!inWindow(dayOfYear, c.sowWindow)) return true;
-    log(s, `Time to sow ${c.name.toLowerCase()} on field ${fieldLabel(r.fieldId)}. Sow ${formatWindow(c.sowWindow)}.`, 'reminder', r.fieldId);
+    log(w, farm, `Time to sow ${c.name.toLowerCase()} on field ${fieldLabel(r.fieldId)}. Sow ${formatWindow(c.sowWindow)}.`, 'reminder', r.fieldId);
     return false;
   });
 }

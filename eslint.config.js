@@ -44,26 +44,26 @@ export default [
       ],
       'no-restricted-properties': [
         'error',
-        { object: 'Math', property: 'random', message: 'Use rand(s) or randn(s) from sim/rng.ts; their state is saved in GameState.rng.' },
-        { object: 'Date', property: 'now', message: 'The sim has its own clock (GameState.hour); never read the real one.' },
+        { object: 'Math', property: 'random', message: 'Use rand(w)/randn(w) or farmRand(farm) from sim/rng.ts; their state is saved in World.rng and Farm.rng.' },
+        { object: 'Date', property: 'now', message: 'The sim has its own clock (World.hour); never read the real one.' },
         { object: 'globalThis', message: 'src/sim has no DOM or browser APIs.' },
       ],
       'no-restricted-syntax': [
         'error',
-        { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: 'The sim has its own clock (GameState.hour); never read the real one.' },
+        { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: 'The sim has its own clock (World.hour); never read the real one.' },
       ],
       'no-restricted-imports': ['error', { patterns: [...simImports, ...layers(['save'], SIM_MSG)] }],
     },
   },
   {
-    // Random streams (sim/rng.ts): what happens to the player's farm draws from its own stream,
-    // so it can never change the world's weather and market rolls, and the world never draws from the farm's.
-    files: ['src/sim/{animals,contracts,events,goals,jobs,protection}.ts'],
+    // Random streams (sim/rng.ts): what happens to a farm draws from its own stream (farm.rng), so
+    // it can never change the world's weather and market rolls, and the world never draws from a farm's.
+    files: ['src/sim/{animals,contracts,events,goals,jobs,protection,rivals}.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [{ name: './rng', importNames: ['rand', 'randn'], message: 'This is about the player farm: draw from its own stream with farmRand(s).' }],
+          paths: [{ name: './rng', importNames: ['rand', 'randn'], message: 'This is about one farm: draw from its own stream with farmRand(farm).' }],
           patterns: [...simImports, ...layers(['save'], SIM_MSG)],
         },
       ],
@@ -75,7 +75,7 @@ export default [
       'no-restricted-imports': [
         'error',
         {
-          paths: [{ name: './rng', importNames: ['farmRand'], message: 'Weather and market belong to the world: use rand(s)/randn(s) on the world stream.' }],
+          paths: [{ name: './rng', importNames: ['farmRand'], message: 'Weather and market belong to the world: use rand(w)/randn(w) on the world stream.' }],
           patterns: [...simImports, ...layers(['save'], SIM_MSG)],
         },
       ],
@@ -117,7 +117,8 @@ export default [
           patterns: [
             { regex: '(^|/)sim/(commands|jobs)$', message: 'The UI changes the game only through useStore.getState().send(command); read-only rules are in sim/rules and sim/work.' },
             { regex: '(^|/)sim/progress$', importNames: ['learnNode', 'unlockAll', 'earnKnowHow', 'checkMilestones', 'addHarvested'], message: 'Send a command instead (e.g. { type: \'learnNode\' }).' },
-            { regex: '(^|/)sim/rivals$', importNames: ['addRivals', 'dailyRivals', 'monthlyRivals', 'checkRace'], message: 'Neighbours move in through the startFarm command.' },
+            { regex: '(^|/)sim/rivals$', importNames: ['addRivals', 'dailyNeighbour', 'monthlyNeighbour', 'checkRace'], message: 'Neighbours move in through the startFarm command, and the clock runs them.' },
+            { regex: '(^|/)sim/state$', importNames: ['addPlayerFarm', 'newFarm', 'log', 'news'], message: 'The UI changes the game only through commands; it may create a new game (newGame) and read the state.' },
           ],
         },
       ],

@@ -1,6 +1,6 @@
 import type { JobKind } from './data';
 import { WET_SOIL } from './data';
-import type { GameState, Weather } from './state';
+import type { Weather, World } from './state';
 import { SEASON_MONTHS, inMonths } from './calendar';
 import { rand, randn } from './rng';
 
@@ -18,17 +18,17 @@ export function isDroughtDay(month: number, dryDays: number): boolean {
 
 export { WEATHER_ICON } from './labels';
 
-export function rollWeather(s: GameState, month: number) {
-  const temp = Math.round((MEAN_TEMP[month - 1] + randn(s) * 3) * 10) / 10;
-  const r = rand(s);
+export function rollWeather(w: World, month: number) {
+  const temp = Math.round((MEAN_TEMP[month - 1] + randn(w) * 3) * 10) / 10;
+  const r = rand(w);
   let kind: Weather;
   if (r < RAIN_CHANCE[month - 1]) {
     if (temp < 0.5) kind = 'snow';
-    else kind = rand(s) < 0.1 ? 'storm' : 'rain';
+    else kind = rand(w) < 0.1 ? 'storm' : 'rain';
   } else if (temp < -0.5) kind = 'frost';
-  else kind = rand(s) < 0.5 ? 'sun' : 'cloud';
-  const dryDays = kind === 'rain' || kind === 'storm' || kind === 'snow' ? 0 : s.weather.dryDays + 1;
-  s.weather = { kind, temp, dryDays, soilMoisture: nextMoisture(s.weather.soilMoisture ?? 0.5, kind) };
+  else kind = rand(w) < 0.5 ? 'sun' : 'cloud';
+  const dryDays = kind === 'rain' || kind === 'storm' || kind === 'snow' ? 0 : w.weather.dryDays + 1;
+  w.weather = { kind, temp, dryDays, soilMoisture: nextMoisture(w.weather.soilMoisture ?? 0.5, kind) };
 }
 
 /**

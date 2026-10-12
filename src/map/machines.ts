@@ -2,7 +2,7 @@
 // across the field with the strip worked so far, and the drive home. Visual only.
 import type { Feature, LineString, Point } from 'geojson';
 import { jobPhase } from '../sim/work';
-import type { GameState } from '../sim/state';
+import type { Farm, World } from '../sim/state';
 import { pathPoint, type FieldPath } from '../geo/fieldLanes';
 import type { Dispatch } from '../geo/dispatch';
 import type { Polyline } from '../geo/roads';
@@ -41,26 +41,26 @@ export class Machines {
 
   constructor(private dispatch: Dispatch) {}
 
-  /** Where every machine is at fraction `fracHour` of the current game hour. */
-  step(s: GameState, fracHour: number): MachineFrame {
+  /** Where every machine of `farm` (this browser's) is at fraction `fracHour` of the current game hour. */
+  step(w: World, farm: Farm, fracHour: number): MachineFrame {
     const entities: Feature<Point>[] = [];
     const work: Feature<LineString>[] = [];
     const markers: Feature<Point>[] = [];
     let workKey = '', markersKey = '';
-    for (const id of this.workLines.keys()) if (!s.jobs[id]) this.workLines.delete(id);
-    const now = s.hour + fracHour;
+    for (const id of this.workLines.keys()) if (!farm.jobs[id]) this.workLines.delete(id);
+    const now = w.hour + fracHour;
     const machine = (icon: string, contractor: boolean, pos: [number, number], bearing: number, jobId: string, home = false) =>
       entities.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: pos },
         properties: { icon, bearing, k: assetMetresPerPx(icon), z: 10, pick: 'machine', jobId, contractor, home },
       });
-    for (const job of Object.values(s.jobs)) {
+    for (const job of Object.values(farm.jobs)) {
       const p = this.dispatch.fieldPath(job.fieldId);
       if (!p) continue;
-      const icon = jobAsset(s, job);
+      const icon = jobAsset(farm, job);
       const route = job.from ? this.dispatch.route(job.from, job.fieldId) : null;
-      const phase = jobPhase(s, job, fracHour);
+      const phase = jobPhase(w, job, fracHour);
       this.updateTrip(job.id, route, job.travelTotal, icon, job.contractor, phase.kind === 'returning' ? now - phase.hours : null);
       if (phase.kind === 'queued') {
         const at = this.dispatch.fieldMarker(job.fieldId);
@@ -92,16 +92,16 @@ export class Machines {
     // Finished jobs: the machines drive home along the way they came, then disappear into the yard or shed.
     for (const [id, trip] of this.trips) {
       if (!trip.route || trip.hours <= 0) {
-        if (!s.jobs[id]) this.trips.delete(id);
+        if (!farm.jobs[id]) this.trips.delete(id);
         continue;
       }
       if (trip.finishedAt === null) {
-        if (s.jobs[id]) continue;
+        if (farm.jobs[id]) continue;
         trip.finishedAt = now; // finished between frames, e.g. at high speed
       }
       const home = (now - trip.finishedAt) / trip.hours;
       if (home < 0 || home >= 1) {
-        if (!s.jobs[id]) this.trips.delete(id);
+        if (!farm.jobs[id]) this.trips.delete(id);
         continue;
       }
       const r = pathPoint(trip.route, 1 - home);
@@ -125,8 +125,8 @@ export class Machines {
   }
 
   /** Part of the paused-frame key: what the machines depend on besides the clock. */
-  stillKey(s: GameState): string {
-    return Object.values(s.jobs).map((j) => `${j.id}:${j.progress}:${j.travelH}`).join(',') + `|${this.trips.size}`;
+  stillKey(farm: Farm): string {
+    return Object.values(farm.jobs).map((j) => `${j.id}:${j.progress}:${j.travelH}`).join(',') + `|${this.trips.size}`;
   }
 
   /** Forget every route in progress. */

@@ -2,11 +2,11 @@ import { BREAK_FAMILIES, BUILDINGS, CATCH_CROP_N, CROPS, GRASS, HONEY, LIME, N_M
 import { SEASON_MONTHS, inMonths, inWindow, type GameDate } from './calendar';
 import { isDroughtDay } from './weather';
 import { hiveCount } from './query';
-import { log, tuning, type FieldState, type GameState } from './state';
+import { log, tuning, type Farm, type FieldState, type World } from './state';
 
 /** Field area minus building footprints. */
-export function effectiveHa(s: GameState, f: FieldState): number {
-  const built = s.buildings
+export function effectiveHa(farm: Farm, f: FieldState): number {
+  const built = farm.buildings
     .filter((b) => b.fieldId === f.id)
     .reduce((a, b) => a + (BUILDINGS[b.type].size[0] * BUILDINGS[b.type].size[1]) / 10_000, 0);
   return Math.max(0.05, f.ha - built);
@@ -34,9 +34,9 @@ export function limeFactor(f: FieldState, crop: CropId): number {
 }
 
 /** Hectares of the farm in flower for bees: rapeseed, beans and wildflowers, and clover grass at half weight. */
-export function flowerHa(s: GameState): number {
+export function flowerHa(farm: Farm): number {
   let ha = 0;
-  for (const f of Object.values(s.fields)) {
+  for (const f of Object.values(farm.fields)) {
     if (!f.crop || (f.status !== 'growing' && f.status !== 'grass')) continue;
     const c = CROPS[f.crop];
     if (c.pollinated || c.id === 'wildflowers') ha += f.ha;
@@ -47,13 +47,13 @@ export function flowerHa(s: GameState): number {
 
 /**
  * Bees raise the yield of crops they pollinate: up to `HONEY.pollination` with a hive for every
- * hectare of them. Only on your own fields, with your own hives.
+ * hectare of them. Only on the farm's own fields, with its own hives.
  */
-export function pollinationFactor(s: GameState, f: FieldState): number {
-  if (!f.crop || !CROPS[f.crop].pollinated || s.fields[f.id] !== f) return 1;
-  const hives = hiveCount(s.herds);
+export function pollinationFactor(farm: Farm, f: FieldState): number {
+  if (!f.crop || !CROPS[f.crop].pollinated || farm.fields[f.id] !== f) return 1;
+  const hives = hiveCount(farm.herds);
   if (!hives) return 1;
-  const ha = Object.values(s.fields).reduce((a, x) => a + (x.crop && CROPS[x.crop].pollinated ? x.ha : 0), 0);
+  const ha = Object.values(farm.fields).reduce((a, x) => a + (x.crop && CROPS[x.crop].pollinated ? x.ha : 0), 0);
   return 1 + HONEY.pollination * Math.min(1, hives / Math.max(1, ha));
 }
 
@@ -109,15 +109,15 @@ export function harvestQuality(f: FieldState): number {
 }
 
 /** Expected harvest in tonnes if harvested now (or at ripeness). */
-export function expectedYield(s: GameState, f: FieldState): number {
+export function expectedYield(farm: Farm, f: FieldState): number {
   if (!f.crop) return 0;
   const c = CROPS[f.crop];
-  const ha = effectiveHa(s, f);
+  const ha = effectiveHa(farm, f);
   // For grass, sowFactor only weighs on the first cut; mowing resets it to 1.
   const growth = c.perennial ? Math.min(1, f.growth) : 1;
   return (
     c.baseYield * ha * soilFactor(f.soil, c.soilWeight) * growth * f.health * f.sowFactor * f.rotation * fertilityFactor(f.nitrogen) *
-    limeFactor(f, c.id) * pollinationFactor(s, f) * (1 - (f.damage ?? 0))
+    limeFactor(f, c.id) * pollinationFactor(farm, f) * (1 - (f.damage ?? 0))
   );
 }
 
@@ -129,41 +129,41 @@ export function growthFactor(month: number, temp: number, dryDays: number): numb
   return g;
 }
 
-export function grassRegrowth(s: GameState, f: FieldState, d: GameDate): number {
+export function grassRegrowth(w: World, f: FieldState, d: GameDate): number {
   if (!inMonths(d.month, SEASON_MONTHS.grassGrowth)) return 0;
-  return (growthFactor(d.month, s.weather.temp, s.weather.dryDays) / CROPS.grass.growDays) * (0.8 + 0.4 * f.soil);
+  return (growthFactor(d.month, w.weather.temp, w.weather.dryDays) / CROPS.grass.growDays) * (0.8 + 0.4 * f.soil);
 }
 
 /** Once per day at midnight. Grazing is handled in animals.ts. */
-export function dailyCrops(s: GameState, d: GameDate) {
-  const drought = isDrought(s, d);
-  weatherDamage(s);
-  for (const f of Object.values(s.fields)) {
-    const event = growFieldDay(s, f, d, drought);
-    if (event === 'ripe') log(s, `${CROPS[f.crop!].name} is ripe and ready to harvest.`, 'good');
-    if (event === 'spoiling') log(s, `A ripe ${CROPS[f.crop!].name.toLowerCase()} field is starting to spoil.`, 'warn');
+export function dailyCrops(w: World, farm: Farm, d: GameDate) {
+  const drought = isDrought(w, d);
+  weatherDamage(w, farm);
+  for (const f of Object.values(farm.fields)) {
+    const event = growFieldDay(w, f, d, drought);
+    if (event === 'ripe') log(w, farm, `${CROPS[f.crop!].name} is ripe and ready to harvest.`, 'good');
+    if (event === 'spoiling') log(w, farm, `A ripe ${CROPS[f.crop!].name.toLowerCase()} field is starting to spoil.`, 'warn');
   }
 }
 
 /** Summer drought: a long dry spell in the growing season. */
-export function isDrought(s: GameState, d: GameDate): boolean {
-  return isDroughtDay(d.month, s.weather.dryDays);
+export function isDrought(w: World, d: GameDate): boolean {
+  return isDroughtDay(d.month, w.weather.dryDays);
 }
 
 /**
- * One day of growth on one field. Shared by the player's fields and the neighbours' farms, so
- * it never logs: it returns what happened and the caller decides whether to say so.
+ * One day of growth on one field. Shared by every farm, players' and neighbours', so it never
+ * logs: it returns what happened and the caller decides whether to say so.
  */
-export function growFieldDay(s: GameState, f: FieldState, d: GameDate, drought: boolean): 'ripe' | 'spoiling' | null {
+export function growFieldDay(w: World, f: FieldState, d: GameDate, drought: boolean): 'ripe' | 'spoiling' | null {
   addNitrogen(f, N_MINERALISE / 365);
   addLime(f, -LIME.lossPerYear / 365);
   if (f.jobId && f.status !== 'growing') return null;
   if (f.status === 'growing' && f.crop && CROPS[f.crop].cover) {
     // Catch crops grow until ploughed in and never ripen.
-    f.growth = Math.min(1, f.growth + growthFactor(d.month, s.weather.temp, s.weather.dryDays) / CROPS[f.crop].growDays);
+    f.growth = Math.min(1, f.growth + growthFactor(d.month, w.weather.temp, w.weather.dryDays) / CROPS[f.crop].growDays);
   } else if (f.status === 'growing' && f.crop) {
     const c = CROPS[f.crop];
-    f.growth += growthFactor(d.month, s.weather.temp, s.weather.dryDays) / c.growDays;
+    f.growth += growthFactor(d.month, w.weather.temp, w.weather.dryDays) / c.growDays;
     if (c.nFix) addNitrogen(f, c.nFix); // beans fix nitrogen from the air as they grow
     if (drought) f.health = Math.max(0.5, f.health - 0.006);
     else f.health = Math.min(1, f.health + 0.002);
@@ -178,7 +178,7 @@ export function growFieldDay(s: GameState, f: FieldState, d: GameDate, drought: 
     if (f.ripeDays > RIPE.spoilAfterDays) f.health = Math.max(RIPE.spoiltHealth, f.health - RIPE.spoilPerDay);
     if (f.ripeDays === RIPE.spoilAfterDays + 1) return 'spoiling';
   } else if (f.status === 'grass') {
-    const g = grassRegrowth(s, f, d);
+    const g = grassRegrowth(w, f, d);
     f.growth = Math.min(1, f.growth + g);
     if (g > 0) addNitrogen(f, CROPS.grass.nFix ?? 0); // clover fixes nitrogen while it grows
   }
@@ -186,24 +186,24 @@ export function growFieldDay(s: GameState, f: FieldState, d: GameDate, drought: 
 }
 
 /** Winter crops sown late suffer in hard frost; tall cereals and rapeseed are flattened by storms. */
-function weatherDamage(s: GameState) {
+function weatherDamage(w: World, farm: Farm) {
   let flattened = 0;
-  for (const f of Object.values(s.fields)) {
+  for (const f of Object.values(farm.fields)) {
     const frostHealth = f.health;
-    const hit = weatherHit(s, f);
+    const hit = weatherHit(w, f);
     // Only small plants freeze out; sowing in the window lets them harden off before winter.
-    if (hit === 'frost' && frostHealth > 0.97) log(s, `Hard frost is hurting the young ${CROPS[f.crop!].name.toLowerCase()}. Sowing earlier in the window lets it harden off.`, 'warn', f.id);
+    if (hit === 'frost' && frostHealth > 0.97) log(w, farm, `Hard frost is hurting the young ${CROPS[f.crop!].name.toLowerCase()}. Sowing earlier in the window lets it harden off.`, 'warn', f.id);
     if (hit === 'storm') flattened++;
   }
-  if (flattened) log(s, `The storm flattened some of your nearly ripe crops (${flattened} field${flattened > 1 ? 's' : ''}). Harvest them soon.`, 'warn');
+  if (flattened) log(w, farm, `The storm flattened some of your nearly ripe crops (${flattened} field${flattened > 1 ? 's' : ''}). Harvest them soon.`, 'warn');
 }
 
 /** Today's frost or storm damage to one field, if any. Doesn't log (see `weatherDamage`). */
-export function weatherHit(s: GameState, f: FieldState): 'frost' | 'storm' | null {
-  const kind = s.weather.kind;
+export function weatherHit(w: World, f: FieldState): 'frost' | 'storm' | null {
+  const kind = w.weather.kind;
   if (kind !== 'frost' && kind !== 'storm') return null;
   if (!f.crop || (f.status !== 'growing' && f.status !== 'ripe')) return null;
-  const t = tuning(s);
+  const t = tuning(w);
   const c = CROPS[f.crop];
   if (kind === 'frost' && f.status === 'growing' && c.sowWindow.from > 200 && !c.cover && !c.hardy && f.growth < 0.12) {
     f.health = Math.max(0.4, f.health - t.frostKill);
@@ -238,10 +238,10 @@ export function clearPressure(f: FieldState) {
 }
 
 /** Set when sowing is ordered: out-of-season or unploughed sowing yields less, and so does a poor rotation. */
-export function prepareSowing(s: GameState, f: FieldState, crop: CropId, dayOfYear: number) {
+export function prepareSowing(w: World, f: FieldState, crop: CropId, dayOfYear: number) {
   const inSeason = inWindow(dayOfYear, CROPS[crop].sowWindow);
   f.sowFactor = (inSeason ? 1 : SOWING.outOfSeason) * (f.status === 'plowed' ? 1 : SOWING.unploughed);
-  f.rotation = rotationFactor(f.history, crop, tuning(s).rotationPenalty);
+  f.rotation = rotationFactor(f.history, crop, tuning(w).rotationPenalty);
 }
 
 /** Sowing finished: the crop is in the ground. */
@@ -277,16 +277,16 @@ export interface Harvest {
 }
 
 /**
- * Bring in the crop on a field, or take a cut of grass with `mow`. Shared by the player and the
- * neighbours: it settles the field (nitrogen taken out, straw baled or chopped back in, stubble
+ * Bring in the crop on a field of `farm`, or take a cut of grass with `mow`. Shared by every farm,
+ * players' and neighbours': it settles the field (nitrogen taken out, straw baled or chopped back in, stubble
  * or short grass left) and returns what came off, for the caller to store, sell and log.
  */
-export function harvestField(s: GameState, f: FieldState, how: { mow?: boolean; bale?: boolean } = {}): Harvest {
+export function harvestField(farm: Farm, f: FieldState, how: { mow?: boolean; bale?: boolean } = {}): Harvest {
   const c = CROPS[f.crop!];
   // Measured before the field is touched: what is taken out below lowers the next crop, not this one.
-  const tonnes = expectedYield(s, f);
+  const tonnes = expectedYield(farm, f);
   const quality = harvestQuality(f);
-  const straw = !how.mow && how.bale && leavesStraw(c.id) ? STRAW_PER_HA * effectiveHa(s, f) * f.health : 0;
+  const straw = !how.mow && how.bale && leavesStraw(c.id) ? STRAW_PER_HA * effectiveHa(farm, f) * f.health : 0;
   addNitrogen(f, -c.nUse);
   if (!how.mow && leavesStraw(c.id) && !how.bale) addNitrogen(f, STRAW_CHOPPED_N); // chopped straw goes back into the soil
   if (how.mow) {

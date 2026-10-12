@@ -1,8 +1,11 @@
 // Colours shared by the map and the UI.
 import type { JobKind } from '../sim/data';
 
-/** Outline colours for the neighbours' fields, by `Rival.colour`. Kept clear of your yellow and leased blue. */
-export const RIVAL_COLOURS = ['#ff8a7a', '#c7a2ff', '#74e0a8', '#ffad5c'];
+/**
+ * Outline colours for other farms' fields, by `Farm.colour`: the computer neighbours use 0–3,
+ * other players 4 on (`PLAYER_COLOURS_FROM`). Kept clear of your yellow and leased blue.
+ */
+export const RIVAL_COLOURS = ['#ff8a7a', '#c7a2ff', '#74e0a8', '#ffad5c', '#ff7fd0', '#9ad94f', '#f2e46b', '#c9a27a'];
 
 /** Colour of the strip left behind by each kind of field work. */
 export const WORK_COLOR: Record<JobKind, string> = {

@@ -15,17 +15,18 @@ function describe(t: MachineType) {
 
 export function MachineryPanel() {
   const g = useGame();
+  const { w, farm } = g;
   const send = useStore((s) => s.send);
-  const slots = machineSlots(g);
+  const slots = machineSlots(farm);
   return (
     <>
       <p className="muted small">
-        Your own machines are cheap to run (fuel only), while contractors charge per hectare and are booked up in busy seasons. Machines wear as they work: worn ones are slower and may break down, so service them now and then. You have room for {g.machines.length}/{slots} machines; build a machine shed for more.
+        Your own machines are cheap to run (fuel only), while contractors charge per hectare and are booked up in busy seasons. Machines wear as they work: worn ones are slower and may break down, so service them now and then. You have room for {farm.machines.length}/{slots} machines; build a machine shed for more.
       </p>
       <div className="grid-list">
         {(Object.keys(MACHINES) as MachineType[]).map((t) => {
           const m = MACHINES[t];
-          const price = machinePrice(g, t);
+          const price = machinePrice(w, farm, t);
           const node = unlockedBy('machine', t);
           return (
             <ShopTile
@@ -33,25 +34,25 @@ export function MachineryPanel() {
               art={<TileArt id={machineAsset(t)} ground="p-stubble" size={56} />}
               name={m.name}
               description={describe(t)}
-              lockedBy={node && !g.progress.learned.includes(node) ? TREE[node].name : null}
+              lockedBy={node && !farm.progress.learned.includes(node) ? TREE[node].name : null}
               price={price}
               priceLabel={
                 <>
                   {price < m.price && <s className="muted">{formatMoney(m.price)}</s>} {formatMoney(price)}
                 </>
               }
-              disabled={g.machines.length >= slots}
+              disabled={farm.machines.length >= slots}
               onClick={() => send({ type: 'buyMachine', machine: t })}
             />
           );
         })}
       </div>
-      {g.machines.length > 0 && (
+      {farm.machines.length > 0 && (
         <>
           <h3>Your machines</h3>
           <ul className="list">
-            {g.machines.map((m) => {
-              const job = m.jobId ? g.jobs[m.jobId] : null;
+            {farm.machines.map((m) => {
+              const job = m.jobId ? farm.jobs[m.jobId] : null;
               return (
                 <li key={m.id}>
                   <span className="icon-line">

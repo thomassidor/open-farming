@@ -2,23 +2,24 @@ import { CROPS } from '../../sim/data';
 import { expectedYield } from '../../sim/crops';
 import { needsCare } from '../../sim/protection';
 import { fieldLabel } from '../../sim/query';
-import type { FieldState, GameState } from '../../sim/state';
+import type { FieldState } from '../../sim/state';
 import { fieldReadiness, progressOf, type Readiness } from '../../sim/advice';
 import { herdsAt } from '../../sim/animals';
 import { herdLabel } from '../../sim/labels';
 import { SeasonStrip } from '../fieldUi';
-import { useGame, useStore } from '../store';
+import { useGame, useStore, type GameView } from '../store';
 import { TextureSwatch, t1 } from '../ui';
 import { patternId } from '../../assets';
 
 /** Every field the farm works, with where it is in its year. Fields that need you come first. */
 export function FieldsPanel() {
   const g = useGame();
+  const { farm } = g;
   const selected = useStore((s) => s.selectedFieldId);
   // Worked out once per field, not on every comparison.
-  const ready = new Map(Object.values(g.fields).map((f) => [f.id, fieldReadiness(g, f)]));
+  const ready = new Map(Object.values(farm.fields).map((f) => [f.id, fieldReadiness(farm, f)]));
   const rank = (f: FieldState) => ready.get(f.id)?.rank ?? 9;
-  const fields = Object.values(g.fields).sort((a, b) => rank(a) - rank(b) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
+  const fields = Object.values(farm.fields).sort((a, b) => rank(a) - rank(b) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   const ha = (list: FieldState[]) => list.reduce((t, f) => t + f.ha, 0);
   const owned = fields.filter((f) => f.tenure === 'owned');
   const leased = fields.filter((f) => f.tenure !== 'owned');
@@ -40,19 +41,20 @@ export function FieldsPanel() {
   );
 }
 
-function FieldRow({ g, f, ready, on }: { g: GameState; f: FieldState; ready: Readiness | null; on: boolean }) {
-  const { steps, text, wait } = progressOf(g, f);
-  const reminder = g.reminders.find((r) => r.fieldId === f.id);
+function FieldRow({ g, f, ready, on }: { g: GameView; f: FieldState; ready: Readiness | null; on: boolean }) {
+  const { w, farm } = g;
+  const { steps, text, wait } = progressOf(w, farm, f);
+  const reminder = farm.reminders.find((r) => r.fieldId === f.id);
   const growing = f.status === 'growing' || f.status === 'ripe';
   // Every herd here, beehives included: the foot lists what stands on the field.
-  const herds = herdsAt(g, 'field', f.id);
+  const herds = herdsAt(farm, 'field', f.id);
   return (
     <li>
       <button className={`field-row ${on ? 'on' : ''}`} onClick={() => useStore.getState().selectField(f.id, true)}>
         <div className="field-row-head">
           <strong>{fieldLabel(f.id)}</strong>
           <span className="muted small">
-            {f.ha.toFixed(1)} ha · {f.id === g.homeFieldId ? 'home' : f.tenure === 'owned' ? 'owned' : 'leased'}
+            {f.ha.toFixed(1)} ha · {f.id === farm.homeFieldId ? 'home' : f.tenure === 'owned' ? 'owned' : 'leased'}
           </span>
           <span className="field-row-crop icon-line">
             <TextureSwatch id={patternId(f)} size={14} title="How the field looks now" />
@@ -70,7 +72,7 @@ function FieldRow({ g, f, ready, on }: { g: GameState; f: FieldState; ready: Rea
         <div className="field-row-foot small">
           <span>{text}</span>
           <span className="muted">
-            {growing && `Health ${Math.round(f.health * 100)}% · ≈ ${t1(expectedYield(g, f))} t`}
+            {growing && `Health ${Math.round(f.health * 100)}% · ≈ ${t1(expectedYield(farm, f))} t`}
             {/* on pasture the status line already names the animals */}
             {f.status !== 'grass' && herds.map((h) => ` · ${herdLabel(h.species, h.count)}`)}
           </span>

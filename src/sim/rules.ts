@@ -3,21 +3,21 @@
 import { BUILDINGS, ECONOMY, MACHINES, SPECIES, type BuildingType, type MachineType, type Species } from './data';
 import { landPrice } from './economy';
 import { landDiscount, machineDiscount } from './offers';
-import type { FieldInfo, GameState, Herd } from './state';
+import type { Farm, FieldInfo, Herd, World } from './state';
 
 /** What buying a field costs today, with any discount from a retiring neighbour. */
-export function fieldPrice(s: GameState, info: FieldInfo): number {
-  return Math.round(landPrice(info.ha, info.soil) * landDiscount(s));
+export function fieldPrice(w: World, farm: Farm, info: FieldInfo): number {
+  return Math.round(landPrice(info.ha, info.soil) * landDiscount(w, farm));
 }
 
 /** What a new machine costs today, with any dealer's sale. */
-export function machinePrice(s: GameState, type: MachineType): number {
-  return Math.round(MACHINES[type].price * machineDiscount(s));
+export function machinePrice(w: World, farm: Farm, type: MachineType): number {
+  return Math.round(MACHINES[type].price * machineDiscount(w, farm));
 }
 
 /** Machines the farm's buildings have room for. */
-export function machineSlots(s: GameState) {
-  return s.buildings.reduce((a, b) => a + BUILDINGS[b.type].machineSlots, 0);
+export function machineSlots(farm: Farm) {
+  return farm.buildings.reduce((a, b) => a + BUILDINGS[b.type].machineSlots, 0);
 }
 
 /** What moving a building costs. The farmhouse is free to build but not to move. */
@@ -26,9 +26,9 @@ export function relocateCost(type: BuildingType): number {
 }
 
 /** Why animals of this species can't go to `loc`, or null. */
-export function locationError(s: GameState, sp: Species, loc: Herd['location']): string | null {
+export function locationError(farm: Farm, sp: Species, loc: Herd['location']): string | null {
   if (loc.kind === 'field') {
-    const f = s.fields[loc.id];
+    const f = farm.fields[loc.id];
     if (!f) return 'Not your field.';
     if (sp === 'bees') return null; // hives stand anywhere, among crops too
     if (!f.fenced) return 'The field needs a fence first.';
@@ -36,7 +36,7 @@ export function locationError(s: GameState, sp: Species, loc: Herd['location']):
     if (f.jobId) return 'Field work is in progress.';
     return null;
   }
-  const b = s.buildings.find((x) => x.id === loc.id);
+  const b = farm.buildings.find((x) => x.id === loc.id);
   if (!b) return 'No such building.';
   if (BUILDINGS[b.type].type !== SPECIES[sp].housedIn) return `${SPECIES[sp].plural} can't live in a ${BUILDINGS[b.type].name.toLowerCase()}.`;
   return null;

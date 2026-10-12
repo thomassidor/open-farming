@@ -4,17 +4,18 @@ import { contractPenalty, owed } from '../../sim/contracts';
 import { activeOffer } from '../../sim/offers';
 import { offerText } from '../../sim/events';
 import { formatShortDate } from '../../sim/calendar';
-import type { Contract, GameState } from '../../sim/state';
-import { useGame, useStore } from '../store';
+import type { Contract } from '../../sim/state';
+import { useGame, useStore, type GameView } from '../store';
 import { Bar, Section, openFarmBook, t1 } from '../ui';
 import { Sparkline } from '../charts';
 import { lockedReason } from '../../sim/progress';
 
 export function MarketPanel() {
   const g = useGame();
+  const { w, farm } = g;
   const send = useStore((s) => s.send);
-  const cap = storageCapacity(g);
-  const used = storageUsed(g);
+  const cap = storageCapacity(farm);
+  const used = storageUsed(farm);
   return (
     <>
       <div className="kv">
@@ -27,7 +28,7 @@ export function MarketPanel() {
         Prices drift day to day: low after harvest and higher in spring. Store your crops and sell when the price is right. Healthy crops on well-fed soil
         grade as premium and fetch more.
       </p>
-      {activeOffer(g, 'buyer') && <p className="good small">{offerText(g, activeOffer(g, 'buyer')!)}</p>}
+      {activeOffer(w, farm, 'buyer') && <p className="good small">{offerText(w, activeOffer(w, farm, 'buyer')!)}</p>}
       <table className="table">
         <thead>
           <tr>
@@ -40,10 +41,10 @@ export function MarketPanel() {
         </thead>
         <tbody>
           {(Object.keys(COMMODITIES) as Commodity[]).map((c) => {
-            const p = price(g, c);
+            const p = price(w, c);
             const rel = p / COMMODITIES[c].basePrice;
-            const have = g.storage[c];
-            const grade = have > 0.05 ? gradeLabel(g.quality[c] ?? 1) : null;
+            const have = farm.storage[c];
+            const grade = have > 0.05 ? gradeLabel(farm.quality[c] ?? 1) : null;
             return (
               <tr key={c}>
                 <td>{COMMODITIES[c].name}</td>
@@ -52,7 +53,7 @@ export function MarketPanel() {
                   <span className={rel > 1.04 ? 'good' : rel < 0.96 ? 'warn' : 'muted'}>{rel > 1.04 ? '▲' : rel < 0.96 ? '▼' : ''}</span>
                 </td>
                 <td>
-                  <Sparkline values={[...(g.priceHistory[c] ?? []), p]} base={COMMODITIES[c].basePrice} />
+                  <Sparkline values={[...(w.priceHistory[c] ?? []), p]} base={COMMODITIES[c].basePrice} />
                 </td>
                 <td>
                   {COMMODITIES[c].direct ? '—' : `${t1(have)} t`}
@@ -62,11 +63,11 @@ export function MarketPanel() {
                   <td className="right muted small">Goes straight to the factory at harvest</td>
                 ) : (
                 <td className="right">
-                  <button className="btn small" disabled={have < 0.05} onClick={() => send({ type: 'sell', commodity: c, tonnes: Math.min(10, g.storage[c]) })}>
+                  <button className="btn small" disabled={have < 0.05} onClick={() => send({ type: 'sell', commodity: c, tonnes: Math.min(10, farm.storage[c]) })}>
                     Sell 10 t
                   </button>{' '}
-                  <button className="btn small primary" disabled={have < 0.05} onClick={() => send({ type: 'sell', commodity: c, tonnes: g.storage[c] })}>
-                    Sell all · {formatMoney(have * salePrice(g, c))}
+                  <button className="btn small primary" disabled={have < 0.05} onClick={() => send({ type: 'sell', commodity: c, tonnes: farm.storage[c] })}>
+                    Sell all · {formatMoney(have * salePrice(w, farm, c))}
                   </button>
                 </td>
                 )}
@@ -83,8 +84,8 @@ export function MarketPanel() {
           {(Object.keys(SPECIES) as Species[]).map((s) => (
             <tr key={s}>
               <td>{SPECIES[s].plural}</td>
-              <td>Buy {formatMoney(animalPrice(g, s, 'buy'))}</td>
-              <td>Sell {formatMoney(animalPrice(g, s, 'sell'))}</td>
+              <td>Buy {formatMoney(animalPrice(w, s, 'buy'))}</td>
+              <td>Sell {formatMoney(animalPrice(w, s, 'sell'))}</td>
             </tr>
           ))}
         </tbody>
@@ -94,9 +95,10 @@ export function MarketPanel() {
 }
 
 /** Signed contracts first, then open offers. */
-function Contracts({ g }: { g: GameState }) {
-  const signed = g.contracts.filter((c) => c.accepted);
-  const offers = g.contracts.filter((c) => !c.accepted);
+function Contracts({ g }: { g: GameView }) {
+  const { farm } = g;
+  const signed = farm.contracts.filter((c) => c.accepted);
+  const offers = farm.contracts.filter((c) => !c.accepted);
   return (
     <Section title="Contracts">
       <p className="muted small">
@@ -115,10 +117,11 @@ function Contracts({ g }: { g: GameState }) {
   );
 }
 
-function ContractRow({ g, c }: { g: GameState; c: Contract }) {
+function ContractRow({ g, c }: { g: GameView; c: Contract }) {
+  const { w, farm } = g;
   const send = useStore((s) => s.send);
   const name = COMMODITIES[c.commodity].name;
-  const vsMarket = c.pricePerT / price(g, c.commodity) - 1;
+  const vsMarket = c.pricePerT / price(w, c.commodity) - 1;
   if (!c.accepted) {
     return (
       <li>
@@ -129,8 +132,8 @@ function ContractRow({ g, c }: { g: GameState; c: Contract }) {
         <span className="muted small">
           Deliver by {formatShortDate(c.deliverBy)} · offer open until {formatShortDate(c.offeredUntil)}
         </span>
-        {lockedReason(g, 'perk', 'contracts') ? (
-          <button className="btn small ghost" onClick={openFarmBook} title={lockedReason(g, 'perk', 'contracts')!}>
+        {lockedReason(farm, 'perk', 'contracts') ? (
+          <button className="btn small ghost" onClick={openFarmBook} title={lockedReason(farm, 'perk', 'contracts')!}>
             🔒 Learn forward contracts
           </button>
         ) : (
@@ -141,14 +144,14 @@ function ContractRow({ g, c }: { g: GameState; c: Contract }) {
       </li>
     );
   }
-  const have = g.storage[c.commodity];
+  const have = farm.storage[c.commodity];
   return (
     <li>
       <span>
         ✍️ <b>{name}</b>: {t1(c.delivered)} / {c.tonnes} t at {formatMoney(c.pricePerT)}/t
       </span>
       <span className="muted small">
-        By {formatShortDate(c.deliverBy)} · missing it costs {formatMoney(contractPenalty(g, c))}
+        By {formatShortDate(c.deliverBy)} · missing it costs {formatMoney(contractPenalty(w, c))}
       </span>
       <button className="btn small" disabled={have < 0.05} onClick={() => send({ type: 'deliverContract', contractId: c.id })}>
         Deliver {t1(Math.min(have, owed(c)))} t
@@ -157,9 +160,10 @@ function ContractRow({ g, c }: { g: GameState; c: Contract }) {
   );
 }
 
-function Organic({ g }: { g: GameState }) {
+function Organic({ g }: { g: GameView }) {
+  const { w, farm } = g;
   const send = useStore((s) => s.send);
-  const status = organicStatus(g);
+  const status = organicStatus(w, farm);
   const premium = `+${Math.round((ORGANIC.cropPremium - 1) * 100)}% for crops and +${Math.round((ORGANIC.milkPremium - 1) * 100)}% for milk`;
   return (
     <Section title="Organic farming" right={status !== 'none' ? <span className="tag ok">{status === 'certified' ? 'Certified' : 'Converting'}</span> : null}>
@@ -169,7 +173,7 @@ function Organic({ g }: { g: GameState }) {
             Farm without mineral fertiliser or chemical sprays: feed the soil with clover, catch crops, manure and poultry pellets, and keep pests down with the hoe, ladybirds and wildflowers. After {ORGANIC.conversionYears} years of
             conversion you sell at organic prices: {premium}.
           </p>
-          {lockedReason(g, 'perk', 'organic') ? (
+          {lockedReason(farm, 'perk', 'organic') ? (
             <button className="btn small ghost" onClick={openFarmBook}>
               🔒 Learn organic farming in the farm book
             </button>
@@ -182,7 +186,7 @@ function Organic({ g }: { g: GameState }) {
       )}
       {status === 'converting' && (
         <p className="muted small">
-          Converting since {formatShortDate(g.organic!.since)}. Organic prices ({premium}) start on {formatShortDate(g.organic!.since + ORGANIC.conversionYears * 365 * 24)}.
+          Converting since {formatShortDate(farm.organic!.since)}. Organic prices ({premium}) start on {formatShortDate(farm.organic!.since + ORGANIC.conversionYears * 365 * 24)}.
         </p>
       )}
       {status === 'certified' && <p className="muted small">Your crops and milk sell at organic prices: {premium}.</p>}

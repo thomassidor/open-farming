@@ -6,7 +6,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import { BUILDINGS, type BuildingType } from '../sim/data';
 import { landPrice } from '../sim/economy';
-import type { FieldState, GameState } from '../sim/state';
+import type { Farm, FarmId, FieldState, GameState } from '../sim/state';
 import { fieldAngle } from '../geo/fieldLanes';
 import { dispatchFor, type Dispatch } from '../geo/dispatch';
 import { buildingFootprint } from '../geo/placement';
@@ -210,26 +210,36 @@ export class MapView {
     return directedPattern(patternId(f), dir);
   }
 
-  /** Called whenever the farm's state changed meaningfully. */
-  syncFarm(s: GameState) {
+  /**
+   * Called whenever the farms' state changed meaningfully. Farm `me` (this browser's) is drawn in
+   * full and can be picked; every other farm, neighbour or player, is outlined in its colour with
+   * its crops and buildings showing.
+   */
+  syncFarm(s: GameState, me: FarmId) {
     const m = this.map;
     if (!m.getSource('farm')) return;
+    const mine = s.farms[me];
+    if (!mine) return;
     const prev = new Set(this.farmIds);
-    this.farmIds = Object.keys(s.fields);
+    this.farmIds = Object.keys(mine.fields);
     for (const id of prev) {
-      if (!s.fields[id]) m.setFeatureState({ source: 'fields', id: numericId(id) }, { owned: false, tenure: null });
+      if (!mine.fields[id]) m.setFeatureState({ source: 'fields', id: numericId(id) }, { owned: false, tenure: null });
     }
     const feats: Feature<Polygon>[] = [];
-    for (const f of Object.values(s.fields)) {
+    for (const f of Object.values(mine.fields)) {
       m.setFeatureState({ source: 'fields', id: numericId(f.id) }, { owned: true, tenure: f.tenure });
       const geo = this.region.feature.get(f.id);
       if (!geo) continue;
       feats.push({ type: 'Feature', geometry: geo.geometry, properties: { id: f.id, pattern: this.fieldPattern(f, geo.geometry), fenced: f.fenced, rival: false } });
     }
-    // The neighbours' fields: outlined in their colour, with their crops showing.
+    // Everyone else's fields: outlined in their colour, with their crops showing.
+    const others = Object.keys(s.farms)
+      .sort()
+      .filter((id) => id !== me)
+      .map((id) => s.farms[id]);
     const prevRival = new Set(this.rivalIds);
     this.rivalIds = [];
-    for (const r of s.rivals) {
+    for (const r of others) {
       for (const f of Object.values(r.fields)) {
         this.rivalIds.push(f.id);
         prevRival.delete(f.id);
@@ -240,9 +250,11 @@ export class MapView {
     }
     for (const id of prevRival) m.setFeatureState({ source: 'fields', id: numericId(id) }, { rival: -1 });
     (m.getSource('farm') as GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
+    // Buildings: this farm's can be picked; other players' are just shown.
+    const buildings = [...mine.buildings.map((b) => ({ b, pick: true })), ...others.flatMap((r) => r.buildings.map((b) => ({ b, pick: false })))];
     (m.getSource('farm-buildings') as GeoJSONSource).setData({
       type: 'FeatureCollection',
-      features: s.buildings.map((b) => ({
+      features: buildings.map(({ b }) => ({
         type: 'Feature',
         geometry: buildingFootprint(b),
         properties: { id: b.id, roof: BUILDINGS[b.type].roof },
@@ -250,18 +262,18 @@ export class MapView {
     });
     (m.getSource('farm-building-roofs') as GeoJSONSource).setData({
       type: 'FeatureCollection',
-      features: s.buildings.map((b) => ({
+      features: buildings.map(({ b, pick }) => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [b.lon, b.lat] },
         // footprints turn anti-clockwise; MapLibre turns icons clockwise
-        properties: { icon: `bld-${b.type}`, rotate: -b.rotation, pick: 'building', buildingId: b.id },
+        properties: pick ? { icon: `bld-${b.type}`, rotate: -b.rotation, pick: 'building', buildingId: b.id } : { icon: `bld-${b.type}`, rotate: -b.rotation },
       })),
     });
-    (m.getSource('night-farm') as GeoJSONSource).setData(farmLights(s.buildings, buildingFootprint));
+    (m.getSource('night-farm') as GeoJSONSource).setData(farmLights(buildings.map(({ b }) => b), buildingFootprint));
     // Only owned land can be built on, so the placement ghost mustn't go green on leased fields.
     this.interaction.setFarm(
-      this.farmIds.filter((id) => s.fields[id].tenure === 'owned'),
-      s.buildings,
+      this.farmIds.filter((id) => mine.fields[id].tenure === 'owned'),
+      mine.buildings,
     );
   }
 
@@ -269,19 +281,22 @@ export class MapView {
    * Per animation frame: machines, worked strips and wandering animals.
    * `animDt` is elapsed time scaled by game speed (0 while paused); `dt` is real elapsed seconds.
    */
-  frame(s: GameState, fracHour: number, animDt: number, dt: number) {
+  frame(s: GameState, me: FarmId, fracHour: number, animDt: number, dt: number) {
     if (!this.setupDone) return; // the sources don't exist yet
+    const farm = s.farms[me];
+    if (!farm) return;
     // Paused and nothing changed: the moving layers already show this frame.
     if (animDt === 0) {
-      const key = this.stillFrameKey(s, fracHour);
+      const key = this.stillFrameKey(s, farm, fracHour);
       if (key === this.stillKey) return;
       this.stillKey = key;
     } else this.stillKey = '';
 
-    const mach = this.machines.step(s, fracHour);
-    const animals = this.herds.step(s.herds, animDt);
+    // Machines and animals: this browser's farm (other players' aren't drawn yet).
+    const mach = this.machines.step(s.world, farm, fracHour);
+    const animals = this.herds.step(farm.herds, animDt);
     // Cars speed up with the game, but gently: at full speed they would just be streaks.
-    if (animDt > 0) this.traffic.step(Math.sqrt(animDt * dt), (s.hour + fracHour) % 24);
+    if (animDt > 0) this.traffic.step(Math.sqrt(animDt * dt), (s.world.hour + fracHour) % 24);
     if (this.trafficSent !== this.traffic.version) {
       this.trafficSent = this.traffic.version;
       this.setData('traffic', this.traffic.features());
@@ -296,8 +311,8 @@ export class MapView {
   }
 
   /** Everything the moving layers depend on while the game is paused (sizes follow the zoom by themselves). */
-  private stillFrameKey(s: GameState, fracHour: number): string {
-    const herds = s.herds.map((h) => `${h.id}@${h.location.id}:${h.count}`).join(',');
-    return `${s.hour}|${fracHour}|${this.machines.stillKey(s)}|${herds}`;
+  private stillFrameKey(s: GameState, farm: Farm, fracHour: number): string {
+    const herds = farm.herds.map((h) => `${h.id}@${h.location.id}:${h.count}`).join(',');
+    return `${s.world.hour}|${fracHour}|${this.machines.stillKey(farm)}|${herds}`;
   }
 }

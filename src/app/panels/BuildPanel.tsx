@@ -7,12 +7,13 @@ import { TREE, unlockedBy } from '../../sim/progress';
 
 export function BuildPanel() {
   const g = useGame();
+  const { farm } = g;
   const send = useStore((s) => s.send);
-  const hasHouse = g.buildings.some((b) => b.type === 'farmhouse');
+  const hasHouse = farm.buildings.some((b) => b.type === 'farmhouse');
 
   const place = (type: BuildingType) => {
     const st = useStore.getState();
-    const rotation = g.homeFieldId ? st.map?.fieldRotation(g.homeFieldId) ?? 0 : 0;
+    const rotation = farm.homeFieldId ? st.map?.fieldRotation(farm.homeFieldId) ?? 0 : 0;
     useStore.setState({ panel: null });
     st.setPlacing({ type, rotation });
   };
@@ -24,7 +25,7 @@ export function BuildPanel() {
           .filter((t) => t !== 'farmhouse' || !hasHouse)
           .map((t) => {
             const b = BUILDINGS[t];
-            const count = g.buildings.filter((x) => x.type === t).length;
+            const count = farm.buildings.filter((x) => x.type === t).length;
             const node = unlockedBy('building', t);
             return (
               <ShopTile
@@ -32,7 +33,7 @@ export function BuildPanel() {
                 art={<TileArt id={buildingAsset(t)} size={72} />}
                 name={b.name}
                 description={b.description}
-                lockedBy={node && !g.progress.learned.includes(node) ? TREE[node].name : null}
+                lockedBy={node && !farm.progress.learned.includes(node) ? TREE[node].name : null}
                 price={b.price}
                 disabled={t !== 'farmhouse' && !hasHouse}
                 badge={count > 0 && <span className="badge">×{count}</span>}
@@ -41,11 +42,11 @@ export function BuildPanel() {
             );
           })}
       </div>
-      {g.buildings.length > 0 && (
+      {farm.buildings.length > 0 && (
         <>
           <h3>Your buildings</h3>
           <ul className="list">
-            {g.buildings.map((b) => (
+            {farm.buildings.map((b) => (
               <li key={b.id}>
                 <span className="icon-line">
                   <AssetIcon id={buildingAsset(b.type)} size={28} /> {BUILDINGS[b.type].name}

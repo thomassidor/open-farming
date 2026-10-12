@@ -18,9 +18,9 @@ import {
   type Perk,
   type UnlockKind,
 } from './data';
-import { playerNetWorth, yearResult } from './finance';
+import { farmNetWorth, yearResult } from './finance';
 import { animalCount, farmHa } from './query';
-import { log, type GameState } from './state';
+import { log, type Farm, type World } from './state';
 
 // The farm book's content lives in data/progression.ts; these names are re-exported for the UI.
 export { BASICS, BRANCHES, LEVELS, TREE } from './data';
@@ -49,24 +49,24 @@ export function unlockedBy(kind: UnlockKind | 'perk', id: string): NodeId | unde
   return UNLOCKED_BY[kind][id];
 }
 
-export function isLearned(s: GameState, id: NodeId): boolean {
-  return s.progress.learned.includes(id);
+export function isLearned(farm: Farm, id: NodeId): boolean {
+  return farm.progress.learned.includes(id);
 }
 
 /** Whether this farm may use a crop, machine, building or species. */
-export function isUnlocked(s: GameState, kind: UnlockKind, id: string): boolean {
+export function isUnlocked(farm: Farm, kind: UnlockKind, id: string): boolean {
   const n = UNLOCKED_BY[kind][id];
-  return !n || isLearned(s, n);
+  return !n || isLearned(farm, n);
 }
 
-export function hasPerk(s: GameState, perk: Perk): boolean {
-  return isLearned(s, UNLOCKED_BY.perk[perk]);
+export function hasPerk(farm: Farm, perk: Perk): boolean {
+  return isLearned(farm, UNLOCKED_BY.perk[perk]);
 }
 
 /** A player-facing reason something is still locked, or null. */
-export function lockedReason(s: GameState, kind: UnlockKind | 'perk', id: string): string | null {
+export function lockedReason(farm: Farm, kind: UnlockKind | 'perk', id: string): string | null {
   const n = UNLOCKED_BY[kind][id];
-  if (!n || isLearned(s, n)) return null;
+  if (!n || isLearned(farm, n)) return null;
   return `Learn ${TREE[n].name} in the farm book first.`;
 }
 
@@ -100,36 +100,36 @@ export function unlocksOf(n: NodeDef | typeof BASICS): { kind: UnlockKind | 'per
 }
 
 /** Why a node can't be learned right now, or null. */
-export function learnBlocker(s: GameState, id: NodeId): string | null {
+export function learnBlocker(farm: Farm, id: NodeId): string | null {
   const n = TREE[id];
   if (!n) return 'No such thing to learn.';
-  if (isLearned(s, id)) return 'You have already learned this.';
-  const missing = n.requires.filter((r) => !isLearned(s, r));
+  if (isLearned(farm, id)) return 'You have already learned this.';
+  const missing = n.requires.filter((r) => !isLearned(farm, r));
   if (missing.length) return `Learn ${missing.map((r) => TREE[r].name).join(' and ')} first.`;
-  if (s.progress.points < n.cost) return `You need ${n.cost} know-how; you have ${s.progress.points}.`;
+  if (farm.progress.points < n.cost) return `You need ${n.cost} know-how; you have ${farm.progress.points}.`;
   return null;
 }
 
 /** Nodes the farm could learn now with the know-how it has. */
-export function learnable(s: GameState): NodeId[] {
-  return NODE_IDS.filter((id) => !learnBlocker(s, id));
+export function learnable(farm: Farm): NodeId[] {
+  return NODE_IDS.filter((id) => !learnBlocker(farm, id));
 }
 
 /** Spend know-how to learn a node of the farm book. */
-export function learnNode(s: GameState, id: NodeId): string | null {
-  const err = learnBlocker(s, id);
+export function learnNode(w: World, farm: Farm, id: NodeId): string | null {
+  const err = learnBlocker(farm, id);
   if (err) return err;
   const n = TREE[id];
-  s.progress.points -= n.cost;
-  s.progress.learned.push(id);
+  farm.progress.points -= n.cost;
+  farm.progress.learned.push(id);
   const names = unlocksOf(n).map((u) => u.name.toLowerCase());
-  log(s, `You learned ${n.name.toLowerCase()}: ${names.join(', ')} now available.`, 'celebrate', undefined, { kind: 'node', id });
+  log(w, farm, `You learned ${n.name.toLowerCase()}: ${names.join(', ')} now available.`, 'celebrate', undefined, { kind: 'node', id });
   return null;
 }
 
 /** Learn the whole farm book, for farms from before it existed. */
-export function unlockAll(s: GameState) {
-  s.progress.learned = [...NODE_IDS];
+export function unlockAll(farm: Farm) {
+  farm.progress.learned = [...NODE_IDS];
 }
 
 // ---- Levels ----
@@ -144,26 +144,26 @@ export function farmLevel(earned: number): number {
 }
 
 /** How far the farm is towards the next level, 0–1 (1 at the top level). */
-export function levelProgress(s: GameState): number {
-  const lv = s.progress.level;
+export function levelProgress(farm: Farm): number {
+  const lv = farm.progress.level;
   if (lv >= LEVELS.length) return 1;
   const from = LEVELS[lv - 1].at;
   const to = LEVELS[lv].at;
-  return Math.max(0, Math.min(1, (s.progress.earned - from) / (to - from)));
+  return Math.max(0, Math.min(1, (farm.progress.earned - from) / (to - from)));
 }
 
 /** Add know-how, and celebrate a new farm level. */
-export function earnKnowHow(s: GameState, points: number, silent = false) {
-  s.progress.points += points;
-  s.progress.earned += points;
-  const lv = farmLevel(s.progress.earned);
-  while (s.progress.level < lv) {
-    s.progress.level++;
+export function earnKnowHow(w: World, farm: Farm, points: number, silent = false) {
+  farm.progress.points += points;
+  farm.progress.earned += points;
+  const lv = farmLevel(farm.progress.earned);
+  while (farm.progress.level < lv) {
+    farm.progress.level++;
     if (!silent) {
-      const title = LEVELS[s.progress.level - 1].title;
-      log(s, `Your farm has grown into a ${title.toLowerCase()}: level ${s.progress.level}!`, 'celebrate', undefined, {
+      const title = LEVELS[farm.progress.level - 1].title;
+      log(w, farm, `Your farm has grown into a ${title.toLowerCase()}: level ${farm.progress.level}!`, 'celebrate', undefined, {
         kind: 'level',
-        id: String(s.progress.level),
+        id: String(farm.progress.level),
       });
     }
   }
@@ -177,30 +177,30 @@ export interface MilestoneDef {
   text: string;
   points: number;
   /** Where the farm stands, for a progress bar: [now, target]. */
-  measure?: (s: GameState) => [number, number];
-  done: (s: GameState) => boolean;
+  measure?: (w: World, farm: Farm) => [number, number];
+  done: (w: World, farm: Farm) => boolean;
 }
 
 /** How each milestone measure is read off the farm. */
-const MEASURES: Record<MilestoneMeasure, (s: GameState) => number> = {
-  harvestedT: (s) => s.progress.harvestedT,
-  farmHa,
-  animals: animalCount,
-  netWorth: playerNetWorth,
+const MEASURES: Record<MilestoneMeasure, (w: World, farm: Farm) => number> = {
+  harvestedT: (_w, farm) => farm.progress.harvestedT,
+  farmHa: (_w, farm) => farmHa(farm),
+  animals: (_w, farm) => animalCount(farm),
+  netWorth: farmNetWorth,
 };
 
 /** Any finished calendar year that ended with a profit. */
-function hadProfitableYear(s: GameState): boolean {
-  const year = toDate(s.hour).year;
-  return Object.keys(s.ledger).some((y) => Number(y) < year && yearResult(s, Number(y)) > 0);
+function hadProfitableYear(w: World, farm: Farm): boolean {
+  const year = toDate(w.hour).year;
+  return Object.keys(farm.ledger).some((y) => Number(y) < year && yearResult(farm, Number(y)) > 0);
 }
 
 function milestone(m: MilestoneSpec): MilestoneDef {
   const { id, name, text, points } = m;
-  if ('flag' in m) return { id, name, text, points, done: (s) => !!s.flags[m.flag] };
+  if ('flag' in m) return { id, name, text, points, done: (_w, farm) => !!farm.flags[m.flag] };
   if ('profitableYear' in m) return { id, name, text, points, done: hadProfitableYear };
   const now = MEASURES[m.measure];
-  return { id, name, text, points, measure: (s) => [now(s), m.target], done: (s) => now(s) >= m.target };
+  return { id, name, text, points, measure: (w, farm) => [now(w, farm), m.target], done: (w, farm) => now(w, farm) >= m.target };
 }
 
 export const MILESTONES: MilestoneDef[] = MILESTONE_SPECS.map(milestone);
@@ -208,17 +208,17 @@ export const MILESTONES: MilestoneDef[] = MILESTONE_SPECS.map(milestone);
 export const MILESTONE_BY_ID: Record<string, MilestoneDef> = Object.fromEntries(MILESTONES.map((m) => [m.id, m]));
 
 /** Award any milestones the farm has reached. Hourly, so the cheer comes right after the moment. */
-export function checkMilestones(s: GameState, silent = false) {
-  if (!s.homeFieldId) return;
+export function checkMilestones(w: World, farm: Farm, silent = false) {
+  if (!farm.homeFieldId) return;
   for (const m of MILESTONES) {
-    if (s.progress.milestones[m.id] || !m.done(s)) continue;
-    s.progress.milestones[m.id] = true;
-    if (!silent) log(s, `Milestone: ${m.name}! +${m.points} know-how.`, 'celebrate', undefined, { kind: 'milestone', id: m.id });
-    earnKnowHow(s, m.points, silent);
+    if (farm.progress.milestones[m.id] || !m.done(w, farm)) continue;
+    farm.progress.milestones[m.id] = true;
+    if (!silent) log(w, farm, `Milestone: ${m.name}! +${m.points} know-how.`, 'celebrate', undefined, { kind: 'milestone', id: m.id });
+    earnKnowHow(w, farm, m.points, silent);
   }
 }
 
 /** Count a harvest towards the lifetime total. */
-export function addHarvested(s: GameState, tonnes: number) {
-  s.progress.harvestedT += tonnes;
+export function addHarvested(farm: Farm, tonnes: number) {
+  farm.progress.harvestedT += tonnes;
 }

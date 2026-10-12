@@ -2,7 +2,7 @@
 // what the farm is worth, and a weekly snapshot for the charts.
 import { BUILDINGS, CATEGORY_GROUPS, ECONOMY, type Commodity, type FinanceKind } from './data';
 import { animalPrice, landValue, price, resaleValue } from './economy';
-import type { GameState } from './state';
+import type { Farm, World } from './state';
 
 // The table of ledger categories lives in data/ledger.ts.
 export { CATEGORY_GROUPS } from './data';
@@ -63,15 +63,15 @@ export function statementOf(entries: Record<string, number>): Statement {
 }
 
 /** Last year's result, as the Finance panel shows it: everything but financing (loans, starting capital and the home field). */
-export function yearResult(s: GameState, year: number): number {
-  return Object.entries(s.ledger[year] ?? {})
+export function yearResult(farm: Farm, year: number): number {
+  return Object.entries(farm.ledger[year] ?? {})
     .filter(([k, v]) => categoryGroup(k, v).kind !== 'financing')
     .reduce((a, [, v]) => a + v, 0);
 }
 
 /** A year's statement from the ledger. */
-export function statement(s: GameState, year: number): Statement {
-  return statementOf(s.ledger[year] ?? {});
+export function statement(farm: Farm, year: number): Statement {
+  return statementOf(farm.ledger[year] ?? {});
 }
 
 export interface WorthParts {
@@ -85,18 +85,18 @@ export interface WorthParts {
   loan: number;
 }
 
-/** What the player's farm is made of, valued as the race counts it. */
-export function worthParts(s: GameState): WorthParts {
+/** What a farm is made of, valued as the race counts it. */
+export function worthParts(w: World, farm: Farm): WorthParts {
   let stores = 0;
-  for (const c of Object.keys(s.storage) as Commodity[]) stores += s.storage[c] * price(s, c) * (s.quality[c] ?? 1);
+  for (const c of Object.keys(farm.storage) as Commodity[]) stores += farm.storage[c] * price(w, c) * (farm.quality[c] ?? 1);
   return {
-    cash: s.money,
-    land: landValue(s),
-    buildings: s.buildings.reduce((a, b) => a + BUILDINGS[b.type].price * ECONOMY.buildingWorth, 0),
-    machines: s.machines.reduce((a, m) => a + resaleValue(m), 0),
-    animals: s.herds.reduce((a, h) => a + h.count * animalPrice(s, h.species, 'sell'), 0),
+    cash: farm.money,
+    land: landValue(farm),
+    buildings: farm.buildings.reduce((a, b) => a + BUILDINGS[b.type].price * ECONOMY.buildingWorth, 0),
+    machines: farm.machines.reduce((a, m) => a + resaleValue(m), 0),
+    animals: farm.herds.reduce((a, h) => a + h.count * animalPrice(w, h.species, 'sell'), 0),
     stores,
-    loan: s.loan,
+    loan: farm.loan,
   };
 }
 
@@ -105,17 +105,17 @@ export function netWorth(p: WorthParts): number {
   return p.cash + p.land + p.buildings + p.machines + p.animals + p.stores - p.loan;
 }
 
-/** Everything the player's farm is worth: cash and land, stores, machines, animals and buildings, less the loan. */
-export function playerNetWorth(s: GameState): number {
-  return netWorth(worthParts(s));
+/** Everything a farm is worth: cash and land, stores, machines, animals and buildings, less the loan. The race counts this. */
+export function farmNetWorth(w: World, farm: Farm): number {
+  return netWorth(worthParts(w, farm));
 }
 
 /** How many weekly samples to keep: two years. */
 export const WEEKS_KEPT = 104;
 
 /** Note cash and net worth for the Finance charts; called once a week. */
-export function sampleFinance(s: GameState) {
-  const w = s.finance.weekly;
-  w.push({ hour: s.hour, cash: Math.round(s.money), worth: Math.round(netWorth(worthParts(s))) });
-  if (w.length > WEEKS_KEPT) w.splice(0, w.length - WEEKS_KEPT);
+export function sampleFinance(w: World, farm: Farm) {
+  const weekly = farm.finance.weekly;
+  weekly.push({ hour: w.hour, cash: Math.round(farm.money), worth: Math.round(netWorth(worthParts(w, farm))) });
+  if (weekly.length > WEEKS_KEPT) weekly.splice(0, weekly.length - WEEKS_KEPT);
 }

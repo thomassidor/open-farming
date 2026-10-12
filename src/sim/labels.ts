@@ -3,7 +3,7 @@
 import { BLOOM, COMMODITIES, CROPS, LIME, SPECIES, type JobKind, type Species } from './data';
 import { DAY } from './calendar';
 import { fieldLabel } from './query';
-import type { FieldState, GameState, Goal, Job, Offer, Temper, Weather } from './state';
+import type { FieldState, Goal, Job, Offer, Temper, Weather, World } from './state';
 
 /** What each kind of field work is called. */
 export const JOB_LABEL: Record<JobKind, string> = {
@@ -105,8 +105,8 @@ export function goalProgressText(g: Goal): string {
 }
 
 /** Player-facing line for an active offer, for the panels. */
-export function offerText(s: GameState, o: Offer): string {
-  const days = Math.max(1, Math.ceil((o.until - s.hour) / DAY));
+export function offerText(w: World, o: Offer): string {
+  const days = Math.max(1, Math.ceil((o.until - w.hour) / DAY));
   const left = `${days} day${days > 1 ? 's' : ''} left`;
   switch (o.kind) {
     case 'land':
@@ -120,3 +120,8 @@ export function offerText(s: GameState, o: Offer): string {
 
 /** How a neighbour's temper is described. */
 export const TEMPER_LABEL: Record<Temper, string> = { careful: 'careful', steady: 'steady', bold: 'bold' };
+
+/** What a farm is called on this player's screen: "Your farm" for their own, else its name. */
+export function farmLabel(farm: { id: string; name: string }, me: string): string {
+  return farm.id === me ? 'Your farm' : farm.name;
+}

@@ -35,7 +35,7 @@ function SpeedIcon({ speed }: { speed: number }) {
 export function TopBar() {
   // The bar itself only cares whether there are neighbours; the clock, weather and money
   // re-render on their own, so the buttons around them stay put while the game runs.
-  const hasRivals = useGameSelector((g) => g.rivals.length > 0);
+  const hasRivals = useGameSelector(({ w }) => !!w.race);
   const speed = useStore((s) => s.speed);
   const dayNight = useStore((s) => s.dayNight);
   const panel = useStore((s) => s.panel);
@@ -84,7 +84,7 @@ export function TopBar() {
 
 /** Today's date and hour, with a moon at night. */
 function DateChip() {
-  const hour = useGameSelector((g) => g.hour);
+  const hour = useGameSelector(({ w }) => w.hour);
   const d = toDate(hour);
   const night = d.hour < 6 || d.hour >= 21;
   return (
@@ -101,20 +101,20 @@ function DateChip() {
 
 /** The day's weather, and a drop when the ground is too wet to work. */
 function WeatherChip() {
-  const w = useGameSelector(
-    (g) => ({ kind: g.weather.kind, temp: Math.round(g.weather.temp), soil: soilLabel(g.weather.soilMoisture), wet: g.weather.soilMoisture > WET_SOIL.work }),
+  const wx = useGameSelector(
+    ({ w }) => ({ kind: w.weather.kind, temp: Math.round(w.weather.temp), soil: soilLabel(w.weather.soilMoisture), wet: w.weather.soilMoisture > WET_SOIL.work }),
     shallow,
   );
   return (
-    <div className="weather" title={`${w.kind} · soil ${w.soil}`}>
-      {WEATHER_ICON[w.kind]} {w.temp}°C
-      {w.wet && <span title="The ground is waterlogged: no ploughing or sowing until it dries"> 💧</span>}
+    <div className="weather" title={`${wx.kind} · soil ${wx.soil}`}>
+      {WEATHER_ICON[wx.kind]} {wx.temp}°C
+      {wx.wet && <span title="The ground is waterlogged: no ploughing or sowing until it dries"> 💧</span>}
     </div>
   );
 }
 
 function MoneyChip() {
-  const money = useGameSelector((g) => Math.round(g.money));
+  const money = useGameSelector(({ farm }) => Math.round(farm.money));
   return <div className={`money ${money < 0 ? 'neg' : ''}`}>{formatMoney(money)}</div>;
 }
 
@@ -126,7 +126,7 @@ function soilLabel(m: number): string {
 /** The farm level, with a ring filling towards the next one. Opens the farm book. */
 function LevelChip() {
   const panel = useStore((s) => s.panel);
-  const p = useGameSelector((g) => ({ level: g.progress.level, points: g.progress.points, deg: Math.round(levelProgress(g) * 360) }), shallow);
+  const p = useGameSelector(({ farm }) => ({ level: farm.progress.level, points: farm.progress.points, deg: Math.round(levelProgress(farm) * 360) }), shallow);
   const deg = p.deg;
   return (
     <button
@@ -147,11 +147,11 @@ const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th'];
 /** Where your farm stands among the neighbours. Opens the leaderboard. */
 function RankChip() {
   const panel = useStore((s) => s.panel);
-  const r = useGameSelector((g) => {
-    const rows = standings(g);
-    const won = g.race?.winner;
-    const title = won ? (won === 'player' ? 'You won the race' : `${rows.find((x) => x.id === won)?.name} won the race`) : `Race to ${formatMoney(g.race?.target ?? 0)}`;
-    return { rank: rows.findIndex((x) => x.id === 'player'), of: rows.length, won: won === 'player', title };
+  const r = useGameSelector(({ s, w, me }) => {
+    const rows = standings(s);
+    const won = w.race?.winner;
+    const title = won ? (won === me ? 'You won the race' : `${rows.find((x) => x.id === won)?.name} won the race`) : `Race to ${formatMoney(w.race?.target ?? 0)}`;
+    return { rank: rows.findIndex((x) => x.id === me), of: rows.length, won: won === me, title };
   }, shallow);
   return (
     <button className={`tool-btn rank ${panel === 'rivals' ? 'on' : ''}`} title={`${r.title}. Open the neighbours`} onClick={() => useStore.getState().setPanel('rivals')}>

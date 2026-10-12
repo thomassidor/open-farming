@@ -67,7 +67,7 @@ export function NodeArtView({ art, size }: { art: NodeArt; size?: number }) {
 
 /** True while the farm can't pay `price` (nothing to pay counts as affordable). Re-renders only when that flips. */
 export function useCantAfford(price: number | undefined): boolean {
-  return useGameSelector((g) => price !== undefined && price > 0 && g.money < price);
+  return useGameSelector(({ farm }) => price !== undefined && price > 0 && farm.money < price);
 }
 
 /** A button that costs money: greyed out while the farm can't pay `price`. Shows the price unless given other content. */

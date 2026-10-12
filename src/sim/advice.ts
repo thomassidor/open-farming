@@ -10,7 +10,7 @@ import { sprayBlocker } from './protection';
 import { weatherBlock } from './weather';
 import { formatShortDate, isWorkHour, toDate } from './calendar';
 import { JOB_LABEL, herdLabel, jobWhat, stageLabel } from './labels';
-import { tuning, type FieldState, type GameState, type Job } from './state';
+import { tuning, type Farm, type FieldState, type Job, type World } from './state';
 
 export type StepState = 'done' | 'now' | 'todo';
 
@@ -26,19 +26,19 @@ const ARABLE_STEPS = ['Plough', 'Sow', 'Grow', 'Harvest'];
 const GRASS_STEPS = ['Sow', 'Grow', 'Mow'];
 
 /** "60 sheep", "12 dairy cows and 10 sheep": who grazes the field, or null if nobody. */
-export function grazersText(s: GameState, f: FieldState): string | null {
-  const herds = grazersOn(s, f.id);
+export function grazersText(farm: Farm, f: FieldState): string | null {
+  const herds = grazersOn(farm, f.id);
   if (!herds.length) return null;
   return herds.map((h) => herdLabel(h.species, h.count)).join(' and ');
 }
 
 /** Where the field is in its year, as steps, plus one line saying what is happening and, if the work is held up, why. */
-export function progressOf(s: GameState, f: FieldState): { steps: Step[]; text: string; wait?: string } {
-  const job = f.jobId ? s.jobs[f.jobId] : null;
+export function progressOf(w: World, farm: Farm, f: FieldState): { steps: Step[]; text: string; wait?: string } {
+  const job = f.jobId ? farm.jobs[f.jobId] : null;
   // Ploughing grass up starts the arable year, so only mowing keeps the grass loop.
   const grass = job ? job.kind === 'mow' : f.status === 'grass';
   const labels = grass ? GRASS_STEPS : ARABLE_STEPS;
-  const grazers = grazersText(s, f);
+  const grazers = grazersText(farm, f);
   let at: number;
   let fill = 0;
   let text: string;
@@ -48,7 +48,7 @@ export function progressOf(s: GameState, f: FieldState): { steps: Step[]; text: 
     fill = job.progress;
     const what = jobWhat(job);
     const who = job.contractor ? 'The contractor' : 'Your machines';
-    if (job.travelH > 0 && jobWorking(s, job)) text = `🚜 ${who} ${job.contractor ? 'is' : 'are'} on the way`;
+    if (job.travelH > 0 && jobWorking(w, job)) text = `🚜 ${who} ${job.contractor ? 'is' : 'are'} on the way`;
     else if (job.progress === 0 && job.travelH === job.travelTotal) text = `⏳ Waiting to start ${what}`;
     else text = `🚜 ${job.contractor ? 'A contractor is' : 'You are'} ${what} · ${pct(job.progress)}`;
   } else if (grass) {
@@ -80,19 +80,19 @@ export function progressOf(s: GameState, f: FieldState): { steps: Step[]; text: 
   }
   const steps = labels.map((label, i) => ({ label, state: (i < at ? 'done' : i === at ? 'now' : 'todo') as StepState, fill: i === at ? fill : 0 }));
   // Nothing moves this hour: say why.
-  const stint = job ? jobStint(s, job, 1) : null;
-  return { steps, text, wait: job && stint && stint.drive + stint.work === 0 ? waitingReason(s, job) : undefined };
+  const stint = job ? jobStint(w, job, 1) : null;
+  return { steps, text, wait: job && stint && stint.drive + stint.work === 0 ? waitingReason(w, job) : undefined };
 }
 
 /** Why a job's machines aren't moving right now. */
-export function waitingReason(s: GameState, job: Job): string {
+export function waitingReason(w: World, job: Job): string {
   const kind = job.kind;
-  if (job.createdHour === s.hour && jobActive(s, kind)) return `Setting off at ${toDate(s.hour + 1).hour}:00.`;
-  const at = (h: number) => (toDate(h).dayOfYear === toDate(s.hour).dayOfYear ? `${toDate(h).hour}:00` : `${formatShortDate(h)}, ${toDate(h).hour}:00`);
-  if (job.startAfter !== undefined && s.hour < job.startAfter) return `⏳ The contractor is busy elsewhere at this time of year: can start about ${at(job.startAfter)}.`;
-  if (job.brokenUntil !== undefined && s.hour < job.brokenUntil) return `🔧 Broken down: back at work about ${at(job.brokenUntil)}.`;
-  if (!isWorkHour(toDate(s.hour).hour)) return '⏸ Waiting for morning: field work runs 6:00–20:00.';
-  const block = weatherBlock(s.weather, kind);
+  if (job.createdHour === w.hour && jobActive(w, kind)) return `Setting off at ${toDate(w.hour + 1).hour}:00.`;
+  const at = (h: number) => (toDate(h).dayOfYear === toDate(w.hour).dayOfYear ? `${toDate(h).hour}:00` : `${formatShortDate(h)}, ${toDate(h).hour}:00`);
+  if (job.startAfter !== undefined && w.hour < job.startAfter) return `⏳ The contractor is busy elsewhere at this time of year: can start about ${at(job.startAfter)}.`;
+  if (job.brokenUntil !== undefined && w.hour < job.brokenUntil) return `🔧 Broken down: back at work about ${at(job.brokenUntil)}.`;
+  if (!isWorkHour(toDate(w.hour).hour)) return '⏸ Waiting for morning: field work runs 6:00–20:00.';
+  const block = weatherBlock(w.weather, kind);
   if (block === 'rain') return `⏸ Waiting for dry weather: too wet to ${kind === 'mow' ? 'mow' : kind === 'spray' ? 'spray' : 'harvest'}.`;
   if (block === 'wet') return '⏸ The ground is waterlogged. Waiting for it to dry out.';
   return `⏸ Waiting for the ${block === 'snow' ? 'snow' : 'storm'} to pass.`;
@@ -105,10 +105,10 @@ export interface Readiness {
 }
 
 /** What a field without work under way is ready for, or null if it needs nothing now. */
-export function fieldReadiness(s: GameState, f: FieldState): Readiness | null {
+export function fieldReadiness(farm: Farm, f: FieldState): Readiness | null {
   if (f.jobId) return null;
   // With animals on it, a field is a pasture: only bare ground needs you (to sow grass for them).
-  if (grazersOn(s, f.id).length) return f.status === 'stubble' || f.status === 'plowed' ? { rank: 1, label: 'Sow grass for the animals' } : null;
+  if (grazersOn(farm, f.id).length) return f.status === 'stubble' || f.status === 'plowed' ? { rank: 1, label: 'Sow grass for the animals' } : null;
   if (f.status === 'ripe') return { rank: 0, label: 'Ready to harvest' };
   if (f.status === 'plowed') return { rank: 1, label: 'Ready to sow' };
   if (f.status === 'grass' && f.growth >= GRASS.mowFrom) return { rank: 2, label: 'Ready to mow' };
@@ -117,37 +117,37 @@ export function fieldReadiness(s: GameState, f: FieldState): Readiness | null {
 }
 
 /** The spray for a crop's worst trouble: disease, then pests (ladybirds on an organic farm), then weeds. */
-export function recommendedSpray(s: GameState, f: FieldState): SprayProduct {
-  const pestCure: SprayProduct = organicStatus(s) !== 'none' ? 'biocontrol' : 'insecticide';
+export function recommendedSpray(w: World, farm: Farm, f: FieldState): SprayProduct {
+  const pestCure: SprayProduct = organicStatus(w, farm) !== 'none' ? 'biocontrol' : 'insecticide';
   return f.disease >= f.pests && f.disease >= f.weeds ? 'fungicide' : f.pests >= f.weeds ? pestCure : 'herbicide';
 }
 
 /** The spray to offer: the player's pick if it may be used, else the recommended one, else any that may. */
-export function sprayChoice(s: GameState, f: FieldState, picked: SprayProduct | null): SprayProduct {
-  const usable = (p: SprayProduct) => !sprayBlocker(s, f, p);
-  const want = recommendedSpray(s, f);
+export function sprayChoice(w: World, farm: Farm, f: FieldState, picked: SprayProduct | null): SprayProduct {
+  const usable = (p: SprayProduct) => !sprayBlocker(w, farm, f, p);
+  const want = recommendedSpray(w, farm, f);
   if (picked && usable(picked)) return picked;
   if (usable(want)) return want;
   return (Object.keys(SPRAYS) as SprayProduct[]).find(usable) ?? want;
 }
 
 /** Whether a source may be spread here: manure only when the stores hold enough, mineral fertiliser not on an organic farm. */
-export function spreadUsable(s: GameState, f: FieldState, source: SpreadSource): boolean {
-  if (source === 'manure') return s.manure >= manureNeeded(s, f);
-  return SPREADS[source].organic || organicStatus(s) === 'none';
+export function spreadUsable(w: World, farm: Farm, f: FieldState, source: SpreadSource): boolean {
+  if (source === 'manure') return farm.manure >= manureNeeded(farm, f);
+  return SPREADS[source].organic || organicStatus(w, farm) === 'none';
 }
 
 /** The spread to offer: the player's pick if it may be used; else lime for sour soil, then your own manure, then what the farm may use. */
-export function spreadChoice(s: GameState, f: FieldState, picked: SpreadSource | null): SpreadSource {
-  if (picked && spreadUsable(s, f, picked)) return picked;
+export function spreadChoice(w: World, farm: Farm, f: FieldState, picked: SpreadSource | null): SpreadSource {
+  if (picked && spreadUsable(w, farm, f, picked)) return picked;
   if (f.lime < LIME.good - 0.1) return 'lime';
-  if (spreadUsable(s, f, 'manure')) return 'manure';
-  return organicStatus(s) !== 'none' ? 'pellets' : 'fertiliser';
+  if (spreadUsable(w, farm, f, 'manure')) return 'manure';
+  return organicStatus(w, farm) !== 'none' ? 'pellets' : 'fertiliser';
 }
 
 /** "+10% harvest: a good break after rapeseed", "−8% harvest: …", or null when the rotation makes no difference. */
-export function rotationNote(s: GameState, f: FieldState, crop: CropId): { text: string; good: boolean } | null {
-  const r = rotationFactor(f.history, crop, tuning(s).rotationPenalty);
+export function rotationNote(w: World, f: FieldState, crop: CropId): { text: string; good: boolean } | null {
+  const r = rotationFactor(f.history, crop, tuning(w).rotationPenalty);
   if (Math.abs(r - 1) < 0.005) return null;
   const pct = `${r > 1 ? '+' : '−'}${Math.round(Math.abs(r - 1) * 100)}%`;
   const prev = [...f.history].reverse().find((c) => !CROPS[c].cover);
