@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { newGame } from '../sim/state';
+import { PLAYER, newGame } from '../sim/state';
 import { DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
 import { landPrice, formatMoney, startBudget } from '../sim/economy';
 import { DIFFICULTY, ECONOMY, type Difficulty } from '../sim/data';
@@ -29,7 +29,7 @@ export function StartScreen() {
   }, []);
 
   const begin = () => {
-    useStore.setState({ game: newGame(region.id, Date.now() % 2 ** 31, difficulty), rev: 1 });
+    useStore.setState({ game: newGame(region.id, Date.now() % 2 ** 31, difficulty), me: PLAYER, rev: 1 });
   };
   const load = async (slot: string) => {
     const g = await loadGame(slot);

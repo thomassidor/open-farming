@@ -213,17 +213,19 @@ export const useStore = create<Store>((set, get) => ({
   openGame(g) {
     const st = get();
     const regionId = g.world.regionId;
+    // Keep playing the same farm if the game has it; otherwise the first player's.
+    const me = g.farms[st.me] ? st.me : PLAYER;
     if (regionId === st.region?.id) {
-      set({ ...FRESH_UI, game: g, rev: st.rev + 1 });
+      set({ ...FRESH_UI, game: g, me, rev: st.rev + 1 });
       st.map?.setSelected(null);
       st.map?.setPlacement(null);
-      const home = g.farms[st.me]?.homeFieldId;
+      const home = g.farms[me].homeFieldId;
       if (home) st.map?.flyToField(home);
       return;
     }
     if (!REGIONS[regionId]) return st.toast('This save is from a place the game no longer knows.', 'error');
     // The map is rebuilt for the save's region; App hands over the game once it's ready.
-    set({ ...FRESH_UI, game: null, pendingGame: g, regionId });
+    set({ ...FRESH_UI, game: null, pendingGame: g, me, regionId });
   },
   closeGame() {
     const st = get();

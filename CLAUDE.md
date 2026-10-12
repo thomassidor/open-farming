@@ -17,7 +17,7 @@ npm run fetch-region -- village-a   # re-bake region data (network)
 
 ## Layout
 Details and a file-by-file guide are in [docs/architecture.md](docs/architecture.md).
-- `src/sim/`: pure, deterministic game logic; content and balance numbers in `sim/data/`.
+- `src/sim/`: pure, deterministic game logic; content and balance numbers in `sim/data/`. The state is `GameState = { version, world, farms }` (`sim/state.ts`).
 - `src/geo/`: regions, local metric projection, field-work routes, placement.
 - `src/assets/`: the asset registry shared by map and UI (browse at `/?assets`).
 - `src/map/`: the MapLibre view; reads the game state, never writes it.
@@ -26,10 +26,11 @@ Details and a file-by-file guide are in [docs/architecture.md](docs/architecture
 - `public/data/regions/*.json`: baked real-world data, from `scripts/fetch-region.ts`.
 
 ## Rules that keep the project healthy
-- `src/sim` has **no DOM, React, MapLibre or `Math.random`**. Weather and market draw from the world stream (`rand(s)`/`randn(s)`, state in `GameState.rng`); anything that happens to the player's farm draws from its own stream (`farmRand(s)`, `GameState.farmRng`); neighbours use their own `r.rng`. Same seed and same commands must give the same state.
+- `src/sim` has **no DOM, React, MapLibre or `Math.random`**. Weather and market draw from the world's stream (`rand(w)`/`randn(w)`, state in `world.rng`); anything that happens to one farm, a player's or a computer neighbour's, draws from that farm's own stream (`farmRand(farm)`, `farm.rng`). Same seed and same commands must give the same state.
+- The state is split: `world` holds what every farm shares (clock, region, weather, market, field owners in `world.owners`, the race), and `farms[id]` what one farm owns (players `p1`, `p2`…, neighbours `r1`… with an `npc` controller). Farm code takes `(w: World, farm: Farm)`, or `(farm)` when it needs nothing from the world; world code takes `(w)`; only what spans farms (`tickHour`, `apply`, the land commands, the race) takes the whole `GameState`. A farm's code never touches another farm. See [docs/architecture.md](docs/architecture.md#the-game-state-world-and-farms).
 - `GameState` must stay plain JSON, because saves are `JSON.stringify(state)`. If you change its shape, bump `SAVE_VERSION` and add a step to `migrate()` in `save/persistence.ts`.
-- Change money only with `addMoney(s, amount, category)`; it also keeps the Finance ledger.
-- The UI changes the game only by sending a `Command` (plain JSON: ids and choices, never prices or routes): `useStore.getState().send({ type: 'buyField', fieldId })`. `apply(s, farmId, cmd, ctx)` in `sim/apply.ts` is the only way in besides the clock; it validates everything and returns `null` or a player-facing refusal. A new player action is a new `Command` variant handled in `apply`.
+- Change money only with `addMoney(w, farm, amount, category)`; it also keeps that farm's Finance ledger. Fields change hands only through the land commands in `sim/commands.ts`, which keep `world.owners` in step (`ownershipErrors` checks it). Ids a farm creates come from `nextId(farm, kind)` (`p1-j7`).
+- The UI changes the game only by sending a `Command` (plain JSON: ids and choices, never prices or routes): `useStore.getState().send({ type: 'buyField', fieldId })`, sent as the farm this browser plays (`me` in the store, `p1` by default). `apply(s, farmId, cmd, ctx)` in `sim/apply.ts` is the only way in besides the clock; it accepts any player's farm, validates everything and returns `null` or a player-facing refusal. A new player action is a new `Command` variant handled in `apply`. Components read the game through `useGame()`/`useGameSelector()`, which give `{ s, w, farm, me }`.
 - `src/map` reads the game state and never writes to it. Visual-only state (animal positions, cars, route cache) lives in `MapView` and its modules and isn't saved.
 - Register every map image up front in `MapView.setup()`, never lazily. New pictures go in the asset registry, not inline in `map/` or `app/`.
 - Sizes on the map use `mpp(z) = 78271.52·cos(lat)/2^z` (512 px tiles) with base-2 zoom interpolation.
@@ -40,7 +41,7 @@ Details and a file-by-file guide are in [docs/architecture.md](docs/architecture
 - `npm run lint` enforces the layer boundaries above; don't silence it, move the code instead.
 
 ### Preparing for multiplayer
-Multiplayer is planned ([docs/multiplayer.md](docs/multiplayer.md)): several farms in one region, with one host running the sim and players sending commands. None of that exists yet, but new code should not make it harder:
+Multiplayer is planned ([docs/multiplayer.md](docs/multiplayer.md)): several farms in one region, with one host running the sim and players sending commands. The state already has a world and farms and several player farms work in the sim; the host and networking don't exist yet. New code should not make them harder:
 - New player actions are new sim commands that validate everything themselves (money, ownership, placement) and take ids and choices, never derived data such as prices or routes; the sim recomputes those.
 - Don't add hidden coupling to a single player: keep what belongs to the farm separate from what the whole region shares (clock, weather, market, field owners), and don't let one farm's actions draw from randomness that affects everyone else.
 - Which farm this browser plays is UI state, never game state.
@@ -49,8 +50,8 @@ Multiplayer is planned ([docs/multiplayer.md](docs/multiplayer.md)): several far
 1. `npm run check` (or at least `npx tsc --noEmit` and `npm test`) must pass; CI runs it plus the build. Balance changes should keep or extend the guard tests in `sim/balance.test.ts`.
    - `sim/determinism.test.ts` compares a scripted game against committed hashes. Intended rule or balance changes may change them: regenerate with `UPDATE_GOLDEN=1 npx vitest run src/sim/determinism.test.ts` and say so in the commit. After a refactor, changed hashes are a red flag: find out why first.
 2. For visual changes, check in the browser.
-   - The dev server exposes `window.__of` (the store) and `window.__ofsim` (sim commands and `newGame`) for scripted setups. Example in `docs/development.md`.
-   - Set `g.money` after `startFarm`, which resets it.
+   - The dev server exposes `window.__of` (the store) and `window.__ofsim` (sim commands and `newGame`) for scripted setups. Example in `docs/development.md`. With `npm run dev` running, `node scripts/smoke.mjs <dir>` plays a whole session in Playwright's Chromium (commands, Very fast, save and load, replay check, a second player) and takes screenshots.
+   - Set `g.farms.p1.money` after `startFarm`, which resets it.
    - Screenshot at a fixed game hour; the day/night cycle darkens evenings.
 3. Report what you verified, and what you couldn't (for example, the Dataforsyningen imagery needs a real token).
 
