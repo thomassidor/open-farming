@@ -1,7 +1,6 @@
 import { get, set, del, keys } from 'idb-keyval';
 import { SAVE_VERSION, fillCommodities, type GameState } from '../sim/state';
 import { checkMilestones, unlockAll } from '../sim/progress';
-import { initialLime } from '../sim/crops';
 
 const PREFIX = 'of.save.';
 export const AUTOSAVE = 'auto';
@@ -25,17 +24,33 @@ export function serialize(s: GameState): string {
   return JSON.stringify(s);
 }
 
+/** Read a save file's text: throws a player-facing error if it isn't a game this version can open. */
 export function deserialize(json: string): GameState {
-  const s = JSON.parse(json) as GameState;
+  return restore(JSON.parse(json));
+}
+
+/**
+ * Check that a stored game is one this version can open, and bring it up to date. Throws a
+ * player-facing error otherwise. Every way of opening a save goes through here.
+ */
+export function restore(raw: unknown): GameState {
+  const s = raw as GameState;
   if (!s || typeof s !== 'object' || typeof s.hour !== 'number' || !s.fields) throw new Error('Not a valid save file.');
   if (s.version > SAVE_VERSION) throw new Error('This save was made by a newer version of the game.');
   return migrate(s);
 }
 
-/** Upgrade old saves in place as the format evolves. */
+/**
+ * Upgrade old saves in place as the format evolves. Each step only fills in what its version
+ * added, from plain values; anything that needs the game's rules on a complete, current state
+ * runs once at the end (see `backfill`).
+ */
 function migrate(s: GameState): GameState {
+  // The very first saves carried no version number.
+  s.version ??= 1;
   s.flags ??= {};
   s.ledger ??= {};
+  const before = s.version;
   if (s.version < 2) {
     // v2: jobs drive out to the field. Jobs already under way count as arrived.
     for (const j of Object.values(s.jobs)) Object.assign(j, { from: null, travelTotal: 0, travelH: 0, createdHour: -1 });
@@ -105,26 +120,38 @@ function migrate(s: GameState): GameState {
     s.version = 12;
   }
   if (s.version < 13) {
-    // v13: the farm book. Older farms keep everything they could already do, and the milestones
-    // they have already reached are counted quietly, without a burst of celebrations on loading.
+    // v13: the farm book. Older farms start with an empty one, filled in by `backfill`.
     s.progress = { points: 0, earned: 0, level: 1, learned: [], milestones: {}, harvestedT: 0 };
-    unlockAll(s);
-    checkMilestones(s, true);
     s.version = 13;
   }
   if (s.version < 14) {
     // v14: new crops and animals, soil lime, and weeds, pests and disease. Crops already in
     // the ground start clean; the new commodities (rye, beans, sugar beet, silage) start empty
-    // when `fillCommodities` runs below.
+    // in `backfill`. Starting lime as `crops.initialLime`: better soils are better limed.
     const fields = [...Object.values(s.fields), ...s.rivals.flatMap((r) => Object.values(r.fields))];
-    for (const f of fields) Object.assign(f, { lime: initialLime(f.soil), weeds: 0, pests: 0, disease: 0, damage: 0 });
+    for (const f of fields) Object.assign(f, { lime: 0.55 + 0.4 * f.soil, weeds: 0, pests: 0, disease: 0, damage: 0 });
     s.version = 14;
   }
-  // Commodities added in any version start empty.
-  fillCommodities(s);
+  backfill(s, before);
   return s;
 }
 
+/** What needs the current rules on the fully upgraded save, `from` the version it was made with. */
+function backfill(s: GameState, from: number) {
+  // Commodities added in any version start empty.
+  fillCommodities(s);
+  if (from < 13) {
+    // Farms from before the farm book keep everything they could already do, and the milestones
+    // they have already reached are counted quietly, without a burst of celebrations on loading.
+    unlockAll(s);
+    checkMilestones(s, true);
+  }
+}
+
+/**
+ * Store a game in a slot. Rejects if the browser won't keep it (storage full or blocked, as in
+ * some private windows), so the caller can tell the player; nothing is swallowed here.
+ */
 export async function saveGame(slot: string, s: GameState): Promise<void> {
   const file: SaveFile = {
     meta: { slot, savedAt: Date.now(), hour: s.hour, money: s.money, fields: Object.keys(s.fields).length, regionId: s.regionId },
@@ -133,10 +160,11 @@ export async function saveGame(slot: string, s: GameState): Promise<void> {
   await set(PREFIX + slot, file);
 }
 
+/** The game in a slot, upgraded to the current version; null if there is none or it can't be opened. */
 export async function loadGame(slot: string): Promise<GameState | null> {
   try {
     const file = (await get(PREFIX + slot)) as SaveFile | undefined;
-    return file ? migrate(file.state) : null;
+    return file ? restore(file.state) : null;
   } catch {
     return null;
   }
