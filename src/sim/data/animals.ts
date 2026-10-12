@@ -149,19 +149,5 @@ export const WINTER_SHELTER: BuildingType[] = ['cowshed', 'barn'];
  */
 export const HONEY = { base: 8, perForage: 25, price: 60, winterFeed: 150, hivesPerHa: 3, pollination: 0.1, swarm: 0.1 };
 
-// Older names for the produce figures above, still read by the Animals panel.
-/** @deprecated Use `SPECIES.cow.produce`. */
-export const MILK_PER_COW_PER_DAY = SPECIES.cow.produce!.perDay;
-/** @deprecated Use `SPECIES.cow.produce`. */
-export const MILK_PRICE = SPECIES.cow.produce!.price;
-/** @deprecated Use `SPECIES.cow.produce`. */
-export const DAIRY_COST_PER_LITRE = SPECIES.cow.produce!.costPerUnit;
-/** @deprecated Use `SPECIES.hen.produce`. */
-export const EGGS = { price: SPECIES.hen.produce!.price };
-/** @deprecated Use `SPECIES.goat.produce`. */
-export const GOAT_MILK = { perDay: SPECIES.goat.produce!.perDay, price: SPECIES.goat.produce!.price };
-/** @deprecated Use `SPECIES.beef.weaners`. */
-export const WEANER_PRICE = SPECIES.beef.weaners!.price;
-
 /** Pasture carrying capacity in animal units per hectare. */
 export const PASTURE_AU_PER_HA = 2;
