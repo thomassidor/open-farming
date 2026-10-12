@@ -8,6 +8,7 @@ import { formatShortDate } from '../../sim/calendar';
 import type { Contract, GameState } from '../../sim/state';
 import { useGame, useStore } from '../store';
 import { Bar, Section, openFarmBook, t1 } from '../ui';
+import { Sparkline } from '../charts';
 import { lockedReason } from '../../sim/progress';
 
 export function MarketPanel() {
@@ -90,23 +91,6 @@ export function MarketPanel() {
         </tbody>
       </table>
     </>
-  );
-}
-
-/** A year of weekly prices as a tiny line, with the base price as a faint guide. */
-function Sparkline({ values, base }: { values: number[]; base: number }) {
-  if (values.length < 2) return <span className="muted small">—</span>;
-  const W = 64;
-  const H = 18;
-  const lo = Math.min(base * 0.8, ...values);
-  const hi = Math.max(base * 1.25, ...values);
-  const y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
-  const pts = values.map((v, i) => `${((i / (values.length - 1)) * W).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  return (
-    <svg className="sparkline" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-label="Price over the past year">
-      <line x1={0} x2={W} y1={y(base)} y2={y(base)} />
-      <polyline points={pts} />
-    </svg>
   );
 }
 
