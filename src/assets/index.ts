@@ -9,9 +9,9 @@ import { allPatternIds, cropPatternId, directedPattern, drawPattern, hasRows, PA
 import { roof } from './buildings';
 import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
 import { markerWaiting, markerYard } from './markers';
-import { CAR_BODIES, HIRE_COLOUR, OWN_COLOUR } from './palette';
-import { CAR_GLOW, IMPLEMENTS, VEHICLE_PX_PER_M, car, carGlow, combine, forageHarvester, rig, tractor, type ImplementType, type Shape } from './vehicles';
-import type { Ctx } from './draw';
+import { CAR_BODIES, HIRE_COLOUR, HIRE_HARVESTER_COLOUR, OWN_COLOUR, OWN_HARVESTER_COLOUR } from './palette';
+import { CAR_GLOW, IMPLEMENTS, VEHICLE_PX_PER_M, car, carGlow, combine, forageHarvester, rig, tractor, type ImplementType } from './vehicles';
+import type { Ctx, Shape } from './draw';
 
 export { patternId, cropPatternId, directedPattern, patternDir } from './crops';
 export { BUILDING_PX_PER_M } from './buildings';
@@ -59,10 +59,10 @@ for (const o of OWNERS) {
     }
   }
 }
-add('combine-own', 'vehicle', combine('#3c8c3a'), 9);
-add('combine-hire', 'vehicle', combine('#d0a21e'), 9);
-add('forager-own', 'vehicle', forageHarvester('#3c8c3a'), 8);
-add('forager-hire', 'vehicle', forageHarvester('#d0a21e'), 8);
+add('combine-own', 'vehicle', combine(OWN_HARVESTER_COLOUR), 9);
+add('combine-hire', 'vehicle', combine(HIRE_HARVESTER_COLOUR), 9);
+add('forager-own', 'vehicle', forageHarvester(OWN_HARVESTER_COLOUR), 8);
+add('forager-hire', 'vehicle', forageHarvester(HIRE_HARVESTER_COLOUR), 8);
 for (const [type, impl] of Object.entries(IMPLEMENTS)) add(`impl-${type}`, 'implement', impl, vehicleMetres(impl));
 CAR_BODIES.forEach((b, i) => add(`car-${i}`, 'vehicle', car(b)));
 add('car-glow', 'effect', { w: CAR_GLOW.w, h: CAR_GLOW.h, draw: carGlow });
@@ -114,7 +114,7 @@ export const cropAsset = (crop: CropId) => cropPatternId(crop);
  * The machines working a job, as one sprite: a combine, or a tractor with the implement hitched on.
  * Contractors bring large tractors; your own job uses a large one if it has it.
  */
-export function jobAsset(s: GameState, job: Job): string {
+export function jobAsset(s: Pick<GameState, 'machines'>, job: Job): string {
   const owner: Owner = job.contractor ? 'hire' : 'own';
   const impl = implementFor(job.kind, job.crop ?? undefined);
   if (impl === 'forageHarvester') return `forager-${owner}`;
