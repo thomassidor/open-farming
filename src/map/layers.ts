@@ -132,6 +132,12 @@ export function addLayers(m: MLMap, lat: number) {
     paint: { 'line-color': '#e9d6b0', 'line-width': 2, 'line-dasharray': [3, 1] },
   });
   m.addLayer({
+    id: 'courtyards',
+    type: 'fill',
+    source: 'courtyards',
+    paint: { 'fill-pattern': 'p-gravel', 'fill-opacity': 0.95 },
+  });
+  m.addLayer({
     id: 'buildings-shadow',
     type: 'fill',
     source: 'farm-buildings',

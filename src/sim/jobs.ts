@@ -6,6 +6,7 @@ import {
   DRYING_PER_T,
   COMMODITIES,
   CROPS,
+  FARMSTEAD,
   MACHINES,
   SPRAYS,
   SPREADS,
@@ -15,7 +16,8 @@ import {
   type JobKind,
   type LedgerCategory,
 } from './data';
-import { toDate } from './calendar';
+import { WORK_END, toDate } from './calendar';
+import { hasWing } from './farmstead';
 import { addMoney, formatMoney, gradeLabel, organicStatus, sellDirect, store } from './economy';
 import { addLime, addNitrogen, effectiveHa, harvestField, leavesStraw, plowField, prepareSowing, sowField } from './crops';
 import { applyHoeing, applySpray, seedWeeds } from './protection';
@@ -88,6 +90,8 @@ export function startJob(
     createdHour: w.hour,
   };
   if (q.waitHours) farm.jobs[id].startAfter = w.hour + 1 + q.waitHours;
+  // A farmhand living in keeps your own machines going into the evening; baked in now, so the map agrees.
+  if (!contractor && hasWing(farm, 'farmhand')) farm.jobs[id].workUntil = WORK_END + FARMSTEAD.extraHours;
   if (source) farm.jobs[id].source = source;
   if (product) farm.jobs[id].product = product;
   if (kind === 'harvest' && opts.bale && leavesStraw(f.crop)) farm.jobs[id].bale = true;
@@ -207,9 +211,11 @@ function wear(w: World, farm: Farm, job: Job, work: number, hour: number) {
     m.condition = Math.max(0, m.condition - t.wearRate * work);
     if (m.condition < WEAR.breakdownBelow && job.progress < 1 && farmRand(farm) < t.breakdownChance * work) {
       const repair = WEAR.repairHours + Math.floor(farmRand(farm) * WEAR.repairHoursExtra);
-      job.brokenUntil = hour + 1 + repair;
-      addMoney(w, farm, -Math.round(MACHINES[m.type].price * WEAR.callOut), 'Repairs');
-      log(w, farm, `Your ${MACHINES[m.type].name.toLowerCase()} broke down. A mechanic is on the way; repair it in the Machinery panel to stop it happening again.`, 'warn', job.fieldId);
+      // With a workshop at home it's mended sooner, and nobody needs calling out.
+      const workshop = hasWing(farm, 'workshop');
+      job.brokenUntil = hour + 1 + (workshop ? Math.ceil(repair * FARMSTEAD.workshopBreakdownShare) : repair);
+      if (!workshop) addMoney(w, farm, -Math.round(MACHINES[m.type].price * WEAR.callOut), 'Repairs');
+      log(w, farm, `Your ${MACHINES[m.type].name.toLowerCase()} broke down. ${workshop ? 'It is being mended in your workshop' : 'A mechanic is on the way'}; repair it in the Machinery panel to stop it happening again.`, 'warn', job.fieldId);
       return;
     }
   }

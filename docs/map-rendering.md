@@ -44,10 +44,11 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `work` | `work` | The strip a machine has worked so far. |
 | `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
 | `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
+| `courtyards` | `courtyards` | Every farmhouse's gravel courtyard (`courtyardFootprint`), filled with the `p-gravel` texture. |
 | `buildings-shadow` | `farm-buildings` | Footprint polygons, offset to look like a shadow (not under a pond). |
 | `buildings` | `farm-building-roofs` | Symbol layer: rotated roof sprite `bld-<type>` at the building centre. |
 | `night-shade`, `night-houses`, `night-farm`, `night-lamps`, `night-lamps-core` | `night-*` | Night overlay and lights (see below). Inserted before `ghost`. |
-| `ghost` | `ghost` | Building placement preview, green or red. |
+| `ghost` | `ghost` | Building placement preview, green or red. A farmhouse shows its courtyard, and its wings when it is moved; the Build panel previews a wing's side here too (`MapView.previewWing`). |
 | `night-cars` | `traffic` | Headlight and tail-light glow under the cars. |
 | `traffic` | `traffic` | Ambient cars. |
 | `yards` | `yards` | Contractor yard signs (`mk-yard`), screen-sized. |

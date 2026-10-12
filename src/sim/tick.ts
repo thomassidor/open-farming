@@ -3,6 +3,7 @@ import { CROPS } from './data';
 import { dailyAnimals } from './animals';
 import { dailyCrops } from './crops';
 import { dailyPressure } from './protection';
+import { farmShopDay, payWages } from './farmstead';
 import { monthlyBills, payAreaSupport, samplePrices, updateMarket } from './economy';
 import { CONTRACT_DUE, dailyContracts, offerContracts } from './contracts';
 import { checkGoals, newGoalYear } from './goals';
@@ -59,6 +60,7 @@ function playerDay(w: World, farm: Farm, d: GameDate) {
   dailyCrops(w, farm, d);
   dailyPressure(w, farm, d);
   dailyAnimals(w, farm, d);
+  farmShopDay(w, farm, d);
   dailyContracts(w, farm);
   dailyEvents(w, farm);
 }
@@ -66,6 +68,7 @@ function playerDay(w: World, farm: Farm, d: GameDate) {
 /** A player's farm on the 1st of the month: bills, and the new year's goals, contract offers and area payment. */
 function playerMonth(w: World, farm: Farm, d: GameDate) {
   monthlyBills(w, farm);
+  payWages(w, farm);
   if (d.month === 1) {
     log(w, farm, `Happy new year! Welcome to year ${d.year}.`, 'good');
     newGoalYear(w, farm, d.year - 1);

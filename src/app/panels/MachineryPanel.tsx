@@ -1,6 +1,7 @@
 import { MACHINES, type MachineType } from '../../sim/data';
 import { machinePrice, machineSlots } from '../../sim/rules';
-import { formatMoney, repairCost, resaleValue } from '../../sim/economy';
+import { formatMoney, resaleValue } from '../../sim/economy';
+import { serviceCost } from '../../sim/farmstead';
 import { JOB_LABEL } from '../../sim/labels';
 import { useGame, useStore } from '../store';
 import { AssetIcon, ConfirmButton, LevelBar, PriceButton, ShopTile, TileArt } from '../ui';
@@ -63,8 +64,8 @@ export function MachineryPanel() {
                   </span>
                   <LevelBar value={m.condition} warnBelow={0.5} label={`Condition ${Math.round(m.condition * 100)}%`} />
                   <span className="inline">
-                    <PriceButton price={repairCost(m)} disabled={!!job || m.condition > 0.995} onClick={() => send({ type: 'repairMachine', machineId: m.id })}>
-                      {m.condition > 0.995 ? 'Like new' : `Service ${formatMoney(repairCost(m))}`}
+                    <PriceButton price={serviceCost(farm, m)} disabled={!!job || m.condition > 0.995} onClick={() => send({ type: 'repairMachine', machineId: m.id })}>
+                      {m.condition > 0.995 ? 'Like new' : `Service ${formatMoney(serviceCost(farm, m))}`}
                     </PriceButton>
                     <ConfirmButton className="btn ghost small" disabled={!!job} confirm={`Sure? Sell for ${formatMoney(resaleValue(m))}`} onConfirm={() => send({ type: 'sellMachine', machineId: m.id })}>
                       Sell {formatMoney(resaleValue(m))}

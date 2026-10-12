@@ -34,6 +34,9 @@ function setup(difficulty: Difficulty): GameState {
   const place = (building: Extract<Command, { type: 'placeBuilding' }>['building'], fieldId: string, lon: number, lat: number, rotation = 0) =>
     ok({ type: 'placeBuilding', building, fieldId, lon, lat, rotation });
   place('farmhouse', 'f1', 11.88, 55.7);
+  ok({ type: 'buildWing', wing: 'hayloft', side: 'back' });
+  ok({ type: 'buildWing', wing: 'farmhand', side: 'left' });
+  ok({ type: 'buildWing', wing: 'farmShop', side: 'right' });
   ok({ type: 'buyField', fieldId: PASTURE.id });
   ok({ type: 'buyField', fieldId: BOUGHT.id });
   ok({ type: 'leaseField', fieldId: LEASED.id });

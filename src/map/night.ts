@@ -2,7 +2,6 @@
 // Every light has a darkness threshold `th`, so lights come on one by one at dusk.
 import type { Map as MLMap } from 'maplibre-gl';
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
-import { BUILDINGS } from '../sim/data';
 import type { Building } from '../sim/state';
 import { LIGHTS_HASH, hash01 } from '../geo/hash';
 import { metresPerDeg } from '../geo/local';
@@ -77,7 +76,8 @@ export function farmLights(buildings: Building[], footprint: (b: Building) => Po
   return {
     type: 'FeatureCollection',
     features: buildings.map((b, i) => {
-      const home = BUILDINGS[b.type].type === 'farmhouse';
+      // Lived-in rooms (the farmhouse, the farmhand's flat, the shop) glow warm; the rest have a yard light.
+      const home = b.type === 'farmhouse' || b.type === 'farmhand' || b.type === 'farmShop';
       return glowFor(footprint(b).coordinates[0], i, home ? 0.15 : 0.35, home ? '#ffd27a' : '#e6eeff');
     }),
   };

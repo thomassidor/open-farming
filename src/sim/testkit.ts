@@ -88,6 +88,12 @@ export function testContext(fields: FieldInfo[]): ApplyContext {
     fieldInfo: (id) => byId.get(id),
     planTrip: () => null,
     placementError: () => null,
+    // Made-up fields have no shapes: a wing stands where the farmhouse does.
+    wingPlacement(farm) {
+      const house = farm.buildings.find((b) => b.type === 'farmhouse');
+      return house ? { fieldId: house.fieldId, lon: house.lon, lat: house.lat, rotation: house.rotation } : 'Place your farmhouse first.';
+    },
+    wingPose: (house) => house,
     rivalSeeds: (_home, n) => rivalSeeds(n),
   };
 }

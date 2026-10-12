@@ -3,7 +3,7 @@
 // command could come from this tab's UI, a replay or, later, another player over the network,
 // so `apply` checks everything itself and trusts nothing the sender worked out (see
 // docs/multiplayer.md). Commands carry ids and choices only, never prices, quotes or routes.
-import { BUILDINGS, COMMODITIES, CROPS, MACHINES, SPECIES, SPRAYS, SPREADS, TREE, type BuildingType, type Commodity, type CropId, type JobKind, type MachineType, type NodeId, type Species } from './data';
+import { BUILDINGS, COMMODITIES, CROPS, MACHINES, SPECIES, SPRAYS, SPREADS, TREE, WING_SIDES, type WingSide, type BuildingType, type Commodity, type CropId, type JobKind, type MachineType, type NodeId, type Species } from './data';
 import {
   acceptContract,
   buildFence,
@@ -28,6 +28,7 @@ import {
   stopOrganic,
   takeLoan,
 } from './commands';
+import { buildWing, wingsOf, type Pose } from './farmstead';
 import { startJob } from './jobs';
 import { learnNode } from './progress';
 import { MAX_RIVALS, addRivals, type RivalSeed } from './rivals';
@@ -55,6 +56,8 @@ export type Command =
   | { type: 'placeBuilding'; building: BuildingType; fieldId: string; lon: number; lat: number; rotation: number }
   | { type: 'moveBuilding'; buildingId: string; fieldId: string; lon: number; lat: number; rotation: number }
   | { type: 'demolishBuilding'; buildingId: string }
+  /** Build a wing of the farmhouse onto one side of its courtyard; the host works out where it stands. */
+  | { type: 'buildWing'; wing: BuildingType; side: WingSide }
   | { type: 'buyAnimals'; species: Species; count: number; location: HerdLocation }
   | { type: 'sellAnimals'; herdId: string; count: number }
   | { type: 'moveHerd'; herdId: string; location: HerdLocation }
@@ -86,6 +89,13 @@ export interface ApplyContext {
    * field the farm owns, and clear of roads and of its other buildings (the one `moving`, if any, excepted).
    */
   placementError(farm: Readonly<Farm>, p: { building: BuildingType; fieldId: string; lon: number; lat: number; rotation: number; moving?: string }): string | null;
+  /**
+   * Where a wing on `side` of the farm's farmhouse would stand, or why it can't: it must lie inside
+   * the farmhouse's field, clear of roads and of the farm's other buildings.
+   */
+  wingPlacement(farm: Readonly<Farm>, side: WingSide): Pose | string;
+  /** Where the wing on `side` stands by a farmhouse at `house`. Pure geometry, for moving the farmhouse. */
+  wingPose(house: Pose, side: WingSide): Pose;
   /** Homes and nearby prospects for `n` neighbours around a player's home field, fixed by the seed. */
   rivalSeeds(homeFieldId: string, n: number, seed: number): RivalSeed[];
 }
@@ -134,6 +144,8 @@ function wellFormed(c: Command): boolean {
       return isId(c.buildingId) && isId(c.fieldId) && isNum(c.lon) && isNum(c.lat) && isNum(c.rotation);
     case 'demolishBuilding':
       return isId(c.buildingId);
+    case 'buildWing':
+      return has(BUILDINGS, c.wing) && BUILDINGS[c.wing].kind === 'wing' && WING_SIDES.includes(c.side);
     case 'buyAnimals':
       return has(SPECIES, c.species) && isNum(c.count) && isLocation(c.location);
     case 'sellAnimals':
@@ -211,7 +223,15 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       const { buildingId, fieldId, lon, lat, rotation } = cmd;
       const b = farm.buildings.find((x) => x.id === buildingId);
       if (!b) return 'No such building.';
-      return ctx.placementError(farm, { building: b.type, fieldId, lon, lat, rotation, moving: b.id }) ?? moveBuilding(w, farm, buildingId, fieldId, lon, lat, rotation);
+      const err = ctx.placementError(farm, { building: b.type, fieldId, lon, lat, rotation, moving: b.id });
+      if (err) return err;
+      const house = { fieldId, lon, lat, rotation };
+      const wings = b.type === 'farmhouse' ? Object.fromEntries(wingsOf(farm).map((x) => [x.wing!, ctx.wingPose(house, x.wing!)])) : {};
+      return moveBuilding(w, farm, buildingId, fieldId, lon, lat, rotation, wings);
+    }
+    case 'buildWing': {
+      const pose = ctx.wingPlacement(farm, cmd.side);
+      return typeof pose === 'string' ? pose : buildWing(w, farm, cmd.wing, cmd.side, pose);
     }
     case 'demolishBuilding':
       return demolishBuilding(w, farm, cmd.buildingId);

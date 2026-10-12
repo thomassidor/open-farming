@@ -1,8 +1,9 @@
 // Player actions. Each returns an error message, or null on success. Everything but the land
 // commands works on one farm, `(w, farm)`; the computer neighbours use the land commands too.
-import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, type BuildingType, type Commodity, type CropId, type MachineType, type Species } from './data';
-import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, repairCost, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
+import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, type BuildingType, type WingSide, type Commodity, type CropId, type MachineType, type Species } from './data';
+import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
+import { serviceCost, type Pose } from './farmstead';
 import { animalUnits, grazersOn, herdsAt, mergeIntoHerd, spaceFor, waterCapacity, waterRoom } from './animals';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
@@ -139,7 +140,7 @@ export function repairMachine(w: World, farm: Farm, id: string): string | null {
   if (!m) return 'No such machine.';
   if (m.jobId) return 'The machine is working.';
   if (m.condition > 0.995) return 'It is in perfect condition.';
-  const cost = repairCost(m);
+  const cost = serviceCost(farm, m);
   if (farm.money < cost) return 'Not enough money.';
   addMoney(w, farm, -cost, 'Repairs');
   m.condition = 1;
@@ -168,6 +169,7 @@ export function placeBuilding(
 ): string | null {
   const f = farm.fields[fieldId];
   const def = BUILDINGS[type];
+  if (def.kind === 'wing') return 'Wings are built onto the farmhouse.';
   if (!f || (f.tenure !== 'owned' && def.kind !== 'water')) return 'You can only build on land you own.';
   if (f.jobId) return 'Wait for the field work to finish.';
   const locked = lockedReason(farm, 'building', type);
@@ -204,12 +206,18 @@ export function setSowReminder(farm: Farm, fieldId: string, crop: CropId, on: bo
   return null;
 }
 
-/** Move a building to a new spot. Animals and machines inside move with it. */
-export function moveBuilding(w: World, farm: Farm, id: string, fieldId: string, lon: number, lat: number, rotation: number): string | null {
+/**
+ * Move a building to a new spot. Animals and machines inside move with it, and the farmhouse's
+ * wings with the farmhouse, to `wings` (where the geo layer says they stand by the moved house).
+ */
+export function moveBuilding(w: World, farm: Farm, id: string, fieldId: string, lon: number, lat: number, rotation: number, wings: Partial<Record<WingSide, Pose>> = {}): string | null {
   const b = farm.buildings.find((x) => x.id === id);
   if (!b) return 'No such building.';
   const def = BUILDINGS[b.type];
   if (def.movable === false) return `A ${def.name.toLowerCase()} can't be moved.`;
+  if (b.wing) return 'Wings move with the farmhouse.';
+  const moved = b.type === 'farmhouse' ? farm.buildings.filter((x) => x.wing) : [];
+  if (moved.some((x) => !wings[x.wing!])) return 'The wings would have nowhere to go.';
   const f = farm.fields[fieldId];
   if (!f || (f.tenure !== 'owned' && def.kind !== 'water')) return 'You can only build on land you own.';
   if (f.jobId) return 'Wait for the field work to finish.';
@@ -217,6 +225,7 @@ export function moveBuilding(w: World, farm: Farm, id: string, fieldId: string, 
   if (farm.money < cost) return 'Not enough money.';
   addMoney(w, farm, -cost, 'Buildings');
   Object.assign(b, { fieldId, lon, lat, rotation });
+  for (const x of moved) Object.assign(x, wings[x.wing!]);
   log(w, farm, `Moved the ${BUILDINGS[b.type].name.toLowerCase()}.`);
   return null;
 }

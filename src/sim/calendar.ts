@@ -132,8 +132,8 @@ export function season(month: number): Season {
 
 export const WORK_START = 6;
 export const WORK_END = 20;
-export function isWorkHour(h: number) {
-  return h >= WORK_START && h < WORK_END;
+export function isWorkHour(h: number, end = WORK_END) {
+  return h >= WORK_START && h < end;
 }
 
 /**

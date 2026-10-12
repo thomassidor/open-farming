@@ -5,8 +5,11 @@ import { landPrice, startBudget } from '../sim/economy';
 import { PLAYER, newGame, npcFarms } from '../sim/state';
 import { regionContext } from './context';
 import { fieldPath, pathPoint } from './fieldLanes';
-import { validatePlacement } from './placement';
+import { validatePlacement, validateWing } from './placement';
 import { regionFromData } from './region';
+import { distance as turfDistanceKm } from '@turf/turf';
+
+const turfDistance = (a: [number, number], b: [number, number]) => turfDistanceKm(a, b, { units: 'meters' });
 
 const region = regionFromData(JSON.parse(readFileSync('public/data/regions/kirke-hyllinge.json', 'utf8')));
 const ctx = regionContext(region);
@@ -57,6 +60,39 @@ describe('regionContext', () => {
     const [x, y] = midpoint(leased.id);
     expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'barn', fieldId: leased.id, lon: x, lat: y, rotation: 0 }, ctx)).toBe('Build on a field you own.');
     expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'trough', fieldId: leased.id, lon: x, lat: y, rotation: 0 }, ctx)).toBeNull();
+  });
+
+  it('builds wings onto the farmhouse around its courtyard, and moves them with it', () => {
+    const s = started();
+    s.farms.p1.money = 1e7;
+    // A field big enough for the whole farmstead, and a spot where it fits.
+    const spots = [0.2, 0.35, 0.5, 0.65, 0.8].map((t) => pathPoint(fieldPath(region.feature.get(home.id)!.geometry), t).pos);
+    const rotation = (fieldPath(region.feature.get(home.id)!.geometry).angle * 180) / Math.PI;
+    const fits = (x: number, y: number) => {
+      const house = { id: 'h', type: 'farmhouse' as const, fieldId: home.id, lon: x, lat: y, rotation };
+      return !ctx.placementError(s.farms.p1, { building: 'farmhouse', fieldId: home.id, lon: x, lat: y, rotation }) && !('error' in validateWing(region, [house], house, 'back'));
+    };
+    const spot = spots.find(([x, y]) => fits(x, y))!;
+    expect(spot).toBeDefined();
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'farmhouse', fieldId: home.id, lon: spot[0], lat: spot[1], rotation }, ctx)).toBeNull();
+    const house = s.farms.p1.buildings[0];
+    // Nothing may be built in the courtyard.
+    const yard = ctx.wingPose(house, 'back');
+    const mid: [number, number] = [(house.lon + yard.lon) / 2, (house.lat + yard.lat) / 2];
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'silo', fieldId: home.id, lon: mid[0], lat: mid[1], rotation: 0 }, ctx)).toBe('Too close to another building.');
+    const built = (['left', 'right', 'back'] as const).filter((side) => !apply(s, PLAYER, { type: 'buildWing', wing: side === 'back' ? 'hayloft' : side === 'left' ? 'workshop' : 'farmShop', side }, ctx));
+    if (s.farms.p1.progress.learned.length === 0) expect(built).toEqual(['back']); // only the hayloft is learned
+    const loft = s.farms.p1.buildings.find((b) => b.type === 'hayloft')!;
+    expect(loft.wing).toBe('back');
+    // The wing stands 33 m out from the house, across the courtyard.
+    expect(turfDistance([house.lon, house.lat], [loft.lon, loft.lat])).toBeCloseTo(33, 0);
+    // Moving the farmhouse a little carries the hayloft along.
+    const moved = { lon: house.lon + 0.00005, lat: house.lat };
+    expect(apply(s, PLAYER, { type: 'moveBuilding', buildingId: house.id, fieldId: home.id, ...moved, rotation }, ctx)).toBeNull();
+    expect(loft.lon).toBeCloseTo(ctx.wingPose({ fieldId: home.id, ...moved, rotation }, 'back').lon, 9);
+    // A farmhouse at the field's very edge has no room for itself or its courtyard.
+    const edge = region.feature.get(home.id)!.geometry.coordinates[0][0];
+    expect(validatePlacement(region, [home.id], [], 'farmhouse', edge[0], edge[1], 0)).toHaveProperty('error');
   });
 
   it('sends contractors from a yard by road', () => {
