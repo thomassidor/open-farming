@@ -3,6 +3,7 @@ import { darkness } from '../sim/calendar';
 import { saveGame, AUTOSAVE } from '../save/persistence';
 import { patternId } from '../assets/crops';
 import { SPEEDS, useStore } from './store';
+import { SAVE_FAILED } from './saving';
 import type { GameState } from '../sim/state';
 
 /** Cheap fingerprint of everything that changes how the farm is drawn. */
@@ -30,6 +31,18 @@ const MAX_DAYNIGHT_HOURS_PER_SEC = 24;
 const LIGHT_EASE_SEC = 0.4;
 
 export function startLoop(): () => void {
+  // Say so once when autosaving starts failing, not every 20 seconds; again only after a save has worked.
+  let saveFailing = false;
+  const autosave = (g: GameState) =>
+    saveGame(AUTOSAVE, g).then(
+      () => {
+        saveFailing = false;
+      },
+      () => {
+        if (!saveFailing) useStore.getState().toast(SAVE_FAILED, 'error');
+        saveFailing = true;
+      },
+    );
   let acc = 0;
   let dark = 0;
   let lightMode = '';
@@ -118,14 +131,14 @@ export function startLoop(): () => void {
 
     if (now - lastSave > AUTOSAVE_MS && g.homeFieldId) {
       lastSave = now;
-      void saveGame(AUTOSAVE, g);
+      void autosave(g);
     }
   };
   raf = requestAnimationFrame(frame);
 
   const onHide = () => {
     const g = useStore.getState().game;
-    if (document.visibilityState === 'hidden' && g?.homeFieldId) void saveGame(AUTOSAVE, g);
+    if (document.visibilityState === 'hidden' && g?.homeFieldId) void autosave(g);
   };
   document.addEventListener('visibilitychange', onHide);
   return () => {
