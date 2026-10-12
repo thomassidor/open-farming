@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BUILDINGS, DAIRY_COST_PER_LITRE, EGGS, GOAT_MILK, HONEY, MILK_PER_COW_PER_DAY, MILK_PRICE, SPECIES, WEANER_PRICE, type Species } from '../../sim/data';
+import { BUILDINGS, HONEY, SPECIES, type Species } from '../../sim/data';
 import { buyAnimals, locationError, moveHerd, sellAnimals } from '../../sim/commands';
 import { animalPrice, formatMoney } from '../../sim/economy';
 import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/animals';
@@ -12,11 +12,16 @@ import { AssetIcon, Bar, LockedNote, TileArt, openFarmBook } from '../ui';
 import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
 import { animalAsset } from '../../assets';
 
+const MILK = SPECIES.cow.produce!;
+const EGGS = SPECIES.hen.produce!;
+const GOAT_MILK = SPECIES.goat.produce!;
+const WEANERS = SPECIES.beef.weaners!;
+
 const BLURB: Record<Species, string> = {
-  cow: `~${MILK_PER_COW_PER_DAY} L of milk a day at ${MILK_PRICE} kr/L, minus ${DAIRY_COST_PER_LITRE} kr/L running costs. Calves in April.`,
+  cow: `~${MILK.perDay} L of milk a day at ${MILK.price} kr/L, minus ${MILK.costPerUnit} kr/L running costs. Calves in April.`,
   sheep: 'Easy keepers. Lambs in April, wool sold every June.',
   pig: 'Piglets all year round. Need grain feed, even outdoors.',
-  beef: `Hardy suckler cows that winter outside. Calves in April, sold as weaners in October for about ${WEANER_PRICE.toLocaleString('da-DK')} kr each.`,
+  beef: `Hardy suckler cows that winter outside. Calves in April, sold as weaners in October for about ${WEANERS.price.toLocaleString('da-DK')} kr each.`,
   hen: `Eggs every day at ${EGGS.price.toLocaleString('da-DK')} kr each, more if they range free. Need grain, and a henhouse keeps the fox out.`,
   goat: `~${GOAT_MILK.perDay.toLocaleString('da-DK')} L a day for the cheese dairy at ${GOAT_MILK.price.toLocaleString('da-DK')} kr/L. Kids in April; winter them in the barn.`,
   bees: `No fence needed: set hives on any field, up to ${HONEY.hivesPerHa} per ha. Honey in August, more with flowers about.`,
