@@ -25,6 +25,11 @@ export function herdsAt(s: GameState, kind: 'field' | 'building', id: string): H
   return s.herds.filter((h) => h.location.kind === kind && h.location.id === id);
 }
 
+/** The animals grazing a field. Beehives stand on fields too, but never graze them. */
+export function grazersOn(s: GameState, fieldId: string): Herd[] {
+  return herdsAt(s, 'field', fieldId).filter((h) => h.species !== 'bees');
+}
+
 export function animalUnits(herds: Herd[]): number {
   return herds.reduce((a, h) => a + h.count * SPECIES[h.species].au, 0);
 }

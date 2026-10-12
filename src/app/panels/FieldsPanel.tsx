@@ -1,26 +1,15 @@
-import { CROPS, SPECIES } from '../../sim/data';
+import { CROPS } from '../../sim/data';
 import { expectedYield } from '../../sim/crops';
-import { exposed } from '../../sim/protection';
+import { needsCare } from '../../sim/protection';
 import { fieldLabel } from '../../sim/query';
 import type { FieldState, GameState } from '../../sim/state';
-import { MOW_FROM, SeasonStrip, grazersText, progressOf } from '../FieldPanel';
+import { fieldReadiness, progressOf, type Readiness } from '../../sim/advice';
+import { herdsAt } from '../../sim/animals';
+import { herdLabel } from '../../sim/labels';
+import { SeasonStrip } from '../fieldUi';
 import { useGame, useStore } from '../store';
 import { TextureSwatch, t1 } from '../ui';
 import { patternId } from '../../assets';
-
-type Readiness = { rank: number; label: string };
-
-/** What a field without work under way is ready for; lower comes first in the list. */
-function readiness(g: GameState, f: FieldState): Readiness | null {
-  if (f.jobId) return null;
-  // With animals on it, a field is a pasture: only bare ground needs you (to sow grass for them).
-  if (grazersText(g, f)) return f.status === 'stubble' || f.status === 'plowed' ? { rank: 1, label: 'Sow grass for the animals' } : null;
-  if (f.status === 'ripe') return { rank: 0, label: 'Ready to harvest' };
-  if (f.status === 'plowed') return { rank: 1, label: 'Ready to sow' };
-  if (f.status === 'grass' && f.growth >= MOW_FROM) return { rank: 2, label: 'Ready to mow' };
-  if (f.status === 'stubble') return { rank: 3, label: 'Ready to plough or sow' };
-  return null;
-}
 
 function openField(id: string) {
   const st = useStore.getState();
@@ -34,7 +23,7 @@ export function FieldsPanel() {
   const g = useGame();
   const selected = useStore((s) => s.selectedFieldId);
   // Worked out once per field, not on every comparison.
-  const ready = new Map(Object.values(g.fields).map((f) => [f.id, readiness(g, f)]));
+  const ready = new Map(Object.values(g.fields).map((f) => [f.id, fieldReadiness(g, f)]));
   const rank = (f: FieldState) => ready.get(f.id)?.rank ?? 9;
   const fields = Object.values(g.fields).sort((a, b) => rank(a) - rank(b) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   const ha = (list: FieldState[]) => list.reduce((t, f) => t + f.ha, 0);
@@ -62,7 +51,8 @@ function FieldRow({ g, f, ready, on }: { g: GameState; f: FieldState; ready: Rea
   const { steps, text, wait } = progressOf(g, f);
   const reminder = g.reminders.find((r) => r.fieldId === f.id);
   const growing = f.status === 'growing' || f.status === 'ripe';
-  const herds = g.herds.filter((h) => h.location.kind === 'field' && h.location.id === f.id);
+  // Every herd here, beehives included: the foot lists what stands on the field.
+  const herds = herdsAt(g, 'field', f.id);
   return (
     <li>
       <button className={`field-row ${on ? 'on' : ''}`} onClick={() => openField(f.id)}>
@@ -77,7 +67,7 @@ function FieldRow({ g, f, ready, on }: { g: GameState; f: FieldState; ready: Rea
           </span>
           {ready && <span className={`tag ${ready.rank < 3 ? 'ready' : ''}`}>{ready.label}</span>}
           {reminder && <span className="tag" title="You'll get a reminder when sowing opens">🔔 {CROPS[reminder.crop].name}</span>}
-          {exposed(f) && Math.max(f.weeds, f.pests, f.disease) >= 0.3 && (
+          {needsCare(f) && (
             <span className="tag" title="Weeds, pests or disease are getting a hold: see Crop care in the field">
               🐞 Needs care
             </span>
@@ -89,7 +79,7 @@ function FieldRow({ g, f, ready, on }: { g: GameState; f: FieldState; ready: Rea
           <span className="muted">
             {growing && `Health ${Math.round(f.health * 100)}% · ≈ ${t1(expectedYield(g, f))} t`}
             {/* on pasture the status line already names the animals */}
-            {f.status !== 'grass' && herds.map((h) => ` · ${h.count} ${(h.count === 1 ? SPECIES[h.species].name : SPECIES[h.species].plural).toLowerCase()}`)}
+            {f.status !== 'grass' && herds.map((h) => ` · ${herdLabel(h.species, h.count)}`)}
           </span>
         </div>
         {wait && <div className="muted small">{wait}</div>}

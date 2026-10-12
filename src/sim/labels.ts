@@ -1,8 +1,9 @@
 // Player-facing words and symbols for things in the sim: pure, display-only helpers that the
 // UI reads and the sim's own diary lines share.
-import { BLOOM, COMMODITIES, CROPS, type JobKind } from './data';
+import { BLOOM, COMMODITIES, CROPS, LIME, SPECIES, type JobKind, type Species } from './data';
 import { DAY } from './calendar';
-import type { FieldState, GameState, Goal, Offer, Temper, Weather } from './state';
+import { fieldLabel } from './query';
+import type { FieldState, GameState, Goal, Job, Offer, Temper, Weather } from './state';
 
 /** What each kind of field work is called. */
 export const JOB_LABEL: Record<JobKind, string> = {
@@ -14,6 +15,32 @@ export const JOB_LABEL: Record<JobKind, string> = {
   spray: 'Spray',
   weed: 'Hoe',
 };
+
+/** "ploughing", "sowing spring barley", … */
+export function jobWhat(job: Job): string {
+  return `${JOB_LABEL[job.kind].toLowerCase()}ing${job.kind === 'sow' && job.crop ? ` ${CROPS[job.crop].name.toLowerCase()}` : ''}`;
+}
+
+/** "field #31" */
+export function fieldName(fieldId: string): string {
+  return `field ${fieldLabel(fieldId)}`;
+}
+
+/** "1 dairy cow", "12 sheep": a number of animals of one species, in lower case. */
+export function herdLabel(species: Species, count: number): string {
+  const sp = SPECIES[species];
+  return `${count} ${(count === 1 ? sp.name : sp.plural).toLowerCase()}`;
+}
+
+/** How sweet the soil is, from its lime level. */
+export function limeLabel(lime: number): string {
+  return lime >= LIME.good ? 'Good' : lime > 0.5 ? 'A little sour' : 'Sour';
+}
+
+/** How fertile the soil is, from its nitrogen. */
+export function fertilityLabel(n: number): string {
+  return n > 0.95 ? 'Rich' : n > 0.75 ? 'Good' : n > 0.5 ? 'Fair' : n > 0.25 ? 'Low' : 'Worn out';
+}
 
 /** A symbol for the day's weather. */
 export const WEATHER_ICON: Record<Weather, string> = {

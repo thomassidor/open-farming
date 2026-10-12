@@ -1,6 +1,6 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { repayLoan, takeLoan } from '../../sim/commands';
-import { annualLease, formatMoney, maxLoan, startLoanInstalment } from '../../sim/economy';
+import { bills, formatMoney, maxLoan } from '../../sim/economy';
 import { formatMonth, formatShortDate, monthIndex, toDate, yearStartHour } from '../../sim/calendar';
 import { ECONOMY } from '../../sim/data';
 import { netWorth, statement, statementOf, worthParts, type StatementGroup, type WorthParts } from '../../sim/finance';
@@ -445,12 +445,7 @@ function StatementRows(props: {
 function LoanSection({ g }: { g: GameState }) {
   const act = useStore((s) => s.act);
   const max = maxLoan(g);
-  const lease = Object.values(g.fields)
-    .filter((f) => f.tenure === 'leased')
-    .reduce((a, f) => a + annualLease(f.value), 0);
-  const interest = g.loan * ECONOMY.loanInterest;
-  const instalment = startLoanInstalment(g.startLoanLeft, g.loan);
-  const monthsLeft = Math.ceil(g.startLoanLeft / (ECONOMY.startLoan / (ECONOMY.startLoanYears * 12)) - 1e-6);
+  const { lease, leaseYear, interest, instalment, startLoanMonths: monthsLeft } = bills(g);
   return (
     <Section title="Loan & bills">
       <dl className="facts">
@@ -459,7 +454,7 @@ function LoanSection({ g }: { g: GameState }) {
           {formatMoney(g.loan)} <span className="muted small">at {(ECONOMY.loanInterest * 100).toFixed(1)}% · you can borrow up to {formatMoney(max)}</span>
         </dd>
         <dt>Interest</dt>
-        <dd>{formatMoney(interest / 12)} / month</dd>
+        <dd>{formatMoney(interest)} / month</dd>
         {instalment > 0 && (
           <>
             <dt>Start loan</dt>
@@ -475,7 +470,7 @@ function LoanSection({ g }: { g: GameState }) {
           <>
             <dt>Leases</dt>
             <dd>
-              {formatMoney(lease / 12)} / month <span className="muted small">· {formatMoney(lease)} a year</span>
+              {formatMoney(lease)} / month <span className="muted small">· {formatMoney(leaseYear)} a year</span>
             </dd>
           </>
         )}

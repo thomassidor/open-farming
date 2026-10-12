@@ -242,6 +242,21 @@ export function monthlyCharges(fields: Record<string, FieldState>, loan: number,
   return { lease, interest: (loan * ECONOMY.loanInterest) / 12, instalment: startLoanInstalment(startLoanLeft, loan) };
 }
 
+/** What the Finance panel shows under "Loan & bills": the monthly charges, the year's lease, and when the start loan ends. */
+export interface Bills extends MonthlyCharges {
+  /** Lease on all leased fields for a whole year. */
+  leaseYear: number;
+  /** Whole monthly instalments left on the start loan, at the full rate. */
+  startLoanMonths: number;
+}
+
+/** The farm's running bills, from the same charges `monthlyBills` takes on the 1st of the month. */
+export function bills(s: GameState): Bills {
+  const charges = monthlyCharges(s.fields, s.loan, s.startLoanLeft);
+  const perMonth = ECONOMY.startLoan / (ECONOMY.startLoanYears * 12);
+  return { ...charges, leaseYear: charges.lease * 12, startLoanMonths: Math.max(0, Math.ceil(s.startLoanLeft / perMonth - 1e-6)) };
+}
+
 /** Pay `amount` off a loan. Paying early goes off the start loan first, so its instalments end sooner. */
 export function reduceLoan(debtor: { loan: number; startLoanLeft: number }, amount: number) {
   debtor.loan -= amount;

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import * as maplibregl from 'maplibre-gl';
-import { BUILDINGS, ECONOMY, MACHINES, SPECIES } from '../sim/data';
+import { BUILDINGS, ECONOMY, MACHINES } from '../sim/data';
 import { demolishBuilding, machineSlots, relocateCost } from '../sim/commands';
 import { formatMoney, storageCapacity, storageUsed } from '../sim/economy';
 import { herdsAt } from '../sim/animals';
@@ -10,7 +10,8 @@ import type { GameState } from '../sim/state';
 import type { MapPick } from '../map/MapView';
 import { dispatchFor } from '../geo/dispatch';
 import { useStore } from './store';
-import { fieldName, jobWhat, waitingReason } from './jobText';
+import { waitingReason } from '../sim/advice';
+import { fieldName, herdLabel, jobWhat } from '../sim/labels';
 import { AssetIcon } from './ui';
 import { animalAsset, buildingAsset, jobAsset } from '../assets';
 
@@ -128,11 +129,10 @@ function PickInfo({ g, pick }: { g: GameState; pick: MapPick }) {
     case 'herd': {
       const h = g.herds.find((x) => x.id === pick.herdId);
       if (!h) return <p>These animals have moved.</p>;
-      const sp = SPECIES[h.species];
       return (
         <>
           <Head icon={animalAsset(h.species)} size={24}>
-            {h.count} {(h.count === 1 ? sp.name : sp.plural).toLowerCase()}
+            {herdLabel(h.species, h.count)}
           </Head>
           <p>
             Grazing {fieldName(h.location.id)} · health {Math.round(h.health * 100)}%
@@ -179,7 +179,7 @@ function BuildingInfo({ g, id }: { g: GameState; id: string }) {
       )}
       {herds.map((h) => (
         <p key={h.id} className="muted">
-          Inside: {h.count} {(h.count === 1 ? SPECIES[h.species].name : SPECIES[h.species].plural).toLowerCase()}
+          Inside: {herdLabel(h.species, h.count)}
         </p>
       ))}
       {confirm ? (
