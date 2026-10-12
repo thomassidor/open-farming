@@ -2,8 +2,8 @@
 // Browser smoke test (dev tool, not shipped). Drives a running `npm run dev` (it starts nothing
 // itself) with Playwright's Chromium: starts a farm, sends a range of commands through the store's
 // `send`, runs at Very fast, pauses, saves and loads through the Saves panel and the start screen,
-// checks that the session replays (`__ofreplay.check()`), collects console errors and takes
-// screenshots. See docs/development.md ("Browser smoke test").
+// checks that the session replays (`__ofreplay.check()`), plays a second farm (p2) beside the
+// first, collects console errors and takes screenshots. See docs/development.md ("Browser smoke test").
 //
 //   node scripts/smoke.mjs [outDir] [url]
 //
@@ -255,6 +255,39 @@ try {
   });
   await page.waitForTimeout(2500);
   await shot('5-neighbours');
+
+  // A second player on the same world (once the state has farms): this browser plays p2, beside p1.
+  if (await page.evaluate(() => !!__of.getState().game.farms)) {
+    await page.evaluate(() => __of.getState().setPanel(null));
+    const two = await page.evaluate(() => {
+      const st = __of.getState();
+      const g = structuredClone(st.game);
+      __ofsim.addPlayerFarm(g, 'p2');
+      st.openGame(g);
+      __of.setState({ me: 'p2' });
+      const p1Before = JSON.stringify(g.farms.p1);
+      const ctx = __ofsim.regionContext(st.region);
+      const home = [...st.region.info.values()].filter((f) => f.ha > 3 && f.ha < 12 && !g.world.owners[f.id]).find((f) => !__ofsim.apply(structuredClone(g), 'p2', { type: 'startFarm', fieldId: f.id }, ctx));
+      const started = __smoke.send({ type: 'startFarm', fieldId: home.id });
+      const taken = __smoke.send({ type: 'buyField', fieldId: g.farms.p1.homeFieldId });
+      const fence = __smoke.send({ type: 'buildFence', fieldId: home.id });
+      st.map.flyToField(g.farms.p1.homeFieldId);
+      return { started, taken, fence, home: home.id, p1Same: JSON.stringify(g.farms.p1) === p1Before, owners: Object.values(g.world.owners).filter((x) => x === 'p2').length };
+    });
+    check('a second player starts a farm in the same world', two.started.ok && two.fence.ok && two.owners === 1, JSON.stringify(two));
+    check("…and can't take the first player's home field", !two.taken.ok && /belongs to/.test(two.taken.msg), two.taken.msg);
+    check("…and leaves the first player's farm alone", two.p1Same);
+    await page.evaluate(() => __of.setState({ speed: 4 }));
+    await page.waitForTimeout(2000);
+    await page.evaluate(() => {
+      __of.getState().endCelebration();
+      __of.setState({ speed: 0 });
+    });
+    check('the two-player session replays', (await page.evaluate(() => __ofreplay.check())) === true);
+    await page.waitForTimeout(2000);
+    await shot('6-second-player');
+    await page.evaluate(() => __of.setState({ me: 'p1' }));
+  }
 } catch (e) {
   check('smoke run finished', false, String(e?.stack ?? e));
   await shot('error').catch(() => {});
