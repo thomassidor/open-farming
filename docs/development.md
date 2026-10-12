@@ -62,7 +62,15 @@ __of.setState({ speed: 2 });
 
 `MapView` internals can be inspected from there too: `map.herds.groups`, `map.traffic.cars`, `map.darkness`. To select a field or start placing from a script, use the store's actions (`__of.getState().selectField('f31', true)`, `.setPlacing(…)`) so the map follows.
 
-Headless checks have been done with `playwright-core` driving the locally installed Edge (`channel: 'msedge'`, `--use-angle=swiftshader`). It isn't a project dependency. Take screenshots at a fixed game hour, because the day/night cycle darkens evening shots.
+### Browser smoke test
+`scripts/smoke.mjs` drives a running dev server (start `npm run dev` first; the script starts nothing itself) with Playwright's Chromium, headless with SwiftShader WebGL:
+```bash
+node scripts/smoke.mjs /tmp/smoke            # screenshots go to /tmp/smoke/mp-*.png
+node scripts/smoke.mjs /tmp/smoke http://localhost:5174/
+```
+It starts a farm from the start screen, sends a range of commands through the store's `send` (buy, lease and fence fields, a neighbour's field, a farmhouse on a valid and an invalid spot, machines, own and contractor jobs, sheep bought, moved and sold, an empty sale, a loan and a repayment) and checks which are done and which are refused with a toast. Then it runs at Very fast for ten seconds, checks `__ofreplay.check()`, saves through the Saves panel, goes back to the title, loads the save from the start screen, checks it equals what was saved, plays on and checks the replay again. Console errors fail it, except imagery and network failures (no token or network in a sandbox). It exits non-zero if any check fails.
+
+Playwright isn't a project dependency: the script finds a global install through `npm root -g` (or `PLAYWRIGHT_MODULE`), and Chromium under `PLAYWRIGHT_BROWSERS_PATH` (or `CHROME`). Take screenshots at a fixed game hour, because the day/night cycle darkens evening shots.
 
 ### Lint, cycles and CI
 - `npm run lint` runs ESLint with a small rule set in `eslint.config.js` about the project's rules, not style:
