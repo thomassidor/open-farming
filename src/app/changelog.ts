@@ -10,6 +10,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-10-12',
     changes: [
+      'Learn Farm office in the farm book for a crop plan: drag crops onto your fields on a three-year timeline, see when each is sown and harvested, and be told when to plough and sow.',
       'Open Farming is now Markland Farms, with this About page.',
       'Round maps around each village, and a new start screen for setting up a farm.',
       'Neighbouring farms buy, lease and farm the land around you under the same rules as you.',

@@ -8,6 +8,7 @@ import type { Region } from '../geo/region';
 import { DEFAULT_REGION, REGIONS } from '../geo/regions';
 import type { GameHost } from '../host/host';
 import { SPEEDS } from '../host/protocol';
+import { NODE_IDS } from '../sim/progress';
 import type { MapPick, MapView } from '../map/MapView';
 import type { EntryRef } from './encyclopedia';
 
@@ -15,7 +16,7 @@ import type { EntryRef } from './encyclopedia';
 export { SPEEDS };
 export const SPEED_LABELS = ['Pause', 'Calm', 'Normal', 'Fast', 'Very fast'];
 
-export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'rivals' | 'log' | 'settings' | 'saves' | 'about' | 'encyclopedia';
+export type PanelId = 'fields' | 'build' | 'machinery' | 'animals' | 'market' | 'finance' | 'progress' | 'plan' | 'rivals' | 'log' | 'settings' | 'saves' | 'about' | 'encyclopedia';
 
 /** A big moment on screen: new farm levels and nodes learned, gathered into one card. The game waits meanwhile. */
 export interface Celebration {
@@ -92,6 +93,8 @@ interface Store {
   celebration: Celebration | null;
   /** The encyclopedia page last opened; it opens there again. */
   encyclopediaEntry: EntryRef;
+  /** Development builds only: every farm book node is learned for this browser's farm. Remembered per browser. */
+  devMode: boolean;
 
   bump(): void;
   /** Use this host for the region's games (or none), following its updates. */
@@ -115,6 +118,8 @@ interface Store {
   /** Open the encyclopedia, at this entry if given. */
   openEncyclopedia(entry?: EntryRef): void;
   toggleDayNight(): void;
+  /** Development builds only: turn dev mode on or off. Off doesn't forget what was learned. */
+  setDevMode(on: boolean): void;
   /** Show (or add to) the celebration card, pausing the game. */
   celebrate(c: { levels?: number[]; nodes?: string[] }): void;
   /** Close the celebration card and carry on at the earlier speed. */
@@ -175,6 +180,16 @@ function storedRegion(): string {
   }
 }
 
+const DEV_KEY = 'open-farming:dev';
+function storedDevMode(): boolean {
+  if (!import.meta.env.DEV) return false;
+  try {
+    return localStorage.getItem(DEV_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 const DAYNIGHT_KEY = 'open-farming:daynight';
 function storedDayNight(): boolean {
   try {
@@ -206,6 +221,7 @@ export const useStore = create<Store>((set, get) => ({
   dayNight: storedDayNight(),
   celebration: null,
   encyclopediaEntry: { kind: 'crop', id: 'winterWheat' },
+  devMode: storedDevMode(),
 
   bump: () => set((s) => ({ rev: s.rev + 1 })),
   attachHost(host) {
@@ -276,6 +292,15 @@ export const useStore = create<Store>((set, get) => ({
       localStorage.setItem(DAYNIGHT_KEY, dayNight ? '1' : '0');
     } catch {
       // private mode or blocked storage: the toggle still works for this visit
+    }
+  },
+  setDevMode(on) {
+    if (!import.meta.env.DEV) return;
+    set({ devMode: on });
+    try {
+      localStorage.setItem(DEV_KEY, on ? '1' : '0');
+    } catch {
+      // dev mode still holds for this visit
     }
   },
   chooseRegion(id) {
@@ -413,6 +438,19 @@ export function useGameSelector<T>(fn: (v: GameView) => T, isEqual: (a: T, b: T)
 useStore.subscribe((s, prev) => {
   if (s.speed !== prev.speed || s.host !== prev.host) pushSpeed();
 });
+
+// Dev mode: learn the whole farm book for this browser's farm, on the host, whenever a game is open without it.
+let unlocking = false;
+if (import.meta.env.DEV) {
+  useStore.subscribe((s) => {
+    const farm = s.devMode && s.game ? s.game.farms[s.me] : null;
+    if (!farm || unlocking || farm.progress.learned.length >= NODE_IDS.length) return;
+    unlocking = true;
+    void s
+      .debug((g: GameState, me: FarmId, kit: { unlockAll(farm: Farm): void }) => kit.unlockAll(g.farms[me]), s.me)
+      .finally(() => (unlocking = false));
+  });
+}
 
 // Handy for debugging and automated browser checks (see docs/development.md).
 if (import.meta.env.DEV) {

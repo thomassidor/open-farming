@@ -4,6 +4,7 @@ import { expectedYield } from '../../sim/crops';
 import { needsCare } from '../../sim/protection';
 import { fieldLabel, hiveCount } from '../../sim/query';
 import type { FieldState } from '../../sim/state';
+import { absDay, farmPlan, shortDay } from '../../sim/planning';
 import { fieldReadiness, pastureNotes, progressOf, type PastureNote, type Readiness } from '../../sim/advice';
 import { grazersOn, herdsAt } from '../../sim/animals';
 import { HerdLine, PastureMeters, PastureNoteLines, SeasonStrip } from '../fieldUi';
@@ -94,6 +95,7 @@ function CropRow({ g, f, ready, on }: { g: GameView; f: FieldState; ready: Readi
   const { w, farm } = g;
   const { steps, text, wait } = progressOf(w, farm, f);
   const reminder = farm.reminders.find((r) => r.fieldId === f.id);
+  const planned = farmPlan(farm).find((p) => p.fieldId === f.id);
   const growing = f.status === 'growing' || f.status === 'ripe';
   // Beehives stand among the crops; they are the only animals a crop field can have.
   const hives = hiveCount(herdsAt(farm, 'field', f.id));
@@ -107,10 +109,15 @@ function CropRow({ g, f, ready, on }: { g: GameView; f: FieldState; ready: Readi
             {f.crop ? CROPS[f.crop].name : 'Bare'}
           </span>
         </div>
-        {(ready || reminder || needsCare(f)) && (
+        {(ready || reminder || planned || needsCare(f)) && (
           <div className="field-row-tags">
             {ready && <span className={`tag ${ready.rank < 3 ? 'ready' : ''}`}>{ready.label}</span>}
             {reminder && <span className="tag" title="You'll get a reminder when sowing opens">🔔 {CROPS[reminder.crop].name}</span>}
+            {planned && (
+              <span className="tag" title="Next in the crop plan">
+                📅 {CROPS[planned.crop].name}, {shortDay(absDay(planned.year, planned.day))}
+              </span>
+            )}
             {needsCare(f) && (
               <span className="tag" title="Weeds, pests or disease are getting a hold: see Crop care in the field">
                 🐞 Needs care

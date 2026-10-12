@@ -34,8 +34,9 @@ import {
 import { buildWing, wingsOf, type Pose } from './farmstead';
 import { cancelQueuedJob, queueJob, startJob } from './jobs';
 import { learnNode } from './progress';
+import { movePlan, planCrop, unplanCrop } from './planning';
 import { MAX_RIVALS, addRivals, type RivalSeed } from './rivals';
-import type { Farm, FarmId, FieldInfo, GameState, Herd, JobOpts, Trip, World } from './state';
+import { nextId, type Farm, type FarmId, type FieldInfo, type GameState, type Herd, type JobOpts, type Trip, type World } from './state';
 
 /** Where animals go: a fenced field or a building, by id. */
 export type HerdLocation = Herd['location'];
@@ -57,6 +58,10 @@ export type Command =
   | { type: 'queueJob'; fieldId: string; kind: JobKind; crop?: CropId | null; opts?: JobOpts }
   | { type: 'cancelQueuedJob'; queueId: string }
   | { type: 'setSowReminder'; fieldId: string; crop: CropId; on: boolean }
+  /** The crop plan: plan `crop` on a field, sown on day `day` (1-365) of game year `year`; move or remove a planned crop. */
+  | { type: 'planCrop'; fieldId: string; crop: CropId; year: number; day: number }
+  | { type: 'movePlan'; planId: string; fieldId: string; year: number; day: number }
+  | { type: 'unplanCrop'; planId: string }
   | { type: 'buyMachine'; machine: MachineType }
   | { type: 'repairMachine'; machineId: string }
   | { type: 'sellMachine'; machineId: string }
@@ -122,6 +127,7 @@ const BAD = 'That action isn’t possible.';
 const has = (table: object, key: unknown): boolean => typeof key === 'string' && Object.hasOwn(table, key);
 const isId = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length < 64;
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isInt = (x: unknown): x is number => Number.isInteger(x);
 const JOB_KINDS: Record<JobKind, true> = { plow: true, sow: true, harvest: true, mow: true, spread: true, spray: true, weed: true };
 
 function isLocation(loc: unknown): loc is HerdLocation {
@@ -156,6 +162,12 @@ function wellFormed(c: Command): boolean {
       return isId(c.queueId);
     case 'setSowReminder':
       return isId(c.fieldId) && has(CROPS, c.crop) && typeof c.on === 'boolean';
+    case 'planCrop':
+      return isId(c.fieldId) && has(CROPS, c.crop) && isInt(c.year) && isInt(c.day);
+    case 'movePlan':
+      return isId(c.planId) && isId(c.fieldId) && isInt(c.year) && isInt(c.day);
+    case 'unplanCrop':
+      return isId(c.planId);
     case 'buyMachine':
       return has(MACHINES, c.machine);
     case 'repairMachine':
@@ -246,6 +258,18 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return cancelQueuedJob(w, farm, cmd.queueId);
     case 'setSowReminder':
       return setSowReminder(farm, cmd.fieldId, cmd.crop, cmd.on);
+    case 'planCrop': {
+      const { fieldId, crop, year, day } = cmd;
+      // The id is only taken when the plan goes in, so a refusal leaves the farm's id counter alone.
+      const id = `${farm.id}-pl${farm.nextId}`;
+      const err = planCrop(w, farm, { fieldId, crop, year, day }, id);
+      if (!err) nextId(farm, 'pl');
+      return err;
+    }
+    case 'movePlan':
+      return movePlan(w, farm, cmd.planId, { fieldId: cmd.fieldId, year: cmd.year, day: cmd.day });
+    case 'unplanCrop':
+      return unplanCrop(farm, cmd.planId);
     case 'buyMachine':
       return buyMachine(w, farm, cmd.machine);
     case 'repairMachine':

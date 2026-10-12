@@ -10,6 +10,7 @@ import { checkGoals, newGoalYear } from './goals';
 import { dailyEvents } from './events';
 import { hourlyJobs, startQueued } from './jobs';
 import { checkMilestones } from './progress';
+import { planNotices } from './planning';
 import { sampleFinance } from './finance';
 import { fieldLabel } from './query';
 import { farmIds, isNpc, log, type Farm, type GameState, type World } from './state';
@@ -49,7 +50,10 @@ export function tickHour(s: GameState) {
   for (const id of ids) {
     const farm = s.farms[id];
     if (isNpc(farm)) continue;
-    if (d.hour === 6) sowReminders(w, farm, d.dayOfYear);
+    if (d.hour === 6) {
+      sowReminders(w, farm, d.dayOfYear);
+      planNotices(w, farm);
+    }
     hourlyJobs(w, farm);
     startQueued(w, farm);
     checkMilestones(w, farm);

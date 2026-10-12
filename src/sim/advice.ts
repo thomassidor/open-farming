@@ -171,10 +171,15 @@ export function spreadChoice(w: World, farm: Farm, f: FieldState, picked: Spread
 
 /** "+10% harvest: a good break after rapeseed", "−8% harvest: …", or null when the rotation makes no difference. */
 export function rotationNote(w: World, f: FieldState, crop: CropId): { text: string; good: boolean } | null {
-  const r = rotationFactor(f.history, crop, tuning(w).rotationPenalty);
+  return rotationText(w, f.history, crop);
+}
+
+/** The same note for sowing `crop` after the crops in `history` (oldest first), as the crop plan uses for crops still to come. */
+export function rotationText(w: World, history: CropId[], crop: CropId): { text: string; good: boolean } | null {
+  const r = rotationFactor(history, crop, tuning(w).rotationPenalty);
   if (Math.abs(r - 1) < 0.005) return null;
   const pct = `${r > 1 ? '+' : '−'}${Math.round(Math.abs(r - 1) * 100)}%`;
-  const prev = [...f.history].reverse().find((c) => !CROPS[c].cover);
+  const prev = [...history].reverse().find((c) => !CROPS[c].cover);
   if (r >= BREAK_CROP_BONUS - 0.005) return { text: `${pct} harvest: a good break after ${CROPS[prev!].name.toLowerCase()}`, good: true };
   return { text: `${pct} harvest: ${CROPS[crop].family === 'cereal' ? 'cereal' : CROPS[crop].name.toLowerCase()} after ${CROPS[prev!].name.toLowerCase()} tires the soil`, good: false };
 }

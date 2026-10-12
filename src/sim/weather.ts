@@ -5,7 +5,7 @@ import { SEASON_MONTHS, inMonths } from './calendar';
 import { rand, randn } from './rng';
 
 // Rough Zealand climate: mean temperature and rain chance per month.
-const MEAN_TEMP = [1, 1, 3, 7, 12, 15, 18, 17.5, 14, 9.5, 5, 2];
+export const MEAN_TEMP = [1, 1, 3, 7, 12, 15, 18, 17.5, 14, 9.5, 5, 2];
 const RAIN_CHANCE = [0.45, 0.38, 0.38, 0.3, 0.3, 0.32, 0.35, 0.38, 0.4, 0.45, 0.5, 0.5];
 
 /** More dry days in a row than this, in summer, is a drought. */
