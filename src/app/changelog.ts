@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The farmstead stands in its own gravel yard, carved out of the field, with a gravel driveway to the nearest road.',
       'Plant shelterbelts round your fields: in a few years they shelter the crop, feed the bees and keep pests down.',
       'The start screen shows the aerial map straight away; the fields load when you begin.',
+      'The machine, building and animal shops open on what you already own, say why something can’t be bought yet, and show where things go with a Show link to the map.',
     ],
   },
   {

@@ -2138,6 +2138,96 @@ select {
   color: var(--ink);
   border-bottom-color: var(--accent);
 }
+/* Shop panes (machinery, build, animals): a summary that always shows, then Yours / Buy. */
+.shop-summary {
+  margin: 0;
+  color: var(--muted);
+}
+.shop-summary b {
+  color: var(--ink);
+}
+.tab-count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  font-size: 12px;
+  transition: background 0.3s;
+}
+.tab-count.fresh {
+  background: var(--gold);
+  color: var(--ink);
+}
+.tile-note {
+  margin-top: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warn);
+}
+.tile:disabled:has(.tile-note) {
+  opacity: 0.7;
+}
+.list li.fresh {
+  animation: fresh-row 2.5s ease-out;
+}
+@keyframes fresh-row {
+  from {
+    background: #fff1c9;
+  }
+  to {
+    background: transparent;
+  }
+}
+.show-link {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+.show-link:hover {
+  text-decoration: underline;
+}
+.buy-form {
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: #fff6e8;
+}
+.buy-form h4 {
+  margin: 0 0 6px;
+}
+.buy-field {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.buy-field > span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.buy-form input[type='number'] {
+  width: 80px;
+}
+.buy-form select {
+  max-width: 100%;
+  min-width: 0;
+  flex: 1;
+}
+.buy-form .btn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 .level-head {
   display: flex;
   align-items: center;

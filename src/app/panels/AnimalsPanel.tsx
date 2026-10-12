@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BUILDINGS, HONEY, SPECIES, type Species } from '../../sim/data';
 import { locationError } from '../../sim/rules';
 import { animalPrice, formatMoney } from '../../sim/economy';
@@ -9,7 +9,7 @@ import { tuning } from '../../sim/state';
 import type { Herd } from '../../sim/state';
 import type { Region } from '../../geo/region';
 import { useGame, useStore, type GameView } from '../store';
-import { AssetIcon, HERD_HEALTH_OK, LevelBar, PriceButton, ShopTile, TileArt } from '../ui';
+import { AssetIcon, HERD_HEALTH_OK, LevelBar, PriceButton, ShopTabs, ShopTile, ShowOnMap, TileArt, useFreshIds, useShopTab } from '../ui';
 import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
 import { animalAsset } from '../../assets';
 
@@ -58,11 +58,13 @@ export function AnimalsPanel() {
   const { w, farm } = g;
   const region = useStore((s) => s.region);
   const send = useStore((s) => s.send);
+  const [tab, setTab] = useShopTab(farm.herds.length);
   const [pickedSp, setSp] = useState<Species>('sheep');
   // Until sheep are learned, show the first species the farm can keep (if any).
   const sp = isUnlocked(farm, 'species', pickedSp) ? pickedSp : ((Object.keys(SPECIES) as Species[]).find((x) => isUnlocked(farm, 'species', x)) ?? pickedSp);
   const spLocked = !isUnlocked(farm, 'species', sp);
   const [count, setCount] = useState(10);
+  const [bought, setBought] = useState<string | null>(null);
   const locs = locations(g, region, sp);
   const selectedField = useStore((s) => s.selectedFieldId);
   // The pick is remembered per selected field, so opening this panel from a field's
@@ -75,65 +77,112 @@ export function AnimalsPanel() {
   const price = animalPrice(w, sp, 'buy');
   const maxBuy = MAX_BUY[sp] ?? 500;
   const housing = SPECIES[sp].housedIn;
+  const fresh = useFreshIds(farm.herds.map((h) => h.id));
+  // Picking a species brings its buy form into view below the tiles.
+  const form = useRef<HTMLDivElement>(null);
+  const pickSpecies = (s: Species) => {
+    setSp(s);
+    setBought(null);
+    requestAnimationFrame(() => form.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  };
 
   const where = (h: Herd) => {
     if (h.location.kind === 'field') return fieldLabel(region, h.location.id);
     const b = farm.buildings.find((x) => x.id === h.location.id);
     return b ? BUILDINGS[b.type].name : '?';
   };
+  const buy = () => {
+    if (!chosen) return;
+    const note = `${headCount(sp, count)} bought for the ${chosen.loc.kind === 'field' ? `field ${fieldNumber(chosen.loc.id)}` : chosen.label.toLowerCase()}`;
+    void send({ type: 'buyAnimals', species: sp, count, location: chosen.loc }).then((ok) => ok && setBought(note));
+  };
 
   return (
     <>
-      <div className="species">
-        {(Object.keys(SPECIES) as Species[]).map((s) => {
-          const node = unlockedBy('species', s);
-          const locked = !!node && !isUnlocked(farm, 'species', s);
-          return (
-            <ShopTile
-              key={s}
-              art={<TileArt id={animalAsset(s)} size={44} />}
-              name={SPECIES[s].plural}
-              description={BLURB[s]}
-              lockedBy={locked ? TREE[node].name : null}
-              on={sp === s}
-              priceLabel={`${formatMoney(animalPrice(w, s, 'buy'))} each`}
-              onClick={() => setSp(s)}
-            />
-          );
-        })}
-      </div>
-      {spLocked ? (
-        <p className="muted small">
-          No animals yet. Learn <b>{TREE.grazing.name}</b> in the farm book to keep sheep, then beef, dairy, pigs, goats and hens, or <b>{TREE.beekeeping.name}</b> for hives.
-        </p>
-      ) : locs.length === 0 ? (
-        <p className="warn small">
-          {SPECIES[sp].plural} need a fenced field with water (ideally grass){housing ? ` or a ${BUILDINGS[housing].name.toLowerCase()}` : ''}. Fence a field and put up a trough first.
-        </p>
-      ) : (
-        <div className="buy-row">
-          <input type="number" min={1} max={maxBuy} step={1} value={count} onChange={(e) => setCount(wholeCount(e.target.value, maxBuy))} />
-          <select value={chosen ? locKey(chosen.loc) : ''} onChange={(e) => setLocK(e.target.value)}>
-            {locs.map((l) => (
-              <option key={locKey(l.loc)} value={locKey(l.loc)}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-          <PriceButton className="btn primary small" price={price * count} disabled={!chosen || count > space} onClick={() => chosen && send({ type: 'buyAnimals', species: sp, count, location: chosen.loc })}>
-            Buy · {formatMoney(price * count)}
-          </PriceButton>
-          <span className="muted small">Room for {space}</span>
-        </div>
-      )}
-
-      {farm.herds.length > 0 && (
+      <ShopTabs tab={tab} onTab={setTab} yours="Your animals" owned={farm.herds.length} summary={<Summary g={g} />} />
+      {tab === 'buy' ? (
         <>
-          <h3>Your animals</h3>
+          <div className="species">
+            {(Object.keys(SPECIES) as Species[]).map((s) => {
+              const node = unlockedBy('species', s);
+              const locked = !!node && !isUnlocked(farm, 'species', s);
+              return (
+                <ShopTile
+                  key={s}
+                  art={<TileArt id={animalAsset(s)} size={44} />}
+                  name={SPECIES[s].plural}
+                  description={BLURB[s]}
+                  lockedBy={locked ? TREE[node].name : null}
+                  on={sp === s}
+                  priceLabel={`${formatMoney(animalPrice(w, s, 'buy'))} each`}
+                  onClick={() => pickSpecies(s)}
+                />
+              );
+            })}
+          </div>
+          <div ref={form}>
+            {spLocked ? (
+              <p className="muted small">
+                No animals yet. Learn <b>{TREE.grazing.name}</b> in the farm book to keep sheep, then beef, dairy, pigs, goats and hens, or <b>{TREE.beekeeping.name}</b> for hives.
+              </p>
+            ) : locs.length === 0 ? (
+              <p className="warn small">
+                {SPECIES[sp].plural} need a fenced field with water (ideally grass){housing ? ` or a ${BUILDINGS[housing].name.toLowerCase()}` : ''}. Fence a field and put up a trough first.
+              </p>
+            ) : (
+              <div className="buy-form">
+                <h4 className="icon-line">
+                  <AssetIcon id={animalAsset(sp)} size={22} /> Buy {SPECIES[sp].plural.toLowerCase()} · {formatMoney(price)} each
+                </h4>
+                <div className="buy-field">
+                  <span className="muted small">Where</span>
+                  <span>
+                    <select value={chosen ? locKey(chosen.loc) : ''} onChange={(e) => setLocK(e.target.value)}>
+                      {locs.map((l) => (
+                        <option key={locKey(l.loc)} value={locKey(l.loc)}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ShowOnMap fieldId={chosen && locFieldId(g, chosen.loc)} />
+                    <span className="muted small">Room for {space}</span>
+                  </span>
+                </div>
+                <div className="buy-field">
+                  <span className="muted small">How many</span>
+                  <span>
+                    <input type="number" min={1} max={maxBuy} step={1} value={count} onChange={(e) => setCount(wholeCount(e.target.value, maxBuy))} />
+                    <button className="btn ghost small" disabled={space < 1} onClick={() => setCount(Math.max(1, Math.min(space, maxBuy)))}>
+                      Max
+                    </button>
+                  </span>
+                </div>
+                <div className="btn-row">
+                  <PriceButton className="btn primary small" price={price * count} disabled={!chosen || count > space} onClick={buy}>
+                    Buy {count} · {formatMoney(price * count)}
+                  </PriceButton>
+                  {count > space && <span className="warn small">Only room for {space} there.</span>}
+                </div>
+              </div>
+            )}
+            {bought && (
+              <p className="small">
+                ✓ {bought}.{' '}
+                <button className="link show-link" onClick={() => setTab('yours')}>
+                  See your animals
+                </button>
+              </p>
+            )}
+          </div>
+        </>
+      ) : farm.herds.length === 0 ? (
+        <p className="muted small">No animals yet. Pick a kind under Buy, then a fenced field with water or a building for them.</p>
+      ) : (
+        <>
           <WinterNote g={g} />
           <ul className="list herds">
             {farm.herds.map((h) => (
-              <HerdRow key={h.id} g={g} h={h} where={where(h)} region={region} />
+              <HerdRow key={h.id} g={g} h={h} where={where(h)} region={region} fresh={fresh.has(h.id)} />
             ))}
           </ul>
           <p className="muted small">
@@ -144,6 +193,36 @@ export function AnimalsPanel() {
       )}
     </>
   );
+}
+
+/** "1 beehive", "12 sheep", "300 laying hens". */
+function headCount(sp: Species, n: number): string {
+  return `${n.toLocaleString('da-DK')} ${(n === 1 ? SPECIES[sp].name : SPECIES[sp].plural).toLowerCase()}`;
+}
+
+/** Head counts by kind, always shown above the tabs. */
+function Summary({ g }: { g: GameView }) {
+  const { farm } = g;
+  if (!farm.herds.length) return <>No animals yet.</>;
+  const totals = new Map<Species, number>();
+  for (const h of farm.herds) totals.set(h.species, (totals.get(h.species) ?? 0) + h.count);
+  return (
+    <>
+      {[...totals].map(([sp, n], i) => (
+        <span key={sp}>
+          {i > 0 && ' · '}
+          {headCount(sp, n)}
+        </span>
+      ))}{' '}
+      in {farm.herds.length} {farm.herds.length === 1 ? 'herd' : 'herds'}
+    </>
+  );
+}
+
+/** The field a location is on: the field itself, or the one its building stands on. */
+function locFieldId(g: GameView, loc: Loc): string | null {
+  if (loc.kind === 'field') return loc.id;
+  return g.farm.buildings.find((b) => b.id === loc.id)?.fieldId ?? null;
 }
 
 /** From mid-October, warn about dairy cows and goats that will spend the winter out without shelter. */
@@ -166,15 +245,20 @@ function wholeCount(v: string, max: number): number {
   return Math.max(1, Math.min(max, Math.floor(Number(v)) || 1));
 }
 
-function HerdRow({ g, h, where, region }: { g: GameView; h: Herd; where: string; region: Region | null }) {
+function HerdRow({ g, h, where, region, fresh }: { g: GameView; h: Herd; where: string; region: Region | null; fresh: boolean }) {
   const send = useStore((s) => s.send);
   const [n, setN] = useState(Math.min(5, h.count));
   const targets = locations(g, region, h.species).filter((l) => locKey(l.loc) !== locKey(h.location));
   return (
-    <li>
+    <li className={fresh ? 'fresh' : ''}>
       <span className="icon-line">
-        <AssetIcon id={animalAsset(h.species)} size={22} /> {h.count} · {where}
-        {(h.calves ?? 0) > 0 && <span className="muted"> · {h.calves} calves</span>}
+        <AssetIcon id={animalAsset(h.species)} size={22} />
+        <span>
+          {headCount(h.species, h.count)}
+          {(h.calves ?? 0) > 0 && <span className="muted"> · {h.calves} calves</span>}
+          <br />
+          <span className="muted small">{where}</span> <ShowOnMap fieldId={locFieldId(g, h.location)} />
+        </span>
       </span>
       <LevelBar value={h.health} warnBelow={HERD_HEALTH_OK} label="Health" />
       <span className="inline">

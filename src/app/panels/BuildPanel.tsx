@@ -1,19 +1,23 @@
 import { useState } from 'react';
 import { BUILDINGS, ECONOMY, WING_SIDES, buildingsOfKind, type BuildingType, type WingSide } from '../../sim/data';
 import { formatMoney } from '../../sim/economy';
-import { farmhouseOf, freeSides, hasWing } from '../../sim/farmstead';
+import { farmhouseOf, freeSides, hasWing, wingsOf } from '../../sim/farmstead';
+import { fieldLabel as fieldNumber } from '../../sim/query';
 import { buildingAsset } from '../../assets';
 import { useGame, useStore, type GameView } from '../store';
-import { AssetIcon, ConfirmButton, ShopTile, TileArt } from '../ui';
+import { AssetIcon, ConfirmButton, ShopTabs, ShopTile, ShowOnMap, TileArt, useFreshIds, useShopTab } from '../ui';
 import { TREE, unlockedBy } from '../../sim/progress';
 
 const SIDE_LABEL: Record<WingSide, string> = { left: 'Left side', right: 'Right side', back: 'Across the far end' };
+const WING_LABEL: Record<WingSide, string> = { left: 'Left wing', right: 'Right wing', back: 'Far wing' };
 
 export function BuildPanel() {
   const g = useGame();
   const { farm } = g;
   const send = useStore((s) => s.send);
-  const hasHouse = farm.buildings.some((b) => b.type === 'farmhouse');
+  const house = farmhouseOf(farm);
+  const [tab, setTab] = useShopTab(farm.buildings.length);
+  const fresh = useFreshIds(farm.buildings.map((b) => b.id));
 
   const place = (type: BuildingType) => {
     const st = useStore.getState();
@@ -24,49 +28,72 @@ export function BuildPanel() {
 
   return (
     <>
-      <div className="grid-list">
-        {[...buildingsOfKind('building'), ...buildingsOfKind('water')]
-          .filter((t) => t !== 'farmhouse' || !hasHouse)
-          .map((t) => {
-            const b = BUILDINGS[t];
-            const count = farm.buildings.filter((x) => x.type === t).length;
-            const node = unlockedBy('building', t);
-            return (
-              <ShopTile
-                key={t}
-                art={<TileArt id={buildingAsset(t)} size={72} />}
-                name={b.name}
-                description={b.description}
-                lockedBy={node && !farm.progress.learned.includes(node) ? TREE[node].name : null}
-                price={b.price}
-                disabled={t !== 'farmhouse' && !hasHouse}
-                badge={count > 0 && <span className="badge">×{count}</span>}
-                onClick={() => place(t)}
-              />
-            );
-          })}
-      </div>
-      {hasHouse && <Farmstead g={g} />}
-      {farm.buildings.length > 0 && (
+      <ShopTabs
+        tab={tab}
+        onTab={setTab}
+        yours="Your buildings"
+        owned={farm.buildings.length}
+        summary={
+          house ? (
+            <>
+              Farmstead on <b>field {fieldNumber(house.fieldId)}</b> · {wingsOf(farm).length} of {(house.slots ?? WING_SIDES).length} {(house.slots ?? WING_SIDES).length === 1 ? 'wing' : 'wings'} built
+            </>
+          ) : (
+            'Start by placing your farmhouse on a field you own.'
+          )
+        }
+      />
+      {tab === 'buy' ? (
         <>
-          <h3>Your buildings</h3>
-          <ul className="list">
-            {farm.buildings.map((b) => (
-              <li key={b.id}>
-                <span className="icon-line">
-                  <AssetIcon id={buildingAsset(b.type)} size={28} /> {BUILDINGS[b.type].name}
-                </span>
-                {b.type !== 'farmhouse' && (
-                  <ConfirmButton confirm={`Sure? Demolish for +${formatMoney(BUILDINGS[b.type].price * ECONOMY.demolishRefund)}`} onConfirm={() => send({ type: 'demolishBuilding', buildingId: b.id })}>
-                    Demolish
-                  </ConfirmButton>
-                )}
-              </li>
-            ))}
-          </ul>
+          <p className="muted small">Pick a building, then click inside a field you own to place it; it takes up part of that field. R rotates, Esc cancels.</p>
+          <div className="grid-list">
+            {[...buildingsOfKind('building'), ...buildingsOfKind('water')]
+              .filter((t) => t !== 'farmhouse' || !house)
+              .map((t) => {
+                const b = BUILDINGS[t];
+                const count = farm.buildings.filter((x) => x.type === t).length;
+                const node = unlockedBy('building', t);
+                return (
+                  <ShopTile
+                    key={t}
+                    art={<TileArt id={buildingAsset(t)} size={72} />}
+                    name={b.name}
+                    description={b.description}
+                    lockedBy={node && !farm.progress.learned.includes(node) ? TREE[node].name : null}
+                    price={b.price}
+                    priceLabel={b.price ? `Place · ${formatMoney(b.price)}` : 'Place · free'}
+                    disabled={t !== 'farmhouse' && !house}
+                    note="Place the farmhouse first"
+                    badge={count > 0 && <span className="badge">×{count}</span>}
+                    onClick={() => place(t)}
+                  />
+                );
+              })}
+          </div>
+          {house && <Farmstead g={g} />}
         </>
+      ) : farm.buildings.length === 0 ? (
+        <p className="muted small">No buildings yet. Start with the farmhouse under Buy.</p>
+      ) : (
+        <ul className="list">
+          {farm.buildings.map((b) => (
+            <li key={b.id} className={fresh.has(b.id) ? 'fresh' : ''}>
+              <span className="icon-line">
+                <AssetIcon id={buildingAsset(b.type)} size={28} /> {BUILDINGS[b.type].name}
+                <span className="muted small">
+                  {b.wing ? `${WING_LABEL[b.wing]} of the farmhouse` : `Field ${fieldNumber(b.fieldId)}`}
+                </span>
+                <ShowOnMap fieldId={b.fieldId} />
+              </span>
+              {b.type !== 'farmhouse' && (
+                <ConfirmButton confirm={`Sure? Demolish for +${formatMoney(BUILDINGS[b.type].price * ECONOMY.demolishRefund)}`} onConfirm={() => send({ type: 'demolishBuilding', buildingId: b.id })}>
+                  Demolish
+                </ConfirmButton>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      <p className="muted small">Tip: press R to rotate while placing. Buildings take up part of the field they stand on.</p>
     </>
   );
 }
@@ -106,6 +133,7 @@ function Farmstead({ g }: { g: GameView }) {
               price={b.price}
               on={chosen === t}
               disabled={built || !sides.length || !house}
+              note={built ? null : 'All sides are built'}
               badge={built && <span className="badge">Built</span>}
               onClick={() => setChosen(chosen === t ? null : t)}
             />
