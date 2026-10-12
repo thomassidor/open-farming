@@ -10,6 +10,7 @@ import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { fieldLabel } from '../sim/query';
 import { animalUnits, grazersOn, herdsAt, waterCapacity } from '../sim/animals';
 import { pastureNotes, progressOf, rotationNote, sprayChoice, spreadChoice, spreadUsable } from '../sim/advice';
+import { absDay, farmPlan, shortDay } from '../sim/planning';
 import { fertilityLabel, herdLabel, limeLabel } from '../sim/labels';
 import { ownerOf, type Farm, type FieldInfo, type FieldState } from '../sim/state';
 import { TEMPER_LABEL } from '../sim/rivals';
@@ -520,7 +521,8 @@ function SowTask({ g, f }: { g: GameView; f: FieldState }) {
   // With animals on the field, grass is the useful choice: they can graze it.
   const grazed = grazersOn(farm, f.id).length > 0;
   const reminder = farm.reminders.find((r) => r.fieldId === f.id);
-  const [crop, setCrop] = useState<CropId>(reminder?.crop ?? (grazed ? 'grass' : sorted[0].id));
+  const planned = farmPlan(farm).find((p) => p.fieldId === f.id);
+  const [crop, setCrop] = useState<CropId>(reminder?.crop ?? planned?.crop ?? (grazed ? 'grass' : sorted[0].id));
   const c = CROPS[crop];
   const ok = inWindow(doy, c.sowWindow);
   const note = rotationNote(w, f, crop);
@@ -556,6 +558,11 @@ function SowTask({ g, f }: { g: GameView; f: FieldState }) {
         {ok ? ' · in season now' : ' · out of season, so expect a much smaller harvest'}
       </p>
       {note && <p className={`small ${note.good ? 'good' : 'warn'}`}>🔄 {note.text}</p>}
+      {planned && (
+        <p className="muted small">
+          📅 The crop plan has {CROPS[planned.crop].name.toLowerCase()} here, sown {shortDay(absDay(planned.year, planned.day))}.
+        </p>
+      )}
       {c.cover && <p className="muted small">Not harvested: plough it in before your next crop to feed the soil.</p>}
       {!ok &&
         (reminder?.crop === crop ? (

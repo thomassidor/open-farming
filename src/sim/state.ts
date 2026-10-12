@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -217,6 +217,19 @@ export interface Reminder {
   crop: CropId;
 }
 
+/** A crop planned for a field in the crop plan: sown on day `day` (1-365) of game year `year`. See `planning.ts`. */
+export interface PlannedCrop {
+  id: string;
+  fieldId: string;
+  crop: CropId;
+  year: number;
+  day: number;
+  /** Notices already sent for it, so each is sent once: plough ahead, sow now, the window missed. */
+  told?: PlanNotice[];
+}
+
+export type PlanNotice = 'plough' | 'sow' | 'missed';
+
 /** How a neighbour runs their farm: how much cash they keep back, and how readily they borrow and expand. */
 export type Temper = 'careful' | 'steady' | 'bold';
 
@@ -332,6 +345,8 @@ export interface Farm {
   flags: Partial<Record<GameFlag, boolean>>;
   /** Sowing reminders waiting for their crop's sowing window to open. */
   reminders: Reminder[];
+  /** The crop plan: crops planned for the farm's fields, earliest first per field. Missing in saves before version 19. */
+  plan?: PlannedCrop[];
   progress: Progress;
 }
 
