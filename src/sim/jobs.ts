@@ -23,6 +23,7 @@ import { addLime, addNitrogen, effectiveHa, harvestField, leavesStraw, plowField
 import { applyHoeing, applySpray, seedWeeds } from './protection';
 import { goalEvent } from './goals';
 import { addHarvested } from './progress';
+import { sownAsPlanned } from './planning';
 import { JOB_LABEL } from './labels';
 import { fieldLabel } from './query';
 import { farmRand } from './rng';
@@ -100,7 +101,10 @@ export function startJob(
     if (m) m.jobId = id;
   }
   f.jobId = id;
-  if (kind === 'sow' && crop) prepareSowing(w, f, crop, toDate(w.hour).dayOfYear);
+  if (kind === 'sow' && crop) {
+    prepareSowing(w, f, crop, toDate(w.hour).dayOfYear);
+    sownAsPlanned(w, farm, fieldId, crop);
+  }
   if (source === 'manure') farm.manure = Math.max(0, farm.manure - manureNeeded(farm, f)); // loaded up now, so it can't be promised twice
   const bought = kind === 'sow' ? 0 : inputPerHa(kind, crop, opts) * effectiveHa(farm, f);
   if (bought > 0) addMoney(w, farm, -bought, inputCategory(kind, opts));

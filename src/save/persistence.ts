@@ -97,6 +97,10 @@ function migrate(s: Legacy): GameState {
     }
     s.version = 18;
   }
+  if (s.version < 19) {
+    // Version 19: the crop plan (`Farm.plan`). It is optional, so older saves need nothing filled in.
+    s.version = 19;
+  }
   // Commodities added in any version start empty.
   fillCommodities(s as GameState);
   return s as GameState;
