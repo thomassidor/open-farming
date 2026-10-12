@@ -7,3 +7,4 @@ export * from './market';
 export * from './machines';
 export * from './animals';
 export * from './buildings';
+export * from './progression';
