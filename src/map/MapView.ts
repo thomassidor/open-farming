@@ -13,6 +13,9 @@ import { dispatchFor, type Dispatch } from '../geo/dispatch';
 import type { Polyline } from '../geo/roads';
 import { buildingFootprint, footprint, randomPointIn, validatePlacement } from '../geo/placement';
 import { numericId, type Region } from '../geo/region';
+import { metresPerDeg } from '../geo/local';
+import { insideRings } from '../geo/polygon';
+import { PUBLIC_ROADS } from '../geo/roadKinds';
 import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
 import { addNightLayers, farmLights, houseLights, setDarkness, streetLamps } from './night';
@@ -123,8 +126,6 @@ const EXCURSION_CHANCE = 0.06;
 
 /** Rough herd spread in metres: cows graze a few metres apart. */
 const herdRadius = (n: number) => 8 + 4 * Math.sqrt(n);
-
-const metresPerDeg = (lat: number): [number, number] => [Math.cos((lat * Math.PI) / 180) * 111_320, 110_540];
 
 export class MapView {
   map: MLMap;
@@ -238,7 +239,7 @@ export class MapView {
       id: 'roads',
       type: 'line',
       source: 'roads',
-      filter: ['in', ['get', 'kind'], ['literal', ['major', 'minor']]],
+      filter: ['in', ['get', 'kind'], ['literal', PUBLIC_ROADS]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': '#f5f1e6', 'line-opacity': 0.18, 'line-width': metres(6) as any },
     });
@@ -895,15 +896,7 @@ export class MapView {
   }
 
   private inside(p: [number, number], geo: Feature<Polygon>): boolean {
-    // even-odd ray casting over the outer ring and any holes (ponds, copses inside the fence)
-    let c = false;
-    for (const ring of geo.geometry.coordinates) {
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [xi, yi] = ring[i], [xj, yj] = ring[j];
-        if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
-      }
-    }
-    return c;
+    return insideRings(p, geo.geometry.coordinates);
   }
 
   /** A random spot within `r` metres that can be walked to in a straight line, or null. */

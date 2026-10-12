@@ -1,15 +1,12 @@
 // Small canvas drawing helpers shared by the procedural assets.
 
+import { TEXTURE_HASH, hash01 } from '../geo/hash';
+
 export type Ctx = CanvasRenderingContext2D;
 export type Pt = [number, number];
 
 /** Deterministic 0..1 noise, so textures look the same every time they're drawn. */
-export function hash(i: number) {
-  let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+export const hash = (i: number) => hash01(i, TEXTURE_HASH);
 
 /** Blend two `#rrggbb` colours; `t` = 0 gives `a`, 1 gives `b`. */
 export function mix(a: string, b: string, t: number): string {
