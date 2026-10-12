@@ -198,6 +198,23 @@ describe('frozen old saves', () => {
     expect(serialize(t)).toBe(serialize(s));
   });
 
+  it('opens a version 15 save, with neighbours, a race and field work under way', () => {
+    const raw = JSON.parse(fixture('save-v15.json'));
+    const s = deserialize(fixture('save-v15.json'));
+    expectCurrentShape(s);
+    expect(s).toMatchObject({ regionId: 'village-c', difficulty: 'cozy', seed: 777, rng: raw.rng, farmRng: raw.farmRng });
+    expect(Object.keys(s.jobs)).toEqual(['j11', 'j12']);
+    expect(s.rivals.map((r) => r.id)).toEqual(['r1', 'r2']);
+    expect(s.race).toMatchObject({ target: 5_000_000, winner: null });
+
+    const t = deserialize(fixture('save-v15.json'));
+    tickHours(s, 24 * 60);
+    tickHours(t, 24 * 60);
+    expectCurrentShape(s);
+    expect(serialize(t)).toBe(serialize(s));
+    expect(Object.keys(s.jobs)).toEqual([]);
+  });
+
   it('refuses a save from a newer version, and a file that is not a save', () => {
     const newer = { ...JSON.parse(fixture('save-v13.json')), version: SAVE_VERSION + 1 };
     expect(() => restore(newer)).toThrow(/newer version/);
