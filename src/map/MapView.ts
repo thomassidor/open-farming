@@ -58,7 +58,7 @@ export class MapView {
 
   constructor(container: HTMLElement, region: Region, provider: ImageryProvider, cb: MapCallbacks) {
     this.region = region;
-    this.traffic = new Traffic(region.roads, region.buildings, region.bbox);
+    this.traffic = new Traffic(region.roads, region.buildings);
     this.dispatch = dispatchFor(region);
     this.herds = new Herds((id) => region.feature.get(id));
     this.machines = new Machines(this.dispatch);
@@ -136,7 +136,7 @@ export class MapView {
     m.addSource('traffic', { type: 'geojson', data: EMPTY });
     m.addSource('night-houses', { type: 'geojson', data: houseLights(this.region.buildings) });
     m.addSource('night-farm', { type: 'geojson', data: EMPTY });
-    m.addSource('night-lamps', { type: 'geojson', data: streetLamps(this.region.roads, buildingDensity(this.region.buildings, this.region.bbox)) });
+    m.addSource('night-lamps', { type: 'geojson', data: streetLamps(this.region.roads, buildingDensity(this.region.buildings)) });
 
     addLayers(m, this.region.center[1]);
     this.setupDone = true;

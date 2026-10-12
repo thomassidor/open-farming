@@ -279,7 +279,8 @@ export const useStore = create<Store>((set, get) => ({
     const regionId = g.world.regionId;
     // Keep playing the same farm if the game has it; otherwise the first player's.
     const me = g.farms[st.me] ? st.me : PLAYER;
-    if (regionId === st.region?.id && st.host) {
+    // Only while the loaded map is the chosen place: just after switching place the old region and host linger until App swaps them.
+    if (regionId === st.region?.id && st.region.id === st.regionId && st.host) {
       set({ ...FRESH_UI, me });
       st.map?.setSelected(null);
       st.map?.setPlacement(null);
