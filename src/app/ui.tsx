@@ -1,5 +1,5 @@
 // Small shared UI bits.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { animalAsset, assetSize, assetUrl, buildingAsset, cropAsset, machineAsset } from '../assets';
 import type { BuildingType, CropId, MachineType, Species } from '../sim/data';
 import { formatMoney } from '../sim/economy';
@@ -134,11 +134,13 @@ export function ShopTile(props: {
   /** Shown in place of the plain price. */
   priceLabel?: ReactNode;
   disabled?: boolean;
+  /** Why it can't be had right now ("Shed full…"), shown in place of the price while `disabled`. */
+  note?: string | null;
   on?: boolean;
   badge?: ReactNode;
   onClick: () => void;
 }) {
-  const { art, name, description, lockedBy, price, priceLabel, disabled, on, badge, onClick } = props;
+  const { art, name, description, lockedBy, price, priceLabel, disabled, note, on, badge, onClick } = props;
   const short = useCantAfford(price);
   if (lockedBy) {
     return (
@@ -151,12 +153,84 @@ export function ShopTile(props: {
     );
   }
   return (
-    <button className={`tile ${on ? 'on' : ''}`} disabled={disabled || short} onClick={onClick}>
+    <button className={`tile ${on ? 'on' : ''}`} disabled={disabled || short} title={disabled && note ? note : undefined} onClick={onClick}>
       {art}
       <strong>{name}</strong>
       <span className="muted small">{description}</span>
-      <span className="price">{priceLabel ?? (price ? formatMoney(price) : 'Free')}</span>
+      {disabled && note ? <span className="tile-note">{note}</span> : <span className="price">{priceLabel ?? (price ? formatMoney(price) : 'Free')}</span>}
       {badge}
+    </button>
+  );
+}
+
+/** The two halves of a shop pane: what the farm has, and what it can buy. */
+export type ShopTab = 'yours' | 'buy';
+
+/** Which half of a shop pane shows: what the farm owns comes first, once it owns anything. */
+export function useShopTab(owned: number) {
+  return useState<ShopTab>(owned > 0 ? 'yours' : 'buy');
+}
+
+/**
+ * The top of a shop pane: a summary line that always shows, then tabs for "Your machines · 3"
+ * and "Buy". The count lights up for a moment when something new arrives.
+ */
+export function ShopTabs({ tab, onTab, yours, owned, summary }: { tab: ShopTab; onTab: (t: ShopTab) => void; yours: string; owned: number; summary?: ReactNode }) {
+  const grew = useGrew(owned);
+  return (
+    <>
+      {summary && <p className="shop-summary small">{summary}</p>}
+      <div className="tabs">
+        <button className={`tab ${tab === 'yours' ? 'on' : ''}`} onClick={() => onTab('yours')}>
+          {yours} <span className={`tab-count ${grew ? 'fresh' : ''}`}>{owned}</span>
+        </button>
+        <button className={`tab ${tab === 'buy' ? 'on' : ''}`} onClick={() => onTab('buy')}>
+          Buy
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** True for a couple of seconds after `n` goes up. */
+function useGrew(n: number): boolean {
+  const last = useRef(n);
+  const [grew, setGrew] = useState(false);
+  useEffect(() => {
+    const up = n > last.current;
+    last.current = n;
+    if (!up) return;
+    setGrew(true);
+    const t = setTimeout(() => setGrew(false), 2500);
+    return () => clearTimeout(t);
+  }, [n]);
+  return grew;
+}
+
+/** Ids that weren't there when the list was last drawn, for a couple of seconds, so a new row stands out. */
+export function useFreshIds(ids: string[]): Set<string> {
+  const key = ids.join(',');
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    const now = key ? key.split(',') : [];
+    const before = seen.current;
+    seen.current = new Set(now);
+    const added = before ? now.filter((id) => !before.has(id)) : [];
+    if (!added.length) return;
+    setFresh(new Set(added));
+    const t = setTimeout(() => setFresh(new Set()), 2500);
+    return () => clearTimeout(t);
+  }, [key]);
+  return fresh;
+}
+
+/** A small link that selects a field and flies the map there, keeping the pane open. */
+export function ShowOnMap({ fieldId }: { fieldId: string | null | undefined }) {
+  if (!fieldId) return null;
+  return (
+    <button className="link show-link" title="Show on the map" onClick={() => useStore.getState().selectField(fieldId, true)}>
+      Show
     </button>
   );
 }
