@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
 import { landPrice, formatMoney, startBudget } from '../sim/economy';
 import { DIFFICULTY, ECONOMY, type Difficulty } from '../sim/data';
-import { AUTOSAVE, importSave, listSaves, loadGame, opensOnThisMap, type SaveMeta } from '../save/persistence';
+import { AUTOSAVE, CANT_OPEN, cantOpen, importSave, listSaves, loadGame, opensOnThisMap, type SaveMeta } from '../save/persistence';
 import { formatShortDate } from '../sim/calendar';
 import { REGIONS } from '../geo/regions';
 import { useStore } from './store';
@@ -69,7 +69,7 @@ function Brand() {
 
 /** The title menu: carry on, start afresh or open a saved farm. */
 function Menu({ onNew }: { onNew: () => void }) {
-  const ready = useStore((s) => !!s.region && !!s.host);
+  const ready = useStore((s) => s.region?.id === s.regionId && !!s.host);
   const regionId = useStore((s) => s.regionId);
   const [saves, setSaves] = useState<SaveMeta[] | null>(null);
 
@@ -90,7 +90,7 @@ function Menu({ onNew }: { onNew: () => void }) {
     }
   };
 
-  // Saves from before the round maps can't be opened, so there is nothing to continue.
+  // A save this version can't open (older map, newer game) is listed but not offered to continue.
   const auto = saves?.find((s) => s.slot === AUTOSAVE && opensOnThisMap(s));
   const named = saves?.filter((s) => s.slot !== AUTOSAVE) ?? [];
   return (
@@ -118,7 +118,7 @@ function Menu({ onNew }: { onNew: () => void }) {
             <button key={s.slot} className="start-save" disabled={!ready || !opensOnThisMap(s)} onClick={() => load(s.slot)}>
               <strong>{s.slot}</strong>
               <span className="muted small">
-                {placeName(s)} · {opensOnThisMap(s) ? `${formatShortDate(s.hour)} · ${formatMoney(s.money)}` : 'made on an older map'}
+                {placeName(s)} · {opensOnThisMap(s) ? `${formatShortDate(s.hour)} · ${formatMoney(s.money)}` : CANT_OPEN[cantOpen(s.version)!].short}
               </span>
             </button>
           ))}
@@ -139,6 +139,8 @@ function Menu({ onNew }: { onNew: () => void }) {
 function NewFarm({ setup, onChange, onBack }: { setup: Setup; onChange: (s: Setup) => void; onBack: () => void }) {
   const regionId = useStore((s) => s.regionId);
   const ready = useStore((s) => s.region?.id === s.regionId && !!s.host);
+  // One new game per click: a second click while the host opens the first would replace it with another seed.
+  const [starting, setStarting] = useState(false);
   const { difficulty, rivals, target } = setup;
   const set = (patch: Partial<Setup>) => onChange({ ...setup, ...patch });
 
@@ -189,7 +191,14 @@ function NewFarm({ setup, onChange, onBack }: { setup: Setup; onChange: (s: Setu
         <p className="muted small">
           You begin in spring with {formatMoney(startBudget())} for your first field: savings and a start loan.
         </p>
-        <button className="btn primary big" disabled={!ready} onClick={() => void useStore.getState().newGame(difficulty)}>
+        <button
+          className="btn primary big"
+          disabled={!ready || starting}
+          onClick={() => {
+            setStarting(true);
+            void useStore.getState().newGame(difficulty).finally(() => setStarting(false));
+          }}
+        >
           {ready ? 'Choose your home field →' : `Loading ${REGIONS[regionId]?.name ?? regionId}…`}
         </button>
       </footer>

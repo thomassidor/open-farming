@@ -32,7 +32,24 @@ export function deserialize(json: string): GameState {
 
 /** The first version on the round maps. Older saves name fields of the old square maps, which are gone. */
 export const FIRST_ROUND_MAP_VERSION = 17;
-const OLDER_MAP = 'This farm was made on an older map of the area and can no longer be opened.';
+
+/** Why a save can't be opened, as the start screen and the saves panel say it, and as `restore` throws it. */
+export const CANT_OPEN = {
+  olderMap: { short: 'made on an older map', error: 'This farm was made on an older map of the area and can no longer be opened.' },
+  newerGame: { short: 'made by a newer version', error: 'This save was made by a newer version of the game.' },
+} as const;
+
+/**
+ * Why a save written in `version` can't be opened, or null if it can. Shared by `restore` and the
+ * save lists, so a listed save is offered exactly when it will open. Saves without a version are
+ * from before the round maps.
+ */
+export function cantOpen(version: number | undefined): keyof typeof CANT_OPEN | null {
+  const v = version ?? 1;
+  if (v > SAVE_VERSION) return 'newerGame';
+  if (v < FIRST_ROUND_MAP_VERSION) return 'olderMap';
+  return null;
+}
 
 /**
  * Check that a stored game is one this version can open, and bring it up to date. Throws a
@@ -41,18 +58,18 @@ const OLDER_MAP = 'This farm was made on an older map of the area and can no lon
 export function restore(raw: unknown): GameState {
   const s = raw as Legacy;
   if (!s || typeof s !== 'object') throw new Error('Not a valid save file.');
-  if (s.version > SAVE_VERSION) throw new Error('This save was made by a newer version of the game.');
+  if (cantOpen(s.version) === 'newerGame') throw new Error(CANT_OPEN.newerGame.error);
   // Before version 16 the game was one farm's state at the top level; since, it is { world, farms }.
   const split = !!s.world && typeof s.world.hour === 'number' && !!s.farms && typeof s.farms === 'object';
   const flat = typeof s.hour === 'number' && !!s.fields;
   if (!split && !flat) throw new Error('Not a valid save file.');
-  if (flat || (s.version ?? 1) < FIRST_ROUND_MAP_VERSION) throw new Error(OLDER_MAP);
+  if (flat || cantOpen(s.version)) throw new Error(CANT_OPEN.olderMap.error);
   return migrate(s);
 }
 
-/** Whether a listed save can be opened: saves from before the round maps can't. */
+/** Whether a listed save can be opened here. */
 export function opensOnThisMap(meta: SaveMeta): boolean {
-  return (meta.version ?? 0) >= FIRST_ROUND_MAP_VERSION;
+  return !cantOpen(meta.version);
 }
 
 /** A save as it was written, of any version; migration steps work on plain values, so this is loosely typed on purpose. */
@@ -61,18 +78,13 @@ type Legacy = Record<string, any>;
 /**
  * Upgrade saves in place as the format evolves. Each step only fills in what its version added,
  * from plain values (`if (s.version < 18) { …; s.version = 18; }`); anything that needs the game's
- * rules on a complete, current state runs once at the end (see `backfill`). The steps for
- * versions 1–16 went with the square maps (see git history).
+ * rules on a complete, current state goes at the end. The steps for versions 1–16 went with the
+ * square maps (see git history).
  */
 function migrate(s: Legacy): GameState {
-  backfill(s as GameState);
-  return s as GameState;
-}
-
-/** What needs the current rules on the fully upgraded save. */
-function backfill(s: GameState) {
   // Commodities added in any version start empty.
-  fillCommodities(s);
+  fillCommodities(s as GameState);
+  return s as GameState;
 }
 
 /**

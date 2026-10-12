@@ -35,6 +35,12 @@ describe('save', () => {
     expect(opensOnThisMap({ ...meta, version: FIRST_ROUND_MAP_VERSION - 1 })).toBe(false);
     expect(opensOnThisMap({ ...meta, version: SAVE_VERSION })).toBe(true);
   });
+
+  it('lists a save from a newer version as one it can’t open, as restore refuses it', () => {
+    const meta = { slot: 'x', savedAt: 0, hour: 0, money: 0, fields: 1, version: SAVE_VERSION + 1 };
+    expect(opensOnThisMap(meta)).toBe(false);
+    expect(() => restore({ ...JSON.parse(serialize(farm(5))), version: SAVE_VERSION + 1 })).toThrow(/newer version/);
+  });
 });
 
 /** A frozen save file from `fixtures/`, as the player's disk would hold it. */
