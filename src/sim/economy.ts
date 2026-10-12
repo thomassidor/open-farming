@@ -1,4 +1,4 @@
-import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CROPS, ECO_BONUS_PER_HA, ECONOMY, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, type Commodity, type Species } from './data';
+import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type JobKind, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
 import { log, type FieldState, type GameState, type Machine } from './state';
@@ -173,6 +173,14 @@ export function repairCost(m: Machine): number {
   return Math.round(MACHINES[m.type].price * (1 - m.condition) * REPAIR_SHARE);
 }
 
+// ---------- contractors ----------
+
+/** What a contractor charges per hectare for a job; lifting roots costs more than combining. */
+export function contractorPerHa(kind: JobKind, crop?: CropId | null): number {
+  const machine = implementFor(kind, kind === 'harvest' ? crop ?? undefined : undefined);
+  return machine === 'potatoHarvester' ? CONTRACTOR_POTATO_HARVEST_PER_HA : CONTRACTOR_PER_HA[kind];
+}
+
 // ---------- land ----------
 
 export function landPrice(ha: number, soil: number): number {
@@ -187,8 +195,14 @@ export function fenceCost(perimeterM: number): number {
   return Math.round(perimeterM * ECONOMY.fencePerMetre);
 }
 
+/** What the player's own land is worth. */
 export function landValue(s: GameState): number {
-  return Object.values(s.fields)
+  return ownedLandValue(s.fields);
+}
+
+/** What the owned fields among these are worth (leased land isn't yours to count). */
+export function ownedLandValue(fields: Record<string, FieldState>): number {
+  return Object.values(fields)
     .filter((f) => f.tenure === 'owned')
     .reduce((a, f) => a + f.value, 0);
 }
@@ -212,18 +226,34 @@ export function startLoanInstalment(startLoanLeft: number, loan: number): number
   return Math.min(startLoanLeft, loan, ECONOMY.startLoan / (ECONOMY.startLoanYears * 12));
 }
 
-/** Monthly bills: lease and loan interest. */
-export function monthlyBills(s: GameState) {
-  const lease = Object.values(s.fields)
+/** A month's charges on a farm: lease on its leased fields, loan interest, and the start-loan instalment. */
+export interface MonthlyCharges {
+  lease: number;
+  interest: number;
+  instalment: number;
+}
+
+/** What a farm owes this month. The player and the neighbours pay by the same rules. */
+export function monthlyCharges(fields: Record<string, FieldState>, loan: number, startLoanLeft: number): MonthlyCharges {
+  const lease = Object.values(fields)
     .filter((f) => f.tenure === 'leased')
     .reduce((a, f) => a + annualLease(f.value) / 12, 0);
+  return { lease, interest: (loan * ECONOMY.loanInterest) / 12, instalment: startLoanInstalment(startLoanLeft, loan) };
+}
+
+/** Pay `amount` off a loan. Paying early goes off the start loan first, so its instalments end sooner. */
+export function reduceLoan(debtor: { loan: number; startLoanLeft: number }, amount: number) {
+  debtor.loan -= amount;
+  debtor.startLoanLeft = Math.max(0, debtor.startLoanLeft - amount);
+}
+
+/** Monthly bills: lease and loan interest. */
+export function monthlyBills(s: GameState) {
+  const { lease, interest, instalment: due } = monthlyCharges(s.fields, s.loan, s.startLoanLeft);
   if (lease > 0) addMoney(s, -lease, 'Lease');
-  const interest = (s.loan * ECONOMY.loanInterest) / 12;
   if (interest > 0) addMoney(s, -interest, 'Interest');
-  const due = startLoanInstalment(s.startLoanLeft, s.loan);
   if (due > 0) {
-    s.loan -= due;
-    s.startLoanLeft -= due;
+    reduceLoan(s, due);
     addMoney(s, -due, 'Loan');
     if (s.startLoanLeft < 1) {
       s.startLoanLeft = 0;
