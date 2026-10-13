@@ -10,6 +10,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-10-13',
     changes: [
+      'Diesel: your own machines run on the diesel in your yard tank. Fill it up in the Machinery panel when the price is low; if it runs dry, the rest is bought on the spot for more. Learn Fuel store in the farm book to build a 10,000 L diesel tank.',
       'Troughs run dry after about three weeks: refill them with a water tank, or drill a well (new in the farm book) to keep them full. Ponds can no longer be dug.',
       'Animals out in the fields eat feed you cart out to them with a trailer when the grass is short, and pigs and hens all year. Sign a feed contract (new in the farm book) to have a merchant do it for you.',
       'Machines work the fields at their own working speed and width, slower than they drive on the roads, and hitch up in the yard before setting off. Most field work takes a little longer.',

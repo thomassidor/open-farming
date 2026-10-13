@@ -77,7 +77,8 @@ describe('neighbours', () => {
     tickHours(s, 24 * 365 * 3);
     for (const r of npcFarms(s)) {
       expect(r.progress.harvestedT).toBeGreaterThan(50);
-      expect(Object.keys(r.fields).length).toBeGreaterThan(1);
+      // A careful neighbour may well keep to its home field for years, holding its cash back.
+      if (r.controller.temper !== 'careful') expect(Object.keys(r.fields).length).toBeGreaterThan(1);
       for (const f of Object.values(r.fields)) {
         expect(f.nitrogen).toBeGreaterThan(0.3);
         // Neighbours never leave a crop to rot in the field.

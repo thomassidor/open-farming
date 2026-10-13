@@ -1,6 +1,7 @@
 // Player actions. Each returns an error message, or null on success. Everything but the land
 // commands works on one farm, `(w, farm)`; the computer neighbours use the land commands too.
 import { BUILDINGS, COMMODITIES, ECONOMY, FEED, MACHINES, ORGANIC, SPECIES, type BuildingType, type WingSide, type Commodity, type CropId, type MachineType, type Species } from './data';
+import { fuelCapacity } from './fuel';
 import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
 import { serviceCost, type Pose } from './farmstead';
@@ -216,6 +217,11 @@ export function placeBuilding(
   // A new trough is filled from the yard tap when it's put up.
   farm.buildings.push({ id: nextId(farm, 'b'), type, fieldId, lon, lat, rotation, ...(type === 'farmhouse' && slots ? { slots } : {}), ...(def.lasts ? { fill: 1 } : {}) });
   log(w, farm, def.kind === 'water' ? `${WATER_BUILT[type] ?? 'Put up a water trough'} for the animals.` : `Built a ${def.name.toLowerCase()}.`, 'good', def.kind === 'water' ? fieldId : undefined);
+  // The farmhouse comes with its yard tank full, so the first ploughing needn't buy diesel on the spot.
+  if (type === 'farmhouse') {
+    farm.fuel = Math.max(farm.fuel, def.fuel ?? 0);
+    log(w, farm, `The yard tank holds ${farm.fuel.toLocaleString('da-DK')} L of diesel for your machines.`);
+  }
   return null;
 }
 
@@ -231,6 +237,7 @@ export function demolishBuilding(w: World, farm: Farm, id: string): string | nul
   if (def.water && waterCapacity(farm, b.fieldId) - def.water < animalUnits(grazersOn(farm, b.fieldId)) - 1e-9) return 'The animals on this field need it: move some of them first.';
   if (farm.machines.length > machineSlots(farm) - def.machineSlots) return 'Sell some machines first — they would have nowhere to go.';
   if (storageUsed(farm) > storageCapacity(farm) - def.storage + 1e-6) return 'Sell some produce first — it would have nowhere to go.';
+  if (def.fuel && farm.fuel > fuelCapacity(farm) - def.fuel + 1e-6) return `Use some diesel first: the other tanks hold only ${(fuelCapacity(farm) - def.fuel).toLocaleString('da-DK')} L.`;
   farm.buildings = farm.buildings.filter((x) => x.id !== id);
   addMoney(w, farm, BUILDINGS[b.type].price * ECONOMY.demolishRefund, 'Buildings');
   log(w, farm, def.kind === 'water' ? `${WATER_REMOVED[b.type] ?? 'Took away a water trough'}.` : `Demolished a ${def.name.toLowerCase()}.`);

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { SAVE_VERSION } from '../sim/state';
+import { fuelCapacity } from '../sim/fuel';
 import { startJob } from '../sim/jobs';
 import { tickHours } from '../sim/tick';
 import { FIRST_ROUND_MAP_VERSION, deserialize, opensOnThisMap, restore, serialize } from './persistence';
@@ -63,6 +64,11 @@ describe('frozen old saves', () => {
     expect(s.farms.p1.log.at(-1)!.msg).toMatch(/need water/);
     // Version 22: the Farm stats record starts empty.
     expect(s.farms.p1.stats).toEqual({ years: {}, monthly: [] });
+    // Version 24: diesel. The farm's tanks start full, and the price where it began.
+    expect(s.world.fuelDrift).toBe(1);
+    expect(s.world.fuelHistory).toEqual([]);
+    expect(s.farms.p1.fuel).toBe(fuelCapacity(s.farms.p1));
+    expect(s.farms.p1.fuel).toBeGreaterThan(0);
     refreshFieldFacts(s, (id) => (id === 'f2' ? { id, ha: 5, soil: 0.6, perimeterM: 900, realCrop: 'Græs', water: true } : undefined));
     expect(s.farms.p1.fields.f2.naturalWater).toBe(true);
     tickHours(s, 24 * 30);

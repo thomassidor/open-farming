@@ -32,13 +32,14 @@ import { fieldLabel } from './query';
 import { farmRand } from './rng';
 import { inputPerHa, jobBlocker, jobStint, manureNeeded, missingCrew, quoteJob } from './work';
 import { loadFeed, loadTonnes, refillTroughs, unloadFeed } from './provisions';
+import { burnFuel } from './fuel';
 import { log, nextId, tuning, type Farm, type Job, type JobOpts, type QueuedJob, type Trip, type World } from './state';
 
 /** The ledger category for what was bought for a job. */
 function inputCategory(kind: JobKind, opts: JobOpts): LedgerCategory {
   if (kind === 'spray') return 'Crop protection';
   if (kind === 'spread') return opts.source === 'lime' ? 'Lime' : 'Fertiliser';
-  return 'Seed & fuel';
+  return 'Seed';
 }
 
 /** "malting barley", "bread wheat", or the plain grade name. */
@@ -112,10 +113,15 @@ export function startJob(
   if (source === 'manure') farm.manure = Math.max(0, farm.manure - manureNeeded(farm, f)); // loaded up now, so it can't be promised twice
   // Feed is loaded now, from storage or bought (paid in `loadFeed`), so it can't be promised twice.
   if (q.feed) farm.jobs[id].load = loadFeed(w, farm, q.feed);
-  const bought = q.feed ? q.feed.cost : kind === 'sow' ? 0 : inputPerHa(kind, crop, opts) * effectiveHa(farm, f);
+  // Seed, fertiliser, lime or spray are bought either way; a contractor's charge covers their own diesel.
+  const bought = q.feed ? q.feed.cost : inputPerHa(kind, crop, opts) * effectiveHa(farm, f);
   if (bought > 0 && !q.feed) addMoney(w, farm, -bought, inputCategory(kind, opts));
-  addMoney(w, farm, -(q.cost - bought), contractor ? 'Contractors' : kind === 'sow' ? 'Seed & fuel' : 'Fuel');
+  const rest = q.cost - bought - (q.fuel?.cost ?? 0);
+  if (contractor) addMoney(w, farm, -rest, 'Contractors');
+  else if (Math.abs(rest) > 1e-9) addMoney(w, farm, -rest, q.feed ? 'Feed' : inputCategory(kind, opts)); // rounding
   log(w, farm, `${JOB_LABEL[kind]}ing ordered${contractor ? ' from a contractor' : ''}.`, 'info', isDelivery(kind) ? fieldId : undefined);
+  // The machines are filled up from the tank, and what it lacks is bought on the spot.
+  if (q.fuel) burnFuel(w, farm, q.fuel, fieldId);
   farm.flags[`job_${kind}`] = true;
   // The same work waiting in the queue has just been done another way.
   if (farm.queue) farm.queue = farm.queue.filter((q) => !(q.fieldId === fieldId && q.kind === kind));

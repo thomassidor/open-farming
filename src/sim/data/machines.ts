@@ -121,8 +121,6 @@ export const CONTRACTOR_PER_HA: Record<Exclude<JobKind, DeliveryKind>, number> =
   weed: 250,
 };
 export const CONTRACTOR_POTATO_HARVEST_PER_HA = 3000;
-/** Own machines: fuel per hectare (wear is paid in repairs). */
-export const OWN_COST_PER_HA = 100;
 /**
  * Driving machines out to a field: hitching up, then the road. The road speed is in game terms,
  * well below a real tractor's so the trip can be watched, but above every working speed.
@@ -137,5 +135,3 @@ export const DELIVERY: Record<DeliveryKind, { hours: number; perUnit: number; co
   water: { hours: 0.5, perUnit: 0.2, contractor: 800 },
   feed: { hours: 0.5, perUnit: 0.25, contractor: 1_000 },
 };
-/** Own machines: fuel for a delivery trip. */
-export const OWN_COST_PER_TRIP = 150;

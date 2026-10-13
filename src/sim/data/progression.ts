@@ -35,7 +35,8 @@ export type NodeId =
   | 'farmOffice'
   | 'shelterbelts'
   | 'waterSupply'
-  | 'feedContract';
+  | 'feedContract'
+  | 'fuelStore';
 
 /** What a node's badge shows: an asset of something it unlocks, or a symbol for a perk. */
 export type NodeArt = { kind: UnlockKind; id: string } | { kind: 'symbol'; symbol: string };
@@ -152,6 +153,18 @@ export const TREE: Record<NodeId, NodeDef> = {
     text: 'A grain silo keeps 900 t, so you can wait for a good price.',
     buildings: ['silo'],
     art: { kind: 'building', id: 'silo' },
+  },
+  fuelStore: {
+    id: 'fuelStore',
+    name: 'Fuel store',
+    branch: 'machinery',
+    cost: 2,
+    requires: ['grainStorage'],
+    x: 3,
+    y: 4,
+    text: 'A big diesel tank in the yard: buy fuel by the tanker when it’s cheap, and never pay the pump price in a busy week.',
+    buildings: ['fuelTank'],
+    art: { kind: 'building', id: 'fuelTank' },
   },
   bigMachinery: {
     id: 'bigMachinery',

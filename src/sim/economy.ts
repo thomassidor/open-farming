@@ -1,4 +1,4 @@
-import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, HEDGE, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type DeliveryKind, type JobKind, type LedgerCategory, type Species } from './data';
+import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, FUEL, HEDGE, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type DeliveryKind, type JobKind, type LedgerCategory, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
 import { log, type Farm, type FieldState, type Machine, type World } from './state';
@@ -46,6 +46,16 @@ export function price(w: World, c: Commodity): number {
   return Math.round(COMMODITIES[c].basePrice * seasonal(m) * w.priceDrift[c]);
 }
 
+/** Diesel's seasonal factor: dearest in May, when every farm is out on the fields, cheapest in November. */
+export function fuelSeasonal(month: number): number {
+  return 1 + FUEL.seasonal * Math.cos(((month - 5) / 12) * 2 * Math.PI);
+}
+
+/** Today's diesel price, kr per litre (to the øre). */
+export function fuelPrice(w: World): number {
+  return Math.round(FUEL.basePrice * fuelSeasonal(toDate(w.hour).month) * w.fuelDrift * 100) / 100;
+}
+
 export type OrganicStatus = 'none' | 'converting' | 'certified';
 
 /** Where the farm is on the way to organic certification. */
@@ -75,6 +85,8 @@ export function samplePrices(w: World) {
     w.priceHistory[c].push(price(w, c));
     if (w.priceHistory[c].length > 52) w.priceHistory[c].shift();
   }
+  w.fuelHistory.push(fuelPrice(w));
+  if (w.fuelHistory.length > 52) w.fuelHistory.shift();
 }
 
 /** The EU area payment due on 1 December: per hectare farmed, plus the eco bonus for green cover and shelterbelts. */
@@ -111,12 +123,13 @@ export const DRIFT_MAX = 1.25;
 
 /** Daily gentle random walk, pulled back towards 1. */
 export function updateMarket(w: World) {
-  const step = (v: number) => {
-    const next = v + randn(w) * 0.012 + (1 - v) * 0.02;
+  const step = (v: number, size = 0.012) => {
+    const next = v + randn(w) * size + (1 - v) * 0.02;
     return Math.min(DRIFT_MAX, Math.max(DRIFT_MIN, next));
   };
   for (const c of Object.keys(w.priceDrift) as Commodity[]) w.priceDrift[c] = step(w.priceDrift[c]);
   w.livestockDrift = step(w.livestockDrift);
+  w.fuelDrift = step(w.fuelDrift, FUEL.volatility);
 }
 
 // ---------- storage ----------

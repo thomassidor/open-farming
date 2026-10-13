@@ -1,5 +1,6 @@
 import { get, set, del, keys } from 'idb-keyval';
 import { PLAYER, SAVE_VERSION, fillCommodities, type GameState } from '../sim/state';
+import { BUILDINGS, type BuildingType } from '../sim/data';
 
 const PREFIX = 'of.save.';
 export const AUTOSAVE = 'auto';
@@ -120,6 +121,16 @@ function migrate(s: Legacy): GameState {
     // Version 23: troughs run dry (`Building.fill`, unset counts as full), feed carted out to the
     // fields (`FieldState.feed`, `Job.load`) and the feed contract (`Farm.feedDeal`). All optional.
     s.version = 23;
+  }
+  if (s.version < 24) {
+    // Version 24: diesel kept in the farm's tanks (`Farm.fuel`) and its price (`World.fuelDrift`,
+    // `World.fuelHistory`). Older games start with their tanks full, so nobody is caught short.
+    s.world.fuelDrift ??= 1;
+    s.world.fuelHistory ??= [];
+    for (const farm of Object.values(s.farms) as Legacy[]) {
+      farm.fuel ??= (farm.buildings as { type: BuildingType }[]).reduce((a, b) => a + (BUILDINGS[b.type]?.fuel ?? 0), 0);
+    }
+    s.version = 24;
   }
   // Commodities added in any version start empty.
   fillCommodities(s as GameState);

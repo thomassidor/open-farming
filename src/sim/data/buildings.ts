@@ -14,7 +14,8 @@ export type BuildingType =
   | 'workshop'
   | 'farmShop'
   | 'farmhand'
-  | 'well';
+  | 'well'
+  | 'fuelTank';
 
 /**
  * What a building is: a real `building` (lit at night, listed in the Build panel); a `wing` of the
@@ -50,6 +51,8 @@ export interface BuildingDef {
   lasts?: number;
   /** A well: keeps the troughs on its field full. */
   supplies?: boolean;
+  /** Litres of diesel its tank holds (see `fuel.ts`). */
+  fuel?: number;
   /** No longer built; ones already standing keep working. */
   retired?: boolean;
   roof: string;
@@ -60,7 +63,7 @@ export interface BuildingDef {
 export const WING_SIZE: [number, number] = [34, 10];
 
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
-  farmhouse: { type: 'farmhouse', kind: 'building', name: 'Farmhouse', price: 0, size: [22, 12], storage: 120, houses: 0, machineSlots: 3, manureStore: 50, roof: '#b5503c', description: 'Your home. Small yard storage and room for 3 machines.' },
+  farmhouse: { type: 'farmhouse', kind: 'building', name: 'Farmhouse', price: 0, size: [22, 12], storage: 120, houses: 0, machineSlots: 3, manureStore: 50, fuel: 1_500, roof: '#b5503c', description: 'Your home. Small yard storage, room for 3 machines and a 1,500 L diesel tank.' },
   barn: { type: 'barn', kind: 'building', name: 'Barn', price: 280_000, size: [34, 20], storage: 450, houses: 120, machineSlots: 0, manureStore: 150, roof: '#8a3b2e', description: '+450 t storage. Can winter-house up to 120 sheep.' },
   silo: { type: 'silo', kind: 'building', name: 'Grain silo', price: 210_000, size: [14, 14], storage: 900, houses: 0, machineSlots: 0, manureStore: 0, roof: '#c9ccd1', description: '+900 t storage.' },
   machineShed: { type: 'machineShed', kind: 'building', name: 'Machine shed', price: 160_000, size: [30, 16], storage: 0, houses: 0, machineSlots: 6, manureStore: 0, roof: '#6d7a85', description: 'Room for 6 more machines.' },
@@ -73,6 +76,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   farmShop: { type: 'farmShop', kind: 'wing', name: 'Farm shop', price: 140_000, size: WING_SIZE, storage: 0, houses: 0, machineSlots: 0, manureStore: 0, roof: '#b86a3c', description: 'Sell eggs, honey and potatoes at the gate, for more than the packer or the merchant pays.' },
   farmhand: { type: 'farmhand', kind: 'wing', name: "Farmhand's flat", price: 220_000, size: WING_SIZE, storage: 0, houses: 0, machineSlots: 0, manureStore: 0, roof: '#9b4b3a', description: 'A farmhand lives in: your own machines work two hours longer each day, for a monthly wage.' },
   pond: { type: 'pond', kind: 'water', name: 'Dug pond', price: 60_000, size: [20, 14], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, water: 150, movable: false, retired: true, roof: '#3f6f86', description: 'Water for 150 cows on its field, and room for frogs and dragonflies.' },
+  fuelTank: { type: 'fuelTank', kind: 'building', name: 'Diesel tank', price: 60_000, size: [9, 4], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, fuel: 10_000, roof: '#7f9a7a', description: '+10,000 L of diesel. Fill up when the price is low.' },
   well: { type: 'well', kind: 'water', name: 'Well', price: 45_000, size: [3, 3], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, water: 0, supplies: true, movable: false, roof: '#6f7f86', description: 'A drilled well and pump that keep the troughs on its field full. Fine on leased land too.' },
 };
 
