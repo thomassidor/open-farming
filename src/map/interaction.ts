@@ -25,7 +25,7 @@ export interface MapCallbacks {
   onPlaceError(msg: string): void;
   /** A spot inside their field was chosen for the beehives being set down (`apply` checks it again). */
   onPlaceHives(lon: number, lat: number): void;
-  /** A map icon was clicked (a machine, animal, waiting badge or yard sign), or null for empty ground. */
+  /** A map icon was clicked (a machine, animal, waiting badge, field sign or yard sign), or null for empty ground. */
   onPick(pick: MapPick | null, at: [number, number]): void;
 }
 
@@ -44,14 +44,15 @@ const HIVE_GHOST_PX = 5;
 export type MapPick =
   | { pick: 'yard'; index: number }
   | { pick: 'waiting'; jobId: string }
+  | { pick: 'sign'; fieldId: string }
   | { pick: 'machine'; jobId: string; contractor: boolean; home: boolean }
   | { pick: 'herd'; herdId: string }
   | { pick: 'building'; buildingId: string };
 
 /** Which icon wins when several are under the pointer: markers first, then machines over animals, then buildings and yards underneath. */
-const PICK_RANK: MapPick['pick'][] = ['waiting', 'machine', 'herd', 'building', 'yard'];
+const PICK_RANK: MapPick['pick'][] = ['waiting', 'sign', 'machine', 'herd', 'building', 'yard'];
 /** Icon layers that answer clicks, besides the machines and animals (`pickSprites`). */
-const PICKABLE = ['markers', 'yards', 'buildings'];
+const PICKABLE = ['markers', 'signs', 'yards', 'buildings'];
 /** Pixels of slack around an icon, so small machines are easy to hit. */
 const PICK_SLACK = 7;
 
@@ -64,6 +65,8 @@ function toPick(p: Record<string, any>): MapPick {
       return { pick: 'yard', index: Number(p.index) };
     case 'waiting':
       return { pick: 'waiting', jobId: String(p.jobId) };
+    case 'sign':
+      return { pick: 'sign', fieldId: String(p.fieldId) };
     case 'machine':
       return { pick: 'machine', jobId: String(p.jobId), contractor: p.contractor === true || p.contractor === 'true', home: p.home === true || p.home === 'true' };
     case 'building':

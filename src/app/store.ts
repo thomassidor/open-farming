@@ -95,6 +95,8 @@ interface Store {
   dayNight: boolean;
   /** Seasons on the map: the land is graded through the year, with snow in winter. Remembered per browser. */
   seasons: boolean;
+  /** Signs on the map for what fields need: `work` (harvest, sow, mow, plough) and `care` (crop care, fertility, animals). Remembered per browser. */
+  fieldSigns: FieldSignPrefs;
   celebration: Celebration | null;
   /** The encyclopedia page last opened; it opens there again. */
   encyclopediaEntry: EntryRef;
@@ -124,6 +126,7 @@ interface Store {
   openEncyclopedia(entry?: EntryRef): void;
   toggleDayNight(): void;
   toggleSeasons(): void;
+  setFieldSigns(group: keyof FieldSignPrefs, on: boolean): void;
   /** Development builds only: turn dev mode on or off. Off doesn't forget what was learned. */
   setDevMode(on: boolean): void;
   /** Show (or add to) the celebration card, pausing the game. */
@@ -205,6 +208,22 @@ function storedSeasons(): boolean {
   }
 }
 
+/** Which field signs the map shows. */
+export interface FieldSignPrefs {
+  work: boolean;
+  care: boolean;
+}
+
+const SIGNS_KEY = 'open-farming:field-signs';
+function storedFieldSigns(): FieldSignPrefs {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIGNS_KEY) ?? '{}');
+    return { work: v.work !== false, care: v.care !== false };
+  } catch {
+    return { work: true, care: true };
+  }
+}
+
 const DAYNIGHT_KEY = 'open-farming:daynight';
 function storedDayNight(): boolean {
   try {
@@ -235,6 +254,7 @@ export const useStore = create<Store>((set, get) => ({
   notices: [],
   dayNight: storedDayNight(),
   seasons: storedSeasons(),
+  fieldSigns: storedFieldSigns(),
   celebration: null,
   encyclopediaEntry: { kind: 'crop', id: 'winterWheat' },
   devMode: storedDevMode(),
@@ -323,6 +343,15 @@ export const useStore = create<Store>((set, get) => ({
       localStorage.setItem(SEASONS_KEY, seasons ? '1' : '0');
     } catch {
       // private mode or blocked storage: the toggle still works for this visit
+    }
+  },
+  setFieldSigns(group, on) {
+    const fieldSigns = { ...get().fieldSigns, [group]: on };
+    set({ fieldSigns });
+    try {
+      localStorage.setItem(SIGNS_KEY, JSON.stringify(fieldSigns));
+    } catch {
+      // private mode or blocked storage: the choice still holds for this visit
     }
   },
   setDevMode(on) {

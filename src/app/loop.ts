@@ -5,6 +5,8 @@ import { patternId } from '../assets/crops';
 import { pullGame, setHidden, useStore } from './store';
 import { SAVE_FAILED, hostSnapshot } from './saving';
 import type { Farm, FarmId, GameState, LogEntry } from '../sim/state';
+import { fieldSigns } from '../sim/advice';
+import type { FieldSignPrefs } from './store';
 
 /** Cheap fingerprint of everything that changes how the farms are drawn: `me`'s in full, the others' fields and buildings. */
 const hedgeStep = (f: { hedge: number | null }) => (f.hedge === null || f.hedge === undefined ? '' : Math.round(f.hedge * 10));
@@ -94,6 +96,8 @@ export function startLoop(): () => void {
   let lastMe = '';
   /** The game object last looked at; a new one means an update arrived. */
   let lastSeen: Readonly<GameState> | null = null;
+  /** The game and the sign choices the field signs were last worked out for. */
+  let signsFor: [Readonly<GameState> | null, FieldSignPrefs | null, string] = [null, null, ''];
   let raf = 0;
   /** Updates have arrived since the UI last re-rendered. */
   let dirty = false;
@@ -128,6 +132,10 @@ export function startLoop(): () => void {
         map.syncFarm(g, me);
         lastKey = key;
       }
+    }
+    if (signsFor[0] !== g || signsFor[1] !== st.fieldSigns || signsFor[2] !== me) {
+      signsFor = [g, st.fieldSigns, me];
+      map.setFieldSigns(farm, farm.homeFieldId ? signsOf(g.world, farm, st.fieldSigns) : []);
     }
     const [lon, lat] = st.region?.center ?? [11.9, 55.7];
     // Daylight while choosing a home field (the game begins at dawn), easing into the hour once it's chosen.
@@ -204,4 +212,14 @@ export function startLoop(): () => void {
     cancelAnimationFrame(raf);
     document.removeEventListener('visibilitychange', onHide);
   };
+}
+
+/** One sign per field: its most urgent need among the kinds the player has turned on. */
+function signsOf(w: GameState['world'], farm: Farm, prefs: FieldSignPrefs) {
+  const out: { fieldId: string; kind: ReturnType<typeof fieldSigns>[number]['kind'] }[] = [];
+  for (const f of Object.values(farm.fields)) {
+    const sign = fieldSigns(w, farm, f).find((x) => prefs[x.group]);
+    if (sign) out.push({ fieldId: f.id, kind: sign.kind });
+  }
+  return out;
 }

@@ -55,7 +55,10 @@ export function nextMoisture(m: number, w: Weather): number {
 
 /** Why field work of this kind can't go on in this weather, or null if it can. */
 export function weatherBlock(w: { kind: Weather; soilMoisture: number }, job: JobKind): 'storm' | 'snow' | 'rain' | 'wet' | null {
-  if (w.kind === 'storm' || w.kind === 'snow') return w.kind;
+  if (w.kind === 'storm') return 'storm';
+  // Water and feed go out to the animals whatever the weather, short of a storm.
+  if (job === 'water' || job === 'feed') return null;
+  if (w.kind === 'snow') return 'snow';
   const harvesting = job === 'harvest' || job === 'mow';
   // Spray washes off in the rain, so the sprayer waits for a dry day too.
   if ((harvesting || job === 'spray') && w.kind === 'rain') return 'rain';

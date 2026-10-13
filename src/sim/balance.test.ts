@@ -9,8 +9,28 @@ import { effectiveHa, soilFactor } from './crops';
 import { farmNetWorth, yearResult } from './finance';
 import { npcFarms, ownershipErrors, type Farm } from './state';
 import { inWindow, toDate } from './calendar';
-import { COMMODITIES, DIFFICULTY, HONEY, MACHINES, OWN_COST_PER_HA, REPAIR_SHARE, SPECIES, SPRAYS, CROPS, type CropId, type JobKind, type MachineType, type Species, PASTURE_AU_PER_HA } from './data';
-import { PASTURE, farm, fresh, grow, race, runUntil, waterField } from './testkit';
+import {
+  COMMODITIES,
+  DIFFICULTY,
+  HONEY,
+  LEVELS,
+  MACHINES,
+  haPerHour,
+  MILESTONE_SPECS,
+  OWN_COST_PER_HA,
+  REPAIR_SHARE,
+  SPECIES,
+  SPRAYS,
+  CROPS,
+  TREE,
+  type CropId,
+  type JobKind,
+  type MachineType,
+  type NodeId,
+  type Species,
+  PASTURE_AU_PER_HA,
+} from './data';
+import { PASTURE, farm, feedFields, fresh, grow, race, runUntil, waterField } from './testkit';
 
 describe('balance guards', () => {
   /** Everything a farm has earned from farming so far: its results, less support payments and goal grants. */
@@ -56,6 +76,7 @@ describe('balance guards', () => {
     expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
     waterField(s, 'f2');
+    feedFields(s);
     expect(buyAnimals(s.world, s.farms.p1, 'cow', 10, { kind: 'field', id: 'f2' })).toBeNull();
     tickHours(s, 24 * 365);
     let net = 0;
@@ -133,6 +154,33 @@ describe('balance guards', () => {
     expect(s.farms.p1.progress.level).toBeGreaterThanOrEqual(2);
   });
 
+  /** Know-how to learn a node and everything it needs, each once. */
+  function pathCost(id: NodeId, seen = new Set<NodeId>()): number {
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    return TREE[id].cost + TREE[id].requires.reduce((a, r) => a + pathCost(r, seen), 0);
+  }
+  const startPoints = fresh().farms.p1.progress.points;
+  const bookCost = (Object.keys(TREE) as NodeId[]).reduce((a, id) => a + TREE[id].cost, 0);
+
+  // Balance guard: the deepest nodes are late-game. Even a perfect first year (every 1-point milestone and
+  // all three goals) can't buy one.
+  it('keeps the top of the farm book out of reach in the first year', () => {
+    const firstYear = startPoints + MILESTONE_SPECS.filter((m) => m.points === 1).length + 3;
+    for (const id of ['organic', 'dairy', 'farmhand', 'farmOffice'] as NodeId[]) {
+      expect(pathCost(id), id).toBeGreaterThan(firstYear);
+    }
+  });
+
+  // Balance guard: the whole book is a goal for many years. Finishing it takes most of the late milestones,
+  // with about two goals met a year over nine years.
+  it('makes the whole farm book a long-term goal', () => {
+    const lifetime = startPoints + MILESTONE_SPECS.reduce((a, m) => a + m.points, 0) + 2 * 9;
+    expect(bookCost / lifetime).toBeGreaterThan(0.8);
+    expect(bookCost / lifetime).toBeLessThan(0.95);
+    expect(LEVELS.at(-1)!.at).toBeLessThanOrEqual(lifetime);
+  });
+
   it('gives each new crop a sensible margin against spring barley', () => {
     const barley = margin('springBarley', 0.7);
     expect(margin('winterRye', 0.7) / barley).toBeGreaterThan(0.8);
@@ -193,12 +241,12 @@ describe('balance guards', () => {
 
   it('owning machines pays back in six to ten years on a mid-sized farm', () => {
     /** Years for a set of machines to pay for itself against the contractor, wear repaired at the difficulty's rate. */
-    const payback = (set: MachineType[], jobs: [JobKind, MachineType][], ha: number, wearRate: number) => {
+    const payback = (set: MachineType[], jobs: [Exclude<JobKind, 'water' | 'feed'>, MachineType][], ha: number, wearRate: number) => {
       const tractor = MACHINES.tractorSmall;
       let saved = 0;
       for (const [kind, type] of jobs) {
         const m = MACHINES[type];
-        const hoursPerHa = 1 / (m.capacity * (m.needsTractor ? tractor.capacity : 1));
+        const hoursPerHa = 1 / haPerHour(m, m.needsTractor ? tractor.pull : 1);
         const wear = (m.price + (m.needsTractor ? tractor.price : 0)) * REPAIR_SHARE * wearRate * hoursPerHa;
         saved += contractorPerHa(kind) - OWN_COST_PER_HA - wear;
       }
@@ -244,6 +292,7 @@ describe('balance guards', () => {
     expect(buyField(s, s.farms.p1, PASTURE)).toBeNull();
     expect(buildFence(s.world, s.farms.p1, 'f2')).toBeNull();
     waterField(s, 'f2');
+    feedFields(s);
     expect(buyAnimals(s.world, s.farms.p1, 'hen', 200, { kind: 'field', id: 'f2' })).toBeNull();
     expect(buyAnimals(s.world, s.farms.p1, 'goat', 10, { kind: 'field', id: 'f2' })).toBeNull();
     expect(buyAnimals(s.world, s.farms.p1, 'bees', 10, { kind: 'field', id: 'f1' })).toBeNull(); // no fence needed
@@ -272,6 +321,7 @@ describe('balance guards', () => {
     expect(buyField(s, p, PASTURE)).toBeNull();
     expect(buildFence(s.world, p, 'f2')).toBeNull();
     waterField(s, 'f2', 400);
+    feedFields(s);
     let loc: { kind: 'field' | 'building'; id: string } = { kind: 'field', id: 'f2' };
     if (where === 'building') {
       const type = SPECIES[sp].housedIn!;

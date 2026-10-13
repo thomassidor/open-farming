@@ -2,13 +2,13 @@
 // choices, rotation notes, labels, and the Finance panel's bills.
 import { describe, expect, it } from 'vitest';
 import { buildFence, buyAnimals, buyField, leaseField, startFarm } from './commands';
-import { fieldReadiness, grazersText, pastureNotes, progressOf, recommendedSpray, rotationNote, sprayChoice, spreadChoice, spreadUsable, waitingReason } from './advice';
+import { fieldReadiness, fieldSigns, grazersText, pastureNotes, progressOf, recommendedSpray, rotationNote, sprayChoice, spreadChoice, spreadUsable, waitingReason } from './advice';
 import { grazersOn } from './animals';
 import { bills, monthlyCharges } from './economy';
 import { fertilityLabel, fieldName, herdLabel, jobWhat, limeLabel } from './labels';
 import { startJob } from './jobs';
 import { manureNeeded } from './work';
-import { ECONOMY, GRASS, LIME } from './data';
+import { ECONOMY, GRASS, LIME, SPECIES } from './data';
 import { yearStartHour } from './calendar';
 import { newGame } from './state';
 import { HOME, PASTURE, farm, waterField } from './testkit';
@@ -70,14 +70,56 @@ describe('field progress and readiness', () => {
     expect(pastureNotes(s.world, p, f)).toEqual([]);
 
     f.growth = 0;
-    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Grazed bare: the animals eat stored feed']);
+    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Grazed bare: the animals eat feed carted out to them', 'Out of feed: bring some out']);
+    f.feed = { hay: 12 * SPECIES.sheep.feedPerDay * 2 }; // two days' worth
+    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Grazed bare: the animals eat feed carted out to them', 'Feed running low: bring more out']);
+    f.feed = { hay: 12 * SPECIES.sheep.feedPerDay * 20 };
+    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Grazed bare: the animals eat feed carted out to them']);
     s.world.hour = yearStartHour(2) + 10 * 24; // January: the grass rests, that's no warning
     expect(pastureNotes(s.world, p, f).every((n) => !n.warn)).toBe(true);
 
     s.world.hour = yearStartHour(2) + 190 * 24;
     f.growth = 0.5;
+    const troughs = p.buildings.filter((b) => b.type === 'trough');
+    p.buildings = p.buildings.filter((b) => b.type !== 'well');
+    for (const t of troughs) t.fill = 0.001; // under two days left for the sheep
+    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Troughs nearly empty: refill them']);
     p.buildings = p.buildings.filter((b) => b.fieldId !== 'f2');
-    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Short of water']);
+    expect(pastureNotes(s.world, p, f).map((n) => n.text)).toEqual(['Short of water: refill the troughs']);
+  });
+
+  it('signs what a field needs on the map, most urgent first, and nothing once work is ordered', () => {
+    const s = farm();
+    const p = s.farms.p1;
+    const f = p.fields.f1;
+    const kinds = () => fieldSigns(s.world, p, f).map((x) => x.kind);
+    Object.assign(f, { status: 'stubble', crop: null, nitrogen: 1 });
+    expect(fieldSigns(s.world, p, f)).toEqual([{ kind: 'plough', group: 'work', text: 'Ready to plough or sow' }]);
+    f.nitrogen = 0.5;
+    expect(kinds()).toEqual(['fertilise', 'plough']);
+    Object.assign(f, { status: 'growing', crop: 'springBarley', growth: 0.2, weeds: 0.5 });
+    expect(kinds()).toEqual(['care', 'fertilise']);
+    f.growth = 0.8; // too far grown to spread on
+    expect(kinds()).toEqual(['care']);
+    Object.assign(f, { status: 'ripe', growth: 1, weeds: 0 });
+    expect(kinds()).toEqual(['harvest']);
+    expect(startJob(s.world, p, 'f1', 'harvest', true)).toBeNull();
+    expect(kinds()).toEqual([]);
+  });
+
+  it('signs a pasture whose animals are short of something', () => {
+    const s = farm();
+    const p = s.farms.p1;
+    expect(buyField(s, p, PASTURE)).toBeNull();
+    const f = p.fields.f2;
+    expect(buildFence(s.world, p, 'f2')).toBeNull();
+    waterField(s, 'f2');
+    Object.assign(f, { status: 'grass', crop: 'grass', growth: 0.5, nitrogen: 0.3 });
+    s.world.hour = yearStartHour(2) + 190 * 24; // July
+    expect(buyAnimals(s.world, p, 'sheep', 12, { kind: 'field', id: 'f2' })).toBeNull();
+    expect(fieldSigns(s.world, p, f)).toEqual([]); // low fertility is no sign on a pasture
+    p.buildings = p.buildings.filter((b) => b.fieldId !== 'f2'); // the trough goes
+    expect(fieldSigns(s.world, p, f)).toEqual([{ kind: 'animals', group: 'care', text: 'Short of water: refill the troughs' }]);
   });
 
   it('does not count beehives as grazers', () => {

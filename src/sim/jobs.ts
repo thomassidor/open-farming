@@ -12,6 +12,7 @@ import {
   SPREADS,
   WEAR,
   QUALITY,
+  isDelivery,
   type CropId,
   type JobKind,
   type LedgerCategory,
@@ -30,6 +31,7 @@ import { lockedReason } from './progress';
 import { fieldLabel } from './query';
 import { farmRand } from './rng';
 import { inputPerHa, jobBlocker, jobStint, manureNeeded, missingCrew, quoteJob } from './work';
+import { loadFeed, loadTonnes, refillTroughs, unloadFeed } from './provisions';
 import { log, nextId, tuning, type Farm, type Job, type JobOpts, type QueuedJob, type Trip, type World } from './state';
 
 /** The ledger category for what was bought for a job. */
@@ -108,10 +110,12 @@ export function startJob(
     sownAsPlanned(w, farm, fieldId, crop);
   }
   if (source === 'manure') farm.manure = Math.max(0, farm.manure - manureNeeded(farm, f)); // loaded up now, so it can't be promised twice
-  const bought = kind === 'sow' ? 0 : inputPerHa(kind, crop, opts) * effectiveHa(farm, f);
-  if (bought > 0) addMoney(w, farm, -bought, inputCategory(kind, opts));
+  // Feed is loaded now, from storage or bought (paid in `loadFeed`), so it can't be promised twice.
+  if (q.feed) farm.jobs[id].load = loadFeed(w, farm, q.feed);
+  const bought = q.feed ? q.feed.cost : kind === 'sow' ? 0 : inputPerHa(kind, crop, opts) * effectiveHa(farm, f);
+  if (bought > 0 && !q.feed) addMoney(w, farm, -bought, inputCategory(kind, opts));
   addMoney(w, farm, -(q.cost - bought), contractor ? 'Contractors' : kind === 'sow' ? 'Seed & fuel' : 'Fuel');
-  log(w, farm, `${JOB_LABEL[kind]}ing ordered${contractor ? ' from a contractor' : ''}.`);
+  log(w, farm, `${JOB_LABEL[kind]}ing ordered${contractor ? ' from a contractor' : ''}.`, 'info', isDelivery(kind) ? fieldId : undefined);
   farm.flags[`job_${kind}`] = true;
   // The same work waiting in the queue has just been done another way.
   if (farm.queue) farm.queue = farm.queue.filter((q) => !(q.fieldId === fieldId && q.kind === kind));
@@ -219,6 +223,14 @@ function completeJob(w: World, farm: Farm, jobId: string) {
     case 'weed':
       if (f.crop && f.status === 'growing') applyHoeing(f);
       log(w, farm, `Field ${fieldLabel(f.id)} hoed.`);
+      break;
+    case 'water':
+      refillTroughs(farm, f.id);
+      log(w, farm, `The troughs on field ${fieldLabel(f.id)} are full again.`, 'info', f.id);
+      break;
+    case 'feed':
+      unloadFeed(f, job.load ?? {});
+      log(w, farm, `${loadTonnes(job.load ?? {}).toFixed(1)} t of feed taken out to field ${fieldLabel(f.id)}.`, 'info', f.id);
       break;
     case 'sow':
       seedWeeds(w, farm, f, job.crop!);

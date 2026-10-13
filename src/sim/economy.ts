@@ -1,4 +1,4 @@
-import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, HEDGE, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type JobKind, type LedgerCategory, type Species } from './data';
+import { AREA_PAYMENT_PER_HA, BUILDINGS, COMMODITIES, CONTRACTOR_PER_HA, CONTRACTOR_POTATO_HARVEST_PER_HA, CROPS, ECO_BONUS_PER_HA, ECONOMY, HEDGE, MACHINES, ORGANIC, QUALITY, REPAIR_SHARE, SPECIES, WILDFLOWER_BONUS_PER_HA, implementFor, type Commodity, type CropId, type DeliveryKind, type JobKind, type LedgerCategory, type Species } from './data';
 import { monthIndex, toDate } from './calendar';
 import { randn } from './rng';
 import { log, type Farm, type FieldState, type Machine, type World } from './state';
@@ -178,7 +178,7 @@ export function repairCost(m: Machine): number {
 // ---------- contractors ----------
 
 /** What a contractor charges per hectare for a job; lifting roots costs more than combining. */
-export function contractorPerHa(kind: JobKind, crop?: CropId | null): number {
+export function contractorPerHa(kind: Exclude<JobKind, DeliveryKind>, crop?: CropId | null): number {
   const machine = implementFor(kind, kind === 'harvest' ? crop ?? undefined : undefined);
   return machine === 'potatoHarvester' ? CONTRACTOR_POTATO_HARVEST_PER_HA : CONTRACTOR_PER_HA[kind];
 }

@@ -90,6 +90,8 @@ export class Dispatch {
   readonly yards: XY[];
   /** Work routes by the field shape they cover, so a field carved by a farmstead gets its own. */
   private paths = new WeakMap<object, FieldPath>();
+  /** Work routes by field shape, then working width. */
+  private workPaths = new WeakMap<object, Map<number, FieldPath>>();
   private routes = new Map<string, Polyline>();
 
   constructor(private region: Region) {
@@ -106,6 +108,25 @@ export class Dispatch {
     if (!f) return null;
     let p = this.paths.get(f);
     if (!p) this.paths.set(f, (p = fieldPath(f.geometry)));
+    return p;
+  }
+
+  /**
+   * The route a job's machines drive on the map: the field's route in lanes `width` metres apart,
+   * the implement's working width, so on the map they work at the speed the sim works them at.
+   * Trips are planned to the start of `fieldPath`, so the work starts as near there as it can.
+   */
+  workPath(fieldId: string, farm: Readonly<Farm> | undefined, width: number): FieldPath | null {
+    const f = carvedField(this.region, this.net, fieldId, farm)?.main;
+    const base = this.fieldPath(fieldId, farm);
+    if (!f || !base) return null;
+    // Old jobs may lack a width: they keep the field's own lanes.
+    if (!(width > 0)) return base;
+    const sp = Math.max(3, width);
+    let byWidth = this.workPaths.get(f);
+    if (!byWidth) this.workPaths.set(f, (byWidth = new Map()));
+    let p = byWidth.get(sp);
+    if (!p) byWidth.set(sp, (p = fieldPath(f.geometry, sp, base.coords[0])));
     return p;
   }
 

@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { CROPS, type CropId } from '../../sim/data';
 import { formatWindow } from '../../sim/calendar';
 import { grazersOn } from '../../sim/animals';
 import { hasPerk, isUnlocked } from '../../sim/progress';
 import { fieldLabel } from '../../sim/query';
-import { absDay, dayOf, fieldTimeline, fromAbs, planBlocker, planBusy, planSpan, shortDay, snapToWindow, windowAround, type PlanSegment } from '../../sim/planning';
+import { absDay, dayOf, fieldTimeline, fromAbs, planBusy, planSpan, previewSpot, shortDay, windowAround, type PlanSegment } from '../../sim/planning';
 import type { FieldState } from '../../sim/state';
 import { useGame, useStore, type GameView } from '../store';
 import { TextureSwatch, openFarmBook } from '../ui';
 import { cropAsset } from '../../assets';
 
-/** Pixels per day on the timeline: three years come to about 2,600 px, scrolled sideways. */
-const PX = 2.4;
+/** Fewest pixels per day on the timeline; a wide screen stretches the three years to fit, a narrow one scrolls sideways. */
+const MIN_PX = 1.2;
 /** Width of the field names on the left, which stay put while the timeline scrolls. */
 const LABEL_W = 116;
 /** A press that moves less than this is a click, not a drag. */
@@ -28,16 +28,34 @@ interface Drag {
   x: number;
   y: number;
   moved: boolean;
-  /** The row and snapped sowing day under the pointer, and why it can't go there (if it can't). */
-  over: { fieldId: string; day: number; blocker: string | null } | null;
+  /** The row and sowing day under the pointer, and why it can't go there or what isn't ideal about it. */
+  over: Over | null;
+}
+
+/** A spot on the timeline: a field and a day (as `absDay`), with `previewSpot`'s verdict on it. */
+type Over = { fieldId: string; day: number } & ReturnType<typeof previewSpot>;
+
+/** How a spot looks: refused, allowed but not ideal, or fine. */
+function overState(o: Over): 'bad' | 'warn' | 'good' {
+  if (o.blocker) return 'bad';
+  return o.warn || (o.rotation && !o.rotation.good) ? 'warn' : 'good';
+}
+
+/** What a spot's ghost says: the sowing day and, in short, what isn't ideal, or why it can't go there. */
+function overText(o: Over): string {
+  if (o.blocker) return o.blocker;
+  // Each warning up to its colon ("Outside the sowing window (…)"), so the ghost stays one short line; the bar's card has the rest.
+  const warns = (o.warn ?? '').split(/(?<=\.) /).filter(Boolean).map((t) => `⚠ ${t.split(':')[0].replace(/\.$/, '')}`);
+  return [`sow ${shortDay(o.day)}`, ...warns, o.rotation && !o.rotation.good && `⚠ ${o.rotation.text}`].filter(Boolean).join(' · ');
 }
 
 const byNumber = (a: FieldState, b: FieldState) => Number(a.id.slice(1)) - Number(b.id.slice(1));
 
 /**
- * The crop plan: one row per field on a three-year timeline. Drag a crop from the palette onto a
- * row to plan it (it snaps into the crop's sowing window), drag a planned crop to move it, and
- * click one for its dates. The farm is told when each planned job is due.
+ * The crop plan: one row per field on a three-year timeline, filling the screen. Drag a crop from
+ * the palette onto a row to plan it on any free day (a day outside its sowing window or a poor
+ * rotation is marked, not refused), drag a planned crop to move it, and click a crop for its dates.
+ * The crop in the ground now has a colour of its own. The farm is told when each planned job is due.
  */
 export function PlanPanel() {
   const g = useGame();
@@ -47,10 +65,13 @@ export function PlanPanel() {
   const [drag, setDrag] = useState<Drag | null>(null);
   /** A crop picked with a click, to place with a click on a row (for touch and for anyone who'd rather not drag). */
   const [picked, setPicked] = useState<CropId | null>(null);
+  /** The selected crop: a plan's id, or `now:<fieldId>` for the crop in the ground. */
   const [selected, setSelected] = useState<string | null>(null);
+  const [px, setPx] = useState(MIN_PX);
   const span = planSpan(w);
   const today = dayOf(w.hour);
-  const x = (abs: number) => (Math.min(Math.max(abs, span.from), span.to + 1) - span.from) * PX;
+  const planner = hasPerk(farm, 'planner');
+  const x = (abs: number) => (Math.min(Math.max(abs, span.from), span.to + 1) - span.from) * px;
   const trackW = x(span.to + 1);
   // The rows and their timelines, worked out day by day for every field: only again when the day, the fields, the plan or the herds change.
   const { fields, segs, isPasture } = useMemo(() => {
@@ -60,25 +81,34 @@ export function PlanPanel() {
     return { fields, isPasture, segs: new Map(fields.map((f) => [f.id, fieldTimeline(w, farm, f.id)])) };
   }, [farm.fields, farm.plan, farm.herds, today]);
 
-  // Open on today, with a little of the past showing.
-  useEffect(() => {
-    if (scroller.current) scroller.current.scrollLeft = Math.max(0, x(today) - 80);
-  }, []); // only when the pane opens
+  // Stretch the timeline to the pane's width, and open on today with a little of the past showing.
+  const days = span.to + 1 - span.from;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const fitPx = () => Math.max(MIN_PX, (el.clientWidth - LABEL_W) / days);
+    const fit = () => setPx(fitPx());
+    fit();
+    el.scrollLeft = Math.max(0, (today - span.from) * fitPx() - 80);
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [days, planner]); // scroll to today only when the pane opens
 
-  /** The field and snapped sowing day under a point on screen, if it is over a row. */
-  const spotAt = (cx: number, cy: number, crop: CropId, planId?: string): Drag['over'] => {
+  /** The field and sowing day under a point on screen, if it is over a row. */
+  const spotAt = (cx: number, cy: number, crop: CropId, planId?: string): Over | null => {
     const row = document.elementFromPoint(cx, cy)?.closest<HTMLElement>('[data-plan-field]');
     const track = row?.querySelector<HTMLElement>('.plan-track');
     if (!row || !track) return null;
     const fieldId = row.dataset.planField!;
     const rect = track.getBoundingClientRect();
     if (cx < rect.left) return null;
-    const day = snapToWindow(crop, span.from + Math.floor((cx - rect.left) / PX));
+    const day = span.from + Math.floor((cx - rect.left) / px);
     const { year, day: doy } = fromAbs(day);
-    return { fieldId, day, blocker: planBlocker(w, farm, { fieldId, crop, year, day: doy }, planId) };
+    return { fieldId, day, ...previewSpot(w, farm, { fieldId, crop, year, day: doy }, planId) };
   };
 
-  const place = async (crop: CropId, over: NonNullable<Drag['over']>, planId?: string) => {
+  const place = async (crop: CropId, over: Over, planId?: string) => {
     if (over.blocker) return useStore.getState().toast(over.blocker, 'error');
     const { year, day } = fromAbs(over.day);
     const ok = await send(planId ? { type: 'movePlan', planId, fieldId: over.fieldId, year, day } : { type: 'planCrop', fieldId: over.fieldId, crop, year, day });
@@ -119,7 +149,7 @@ export function PlanPanel() {
     setDrag({ crop, planId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, moved: false, over: null });
   };
 
-  if (!hasPerk(farm, 'planner')) {
+  if (!planner) {
     return (
       <div className="plan-locked">
         <p>Plan every field’s crops years ahead, and be told when each job is due.</p>
@@ -132,14 +162,15 @@ export function PlanPanel() {
 
   const crops = (Object.keys(CROPS) as CropId[]).filter((c) => isUnlocked(farm, 'crop', c));
   const showing = drag?.moved ? drag.crop : picked;
-  const sel = selected ? [...segs.values()].flat().find((s) => s.planId === selected) : undefined;
-  const selField = sel && farm.plan?.find((p) => p.id === selected)?.fieldId;
+  const nowField = selected?.startsWith('now:') ? selected.slice(4) : null;
+  const sel = nowField ? segs.get(nowField)?.find((s) => s.kind === 'current') : selected ? [...segs.values()].flat().find((s) => s.planId === selected) : undefined;
+  const selField = nowField ?? (sel && farm.plan?.find((p) => p.id === selected)?.fieldId);
 
   return (
     <div className="plan">
       <p className="muted small">
-        Drag a crop onto a field to plan it; it settles into the crop’s sowing window. Drag a planned crop to move it, or click it for its dates. You’ll be told a week before
-        it wants ploughing and on the day to sow.
+        Drag a crop onto a field on any free day to plan it. The green bands are its sowing window; a day outside them or a poor rotation is marked ⚠. Drag a planned crop
+        to move it, or click a crop for its dates. You’ll be told a week before it wants ploughing and on the day to sow.
       </p>
       <div className="plan-palette">
         {crops.map((c) => (
@@ -154,9 +185,21 @@ export function PlanPanel() {
           </button>
         ))}
       </div>
+      <div className="plan-legend small muted">
+        <span>
+          <i className="plan-key current" /> In the ground
+        </span>
+        <span>
+          <i className="plan-key planned" /> Planned
+        </span>
+        <span>
+          <i className="plan-key window" /> Sowing window
+        </span>
+        <span>⚠ Not ideal</span>
+      </div>
       {picked && !drag?.moved && (
         <p className="small plan-hint">
-          Click a field’s row to plan {CROPS[picked].name.toLowerCase()} there, sown {formatWindow(CROPS[picked].sowWindow)}.{' '}
+          Click a field’s row to plan {CROPS[picked].name.toLowerCase()} there, best sown {formatWindow(CROPS[picked].sowWindow)}.{' '}
           <button className="link" onClick={() => setPicked(null)}>
             Cancel
           </button>
@@ -188,6 +231,7 @@ export function PlanPanel() {
               selected={selected}
               drag={drag?.moved ? drag : null}
               onBarDown={startDrag}
+              onNowClick={(fieldId) => setSelected(selected === `now:${fieldId}` ? null : `now:${fieldId}`)}
               onTrackClick={(e) => {
                 if (!picked) return;
                 const over = spotAt(e.clientX, e.clientY, picked);
@@ -201,10 +245,10 @@ export function PlanPanel() {
       {fields.length === 0 && <p className="muted small">No fields yet.</p>}
       {sel && selField && <SegmentCard seg={sel} fieldId={selField} onClose={() => setSelected(null)} />}
       {drag?.moved && (
-        <div className={`plan-ghost ${drag.over?.blocker ? 'bad' : ''}`} style={{ left: drag.x + 12, top: drag.y + 12 }}>
+        <div className={`plan-ghost ${drag.over ? overState(drag.over) : ''}`} style={drag.x > window.innerWidth / 2 ? { right: window.innerWidth - drag.x + 12, top: drag.y + 12 } : { left: drag.x + 12, top: drag.y + 12 }}>
           <TextureSwatch id={cropAsset(drag.crop)} size={12} />
           {CROPS[drag.crop].name}
-          {drag.over && <span className="muted"> · {drag.over.blocker ?? `sow ${shortDay(drag.over.day)}`}</span>}
+          {drag.over && <span className="muted"> · {overText(drag.over)}</span>}
         </div>
       )}
     </div>
@@ -224,13 +268,14 @@ function PlanRow(props: {
   selected: string | null;
   drag: Drag | null;
   onBarDown: (e: ReactPointerEvent, crop: CropId, planId: string) => void;
+  onNowClick: (fieldId: string) => void;
   onTrackClick: (e: ReactMouseEvent) => void;
 }) {
   const { f, segs, x, trackW, span, showing, selected, drag } = props;
   const over = drag?.over?.fieldId === f.id ? drag.over : null;
   const ghost = over ? planBusy({ crop: drag!.crop, ...fromAbs(over.day) }) : null;
   return (
-    <div className={`plan-row ${props.pasture ? 'pasture' : ''} ${over ? (over.blocker ? 'bad' : 'good') : ''}`} data-plan-field={f.id}>
+    <div className={`plan-row ${props.pasture ? 'pasture' : ''} ${over ? overState(over) : ''}`} data-plan-field={f.id}>
       <button className="plan-label" style={{ width: LABEL_W }} onClick={() => useStore.getState().selectField(f.id, true)} title="Show on the map">
         <strong>{fieldLabel(f.id)}</strong>
         <span className="muted small">
@@ -243,10 +288,18 @@ function PlanRow(props: {
             <span key={b.from} className="plan-window" style={{ left: x(b.from), width: x(b.to + 1) - x(b.from) }} />
           ))}
         {segs.map((s, i) => (
-          <Bar key={s.planId ?? `now${i}`} seg={s} x={x} on={!!s.planId && s.planId === selected} hidden={!!s.planId && s.planId === drag?.planId} onDown={props.onBarDown} />
+          <Bar
+            key={s.planId ?? `now${i}`}
+            seg={s}
+            x={x}
+            on={s.planId ? s.planId === selected : selected === `now:${f.id}`}
+            hidden={!!s.planId && s.planId === drag?.planId}
+            onDown={props.onBarDown}
+            onNowClick={() => props.onNowClick(f.id)}
+          />
         ))}
         {ghost && over && (
-          <span className={`plan-bar ghost ${over.blocker ? 'bad' : ''}`} style={{ left: x(ghost.from), width: Math.max(8, x(ghost.ripe === null ? ghost.from + 30 : ghost.to) - x(ghost.from)) }}>
+          <span className={`plan-bar ghost ${overState(over)}`} style={{ left: x(ghost.from), width: Math.max(8, x(ghost.ripe === null ? ghost.from + 30 : ghost.to) - x(ghost.from)) }}>
             {CROPS[drag!.crop].name}
           </span>
         )}
@@ -255,8 +308,25 @@ function PlanRow(props: {
   );
 }
 
-/** A crop on the timeline: sown, growing, then its harvest time hatched in its ripe colour. */
-function Bar({ seg, x, on, hidden, onDown }: { seg: PlanSegment; x: (abs: number) => number; on: boolean; hidden: boolean; onDown: (e: ReactPointerEvent, crop: CropId, planId: string) => void }) {
+/**
+ * A crop on the timeline: sown, growing, then its harvest time hatched. A planned crop is in its own
+ * colours; the crop in the ground now is in the plan's "in the ground" colour, so the two stand apart.
+ */
+function Bar({
+  seg,
+  x,
+  on,
+  hidden,
+  onDown,
+  onNowClick,
+}: {
+  seg: PlanSegment;
+  x: (abs: number) => number;
+  on: boolean;
+  hidden: boolean;
+  onDown: (e: ReactPointerEvent, crop: CropId, planId: string) => void;
+  onNowClick: () => void;
+}) {
   const c = CROPS[seg.crop];
   const left = x(seg.sow);
   const growEnd = x(seg.ripe ?? seg.end);
@@ -279,12 +349,16 @@ function Bar({ seg, x, on, hidden, onDown }: { seg: PlanSegment; x: (abs: number
       style={{ left, width: right - left }}
       title={title}
       onPointerDown={planned ? (e) => onDown(e, seg.crop, seg.planId!) : undefined}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!planned) onNowClick();
+      }}
     >
-      <span className="plan-grow" style={{ width: Math.max(0, growEnd - left), background: c.colors[1] }} />
-      {seg.ripe !== null && <span className="plan-harvest" style={{ left: growEnd - left, width: Math.max(0, right - growEnd), background: c.colors[2] }} />}
+      <span className="plan-grow" style={{ width: Math.max(0, growEnd - left), background: planned ? c.colors[1] : undefined }} />
+      {seg.ripe !== null && <span className="plan-harvest" style={{ left: growEnd - left, width: Math.max(0, right - growEnd), background: planned ? c.colors[2] : undefined }} />}
       <span className="plan-bar-name">
         {seg.warn ? '⚠ ' : ''}
+        {planned ? '' : 'Now: '}
         {c.name}
         {seg.rotation && <span className={`plan-rot ${seg.rotation.good ? 'good' : 'bad'}`}>{seg.rotation.text.split(' ')[0]}</span>}
       </span>
@@ -292,7 +366,7 @@ function Bar({ seg, x, on, hidden, onDown }: { seg: PlanSegment; x: (abs: number
   );
 }
 
-/** The selected planned crop's dates, with a way to take it out of the plan. */
+/** The selected crop's dates, with a way to take a planned one out of the plan. */
 function SegmentCard({ seg, fieldId, onClose }: { seg: PlanSegment; fieldId: string; onClose: () => void }) {
   const send = useStore((s) => s.send);
   const c = CROPS[seg.crop];
@@ -308,10 +382,14 @@ function SegmentCard({ seg, fieldId, onClose }: { seg: PlanSegment; fieldId: str
         </button>
       </div>
       <ul className="small plan-dates">
-        <li>
-          Sow {shortDay(seg.sow)}
-          {seg.sowWindow && <span className="muted"> (window {formatWindow(c.sowWindow)})</span>}
-        </li>
+        {seg.kind === 'current' ? (
+          <li>In the ground now</li>
+        ) : (
+          <li>
+            Sow {shortDay(seg.sow)}
+            {seg.sowWindow && <span className="muted"> (window {formatWindow(c.sowWindow)})</span>}
+          </li>
+        )}
         {seg.ripe !== null ? (
           <>
             <li>Ripe about {shortDay(seg.ripe)}, in an ordinary year</li>
@@ -327,14 +405,16 @@ function SegmentCard({ seg, fieldId, onClose }: { seg: PlanSegment; fieldId: str
         <button className="btn small ghost" onClick={() => useStore.getState().selectField(fieldId, true)}>
           Open field
         </button>
-        <button
-          className="btn small"
-          onClick={async () => {
-            if (await send({ type: 'unplanCrop', planId: seg.planId! })) onClose();
-          }}
-        >
-          Take out of the plan
-        </button>
+        {seg.planId && (
+          <button
+            className="btn small"
+            onClick={async () => {
+              if (await send({ type: 'unplanCrop', planId: seg.planId! })) onClose();
+            }}
+          >
+            Take out of the plan
+          </button>
+        )}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -116,6 +116,8 @@ export interface FieldState {
   /** Share of this crop's yield lost to them so far (0..`PRESSURE.maxDamage`); spraying stops it growing, but can't win it back. */
   damage: number;
   jobId: string | null;
+  /** Feed carted out for the animals here, tonnes by commodity (see `provisions.ts`). */
+  feed?: Partial<Record<Commodity, number>>;
 }
 
 export interface Job {
@@ -136,7 +138,9 @@ export interface Job {
   product?: SprayProduct;
   /** Cereal harvest: bale the straw too. */
   bale?: boolean;
-  /** Visual width of the worked strip, metres. */
+  /** Feed delivery: what is loaded, tonnes by commodity, taken from storage or bought when the job starts. */
+  load?: Partial<Record<Commodity, number>>;
+  /** The implement's working width in metres: the lane spacing of its route on the map. */
   width: number;
   /** Where the machines set off from (lon/lat), or null if they start at the field. */
   from: [number, number] | null;
@@ -214,6 +218,8 @@ export interface Building {
   rotation: number;
   /** A wing of the farmhouse: the side of the courtyard it stands on. It moves with the farmhouse. */
   wing?: WingSide;
+  /** A trough: how full it is (0..1); unset counts as full. */
+  fill?: number;
   /** The farmhouse: the sides of its courtyard kept for wings, those with room for one where it stands. */
   slots?: WingSide[];
 }
@@ -425,6 +431,8 @@ export interface Farm {
   /** The crop plan: crops planned for the farm’s fields, earliest first per field. Missing in saves before version 20. */
   plan?: PlannedCrop[];
   progress: Progress;
+  /** The feed contract, since the hour it was signed, or unset without one. */
+  feedDeal?: { since: number };
 }
 
 /** The whole game, as saved: the shared world and every farm in it, by id. Plain JSON. */

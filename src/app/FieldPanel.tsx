@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { BUILDINGS, COMMODITIES, CROPS, ECONOMY, GRASS, HEDGE, HOEING, LIME, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
+import { BUILDINGS, COMMODITIES, CROPS, ECONOMY, FEED, GRASS, HEDGE, HOEING, LIME, N_LOW, N_MAX, PRESSURE, SPRAYS, SPREADS, STRAW_PER_HA, type CropId, type JobKind, type SprayProduct, type SpreadSource } from '../sim/data';
 import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost } from '../sim/rules';
 import { annualLease, fenceCost, formatMoney, landPrice } from '../sim/economy';
 import { diseaseName, exposed, needsCare, pestName, pressureLabel, sprayBlocker } from '../sim/protection';
 import { effectiveHa, expectedYield, hedgeHa, leavesStraw, stageLabel } from '../sim/crops';
-import { jobBlocker, manureNeeded, missingCrew, quoteJob, type JobOpts } from '../sim/work';
+import { feedDelivery, jobBlocker, manureNeeded, missingCrew, quoteJob, type JobOpts } from '../sim/work';
+import { feedDaysLeft, feedStock, fieldRation, hasWell, troughLevel, waterDaysLeft, type FeedPlan } from '../sim/provisions';
 import { JOB_LABEL } from '../sim/labels';
 import { formatWindow, inWindow, toDate } from '../sim/calendar';
 import { fieldLabel } from '../sim/query';
@@ -280,7 +281,7 @@ function Work({ g, f }: { g: GameView; f: FieldState }) {
         // Ploughing is blocked with animals on the field; grass is the one thing worth sowing.
         return (
           <Section title="Next step">
-            <p className="muted small">The animals have nothing to graze here, so they eat stored feed. Sow grass for them.</p>
+            <p className="muted small">The animals have nothing to graze here, so they need feed carted out to them. Sow grass for them.</p>
             <SowTask g={g} f={f} />
             <p className="muted small">To plough, move the animals off first.</p>
           </Section>
@@ -409,19 +410,16 @@ function SprayTask({ g, f }: { g: GameView; f: FieldState }) {
   );
 }
 
-/** Fertility below this shows as low and opens the fertilising options. */
-const LOW_N = 0.7;
-
 /** Soil fertility, what grew here before, and fertilising. */
 function Soil({ g, f }: { g: GameView; f: FieldState }) {
   const { w, farm } = g;
-  const low = f.nitrogen < LOW_N;
+  const low = f.nitrogen < N_LOW;
   const blocked = f.jobId ? null : jobBlocker(w, farm, f, 'spread');
   return (
     <Section title="Soil">
       <div className="kv">
         <span>Fertility</span>
-        <LevelBar value={f.nitrogen} max={N_MAX} warnBelow={LOW_N} text={fertilityLabel(f.nitrogen)} />
+        <LevelBar value={f.nitrogen} max={N_MAX} warnBelow={N_LOW} text={fertilityLabel(f.nitrogen)} />
       </div>
       <div className="kv">
         <span>Lime</span>
@@ -675,15 +673,18 @@ function Shelterbelt({ g, f }: { g: GameView; f: FieldState }) {
   );
 }
 
-/** Water for the animals on a fenced field: natural water, or troughs and ponds put up here. */
+/** Water for the animals on a fenced field: natural water, or troughs (refilled by hand or by a well) and ponds here. */
 function Water({ g, f }: { g: GameView; f: FieldState }) {
   const { farm } = g;
   const cap = waterCapacity(farm, f.id);
   const need = animalUnits(grazersOn(farm, f.id));
   const points = farm.buildings.filter((b) => b.fieldId === f.id && BUILDINGS[b.type].kind === 'water');
   const troughs = points.filter((b) => b.type === 'trough').length;
-  const ponds = points.length - troughs;
-  const place = (type: 'trough' | 'pond') => {
+  const ponds = points.filter((b) => b.type === 'pond').length;
+  const well = hasWell(farm, f.id);
+  const level = troughLevel(farm, f.id);
+  const days = waterDaysLeft(farm, f);
+  const place = (type: 'trough' | 'well') => {
     const st = useStore.getState();
     st.setPlacing({ type, rotation: st.map?.fieldRotation(f.id) ?? 0 });
   };
@@ -698,16 +699,64 @@ function Water({ g, f }: { g: GameView; f: FieldState }) {
       </div>
       {!f.naturalWater && (
         <>
+          {level !== null && (
+            <div className="kv">
+              <span>Troughs</span>
+              <LevelBar
+                value={level}
+                warnBelow={0.2}
+                label={`${Math.round(level * 100)}% full`}
+                text={well ? 'kept full by the well' : days < Infinity ? (days < 1 ? 'empty' : `${Math.floor(days)} days left`) : `${Math.round(level * 100)}%`}
+              />
+            </div>
+          )}
           {!cap && <p className={need > 0 ? 'warn small' : 'muted small'}>{need > 0 ? 'The animals here have no water: put up a trough.' : 'Animals need water on the field before they can go out here.'}</p>}
           {cap > 0 && cap < need - 1e-9 && <p className="warn small">Not enough water for the animals here.</p>}
+          {level !== null && !well && (level < 0.5 || days <= 7) && !f.jobId && <Task g={g} f={f} kind="water" title="Refill the troughs" hint="Take the water tank out and fill them up. A full trough lasts about three weeks." />}
           <div className="choices">
             <Choice label="Put up a trough" detail={`Water for ${BUILDINGS.trough.water} cows`} price={formatMoney(BUILDINGS.trough.price)} cost={BUILDINGS.trough.price} onClick={() => place('trough')} />
-            {f.tenure === 'owned' && (
-              <Choice label="Dig a pond" detail={`Water for ${BUILDINGS.pond.water} cows, for good`} price={formatMoney(BUILDINGS.pond.price)} cost={BUILDINGS.pond.price} onClick={() => place('pond')} />
+            {!well && isUnlocked(farm, 'building', 'well') && (
+              <Choice label="Drill a well" detail="Keeps the troughs here full" price={formatMoney(BUILDINGS.well.price)} cost={BUILDINGS.well.price} onClick={() => place('well')} />
             )}
           </div>
         </>
       )}
+    </>
+  );
+}
+
+/** "3.2 t: 2.0 t from your stores, 1.2 t bought for 2.500 kr" */
+function feedHint(plan: FeedPlan): string {
+  const sum = (x: FeedPlan['stored']) => Object.values(x).reduce((a, t) => a + (t ?? 0), 0);
+  const stored = sum(plan.stored);
+  const bought = sum(plan.bought);
+  const from = [stored > 0.005 && `${t1(stored)} t from your stores`, bought > 0.005 && `${t1(bought)} t bought for ${formatMoney(plan.cost)}`].filter(Boolean).join(', ');
+  return `${t1(plan.tonnes)} t, enough for ${FEED.deliverDays} days: ${from}.`;
+}
+
+/** Feed carted out to the animals on a field: what is stacked there, how long it lasts, and bringing more. */
+function Feed({ g, f }: { g: GameView; f: FieldState }) {
+  const { w, farm } = g;
+  const full = fieldRation(farm, f, true);
+  if (full.hay + full.grain <= 0) return null;
+  const now = fieldRation(farm, f);
+  const eating = now.hay + now.grain > 0;
+  const days = feedDaysLeft(farm, f);
+  const hay = feedStock(f, 'hay');
+  const grain = feedStock(f, 'grain');
+  const stacked = [hay > 0.005 && `${t1(hay)} t hay and silage`, grain > 0.005 && `${t1(grain)} t grain`].filter(Boolean).join(' · ') || 'None';
+  const plan = feedDelivery(w, farm, f);
+  return (
+    <>
+      <div className="kv">
+        <span>Feed</span>
+        <span className={eating && days <= FEED.warnDays ? 'warn' : ''}>{stacked}</span>
+      </div>
+      <p className={`small ${eating && days <= FEED.warnDays ? 'warn' : 'muted'}`}>
+        {!eating ? 'They graze the grass for now. Bring hay out before it runs short.' : days < 1e-6 ? 'The animals here have run out of feed.' : `Enough for about ${Math.floor(days)} days.`}
+      </p>
+      {farm.feedDeal && <p className="muted small">🚛 The feed merchant keeps this field topped up.</p>}
+      {!f.jobId && plan.tonnes > 0.01 && <Task g={g} f={f} kind="feed" title="Bring feed" hint={feedHint(plan)} />}
     </>
   );
 }
@@ -739,6 +788,7 @@ function Grazing({ g, f }: { g: GameView; f: FieldState }) {
         </>
       )}
       {f.fenced && <Water g={g} f={f} />}
+      {f.fenced && <Feed g={g} f={f} />}
       {herds.map((h) => (
         <div key={h.id} className="kv">
           <span>{herdLabel(h.species, h.count)}</span>

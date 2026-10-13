@@ -71,3 +71,13 @@ describe('fieldPath', () => {
     expect(mid.done.length).toBeGreaterThan(2);
   });
 });
+
+describe('fieldPath start', () => {
+  it('begins the work at the lane end nearest the given point', () => {
+    const fr = frameAt(11.88, 55.7);
+    const field = poly([[0, 0], [400, 0], [400, 150], [0, 150]]);
+    const p = fieldPath(field, 20, toLonLat(fr, [400, 150]));
+    const [x, y] = toLocal(fr, p.coords[0]);
+    expect(Math.hypot(x - 400, y - 150)).toBeLessThan(20 * 1.5); // within a lane and its headland
+  });
+});

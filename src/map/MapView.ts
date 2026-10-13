@@ -13,7 +13,8 @@ import { buildingFootprint, courtyardFootprint } from '../geo/placement';
 import { carvedField, driveway, yardShape } from '../geo/farmstead';
 import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
-import { MAP_PIXEL_RATIO, directedPattern, mapImagesReady, patternDir, patternId, type MapImage } from '../assets';
+import { MAP_PIXEL_RATIO, directedPattern, mapImagesReady, patternDir, patternId, signAsset, type MapImage } from '../assets';
+import type { FieldSignKind } from '../sim/advice';
 import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
 import { OUTSIDE_DIM, outsideMask } from './outside';
@@ -71,6 +72,8 @@ export class MapView {
   private hedgeLines = new Map<string, MultiLineString | null>();
   /** What the moving layers last showed while paused, so a still frame isn't re-sent. */
   private stillKey = '';
+  /** The field signs last sent (see `setFieldSigns`). */
+  private signsKey = '';
   /** The traffic version last sent to its source. */
   private trafficSent = -1;
   private traffic: Traffic;
@@ -148,6 +151,7 @@ export class MapView {
     this.setupDone = false;
     this.destroyed = true;
     this.stillKey = '';
+    this.signsKey = '';
     this.map.remove();
   }
 
@@ -174,6 +178,7 @@ export class MapView {
     m.addSource('farm-building-roofs', { type: 'geojson', data: EMPTY });
     m.addSource('ghost', { type: 'geojson', data: EMPTY });
     m.addSource('markers', { type: 'geojson', data: EMPTY });
+    m.addSource('signs', { type: 'geojson', data: EMPTY });
     m.addSource('yards', {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: this.dispatch.yards.map((p, index) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: { icon: 'mk-yard', pick: 'yard', index } })) },
@@ -473,6 +478,24 @@ export class MapView {
     if (mach.work) this.setData('work', mach.work);
     this.sprites?.workTips.setStrips(mach.tips);
     if (mach.markers) this.setData('markers', mach.markers);
+  }
+
+  /**
+   * Signs on the farm's fields for what each needs (one per field, from `fieldSigns`; the caller
+   * chooses which kinds the player wants). Sent to the map only when they change.
+   */
+  setFieldSigns(farm: Farm, signs: { fieldId: string; kind: FieldSignKind }[]) {
+    if (!this.setupDone) return;
+    // The farmstead carves the field, which can move the spot a sign stands on.
+    const key = `${farm.buildings.length}|${signs.map((x) => `${x.fieldId}:${x.kind}`).join(',')}`;
+    if (key === this.signsKey) return;
+    this.signsKey = key;
+    const features: Feature[] = [];
+    for (const x of signs) {
+      const at = this.dispatch.fieldMarker(x.fieldId, farm);
+      if (at) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { icon: signAsset(x.kind), pick: 'sign', fieldId: x.fieldId } });
+    }
+    this.setData('signs', features);
   }
 
   private setData(source: string, features: Feature[]) {

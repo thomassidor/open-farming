@@ -591,8 +591,59 @@ const weeder: Shape = {
   },
 };
 
+/** A water bowser: a round galvanised tank on one axle, with a hose reel at the back. */
+const waterTank: Shape = {
+  w: 20,
+  h: 28,
+  draw(g) {
+    drawbar(g, 20, 5);
+    shadow(g);
+    g.fillStyle = TYRE;
+    roundRect(g, 0.5, 13, 3.5, 8, 1.2);
+    roundRect(g, 16, 13, 3.5, 8, 1.2);
+    g.fillStyle = '#9aa3a8';
+    roundRect(g, 3, 4.5, 14, 21, 6); // the tank, seen from above
+    noShadow(g);
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    roundRect(g, 5, 6, 3, 18, 1.5); // light along its curve
+    g.fillStyle = 'rgba(0,0,0,0.15)';
+    roundRect(g, 13, 6, 3, 18, 1.5);
+    g.fillStyle = '#5b636a';
+    circle(g, 10, 9, 1.8); // filler hatch
+    g.fillStyle = '#2f6f9f';
+    roundRect(g, 6.5, 24.5, 7, 2.5, 1); // hose reel
+  },
+};
+
+/** A flat farm trailer loaded with round bales and a few sacks of grain. */
+const trailer: Shape = {
+  w: 22,
+  h: 30,
+  draw(g) {
+    drawbar(g, 22, 5);
+    shadow(g);
+    g.fillStyle = TYRE;
+    roundRect(g, 0.5, 14, 3.5, 8, 1.2);
+    roundRect(g, 18, 14, 3.5, 8, 1.2);
+    g.fillStyle = '#7a5a3c';
+    roundRect(g, 2.5, 4.5, 17, 24, 1.2); // the bed
+    noShadow(g);
+    g.fillStyle = mix('#7a5a3c', '#000000', 0.25);
+    for (let y = 7; y < 28; y += 3) g.fillRect(3.5, y, 15, 0.5); // boards
+    for (const [x, y] of [[7, 9.5], [15, 9.5], [7, 17.5], [15, 17.5]]) {
+      g.fillStyle = '#c9a85a';
+      circle(g, x, y, 3.6); // round bale
+      g.fillStyle = '#a88a44';
+      circle(g, x, y, 1.6);
+    }
+    g.fillStyle = '#e4dccb';
+    roundRect(g, 5, 23, 5, 3.5, 1); // grain sacks
+    roundRect(g, 12, 23, 5, 3.5, 1);
+  },
+};
+
 /** Implements that a tractor pulls, keyed by machine type. */
-export const IMPLEMENTS = { plow: plough, seeder, mower, potatoHarvester, spreader, baler, sprayer, weeder };
+export const IMPLEMENTS = { plow: plough, seeder, mower, potatoHarvester, spreader, baler, sprayer, weeder, waterTank, trailer };
 export type ImplementType = keyof typeof IMPLEMENTS;
 
 /** A tractor with an implement hitched behind it, as one sprite. */

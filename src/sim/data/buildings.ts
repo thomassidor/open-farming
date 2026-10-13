@@ -13,7 +13,8 @@ export type BuildingType =
   | 'hayloft'
   | 'workshop'
   | 'farmShop'
-  | 'farmhand';
+  | 'farmhand'
+  | 'well';
 
 /**
  * What a building is: a real `building` (lit at night, listed in the Build panel); a `wing` of the
@@ -45,6 +46,12 @@ export interface BuildingDef {
   water?: number;
   /** Water points: false if it can't be moved, only removed (a dug pond is filled in). */
   movable?: boolean;
+  /** Troughs: days a full one lasts with its `water` animal units drinking from it, before it needs refilling. */
+  lasts?: number;
+  /** A well: keeps the troughs on its field full. */
+  supplies?: boolean;
+  /** No longer built; ones already standing keep working. */
+  retired?: boolean;
   roof: string;
   description: string;
 }
@@ -60,12 +67,13 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   cowshed: { type: 'cowshed', kind: 'building', name: 'Cowshed', price: 650_000, size: [48, 26], storage: 60, houses: 80, machineSlots: 0, manureStore: 800, roof: '#9e9a8f', description: 'Houses 80 cattle all year round. Its slurry store holds 800 t of manure.' },
   henhouse: { type: 'henhouse', kind: 'building', name: 'Henhouse', price: 380_000, size: [40, 14], storage: 0, houses: 1200, machineSlots: 0, manureStore: 120, roof: '#7d8b6a', description: 'Houses 1,200 laying hens. Their rich manure goes in the store.' },
   pigsty: { type: 'pigsty', kind: 'building', name: 'Pigsty', price: 480_000, size: [42, 18], storage: 0, houses: 250, machineSlots: 0, manureStore: 600, roof: '#a8a294', description: 'Houses 250 pigs. Its slurry store holds 600 t of manure.' },
-  trough: { type: 'trough', kind: 'water', name: 'Water trough', price: 6_000, size: [4, 2], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, water: 20, movable: true, roof: '#9aa3a8', description: 'Water for 20 cows (or 110 sheep) on its field. Fine on leased land too.' },
+  trough: { type: 'trough', kind: 'water', name: 'Water trough', price: 6_000, size: [4, 2], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, water: 20, lasts: 21, movable: true, roof: '#9aa3a8', description: 'Water for 20 cows (or 110 sheep) on its field for about three weeks; refill it with a water tank. Fine on leased land too.' },
   hayloft: { type: 'hayloft', kind: 'wing', name: 'Hayloft', price: 150_000, size: WING_SIZE, storage: 300, houses: 0, machineSlots: 0, manureStore: 0, roof: '#a0452f', description: 'A wing of the farmstead with +300 t storage, cheaper than a barn.' },
   workshop: { type: 'workshop', kind: 'wing', name: 'Workshop', price: 180_000, size: WING_SIZE, storage: 0, houses: 0, machineSlots: 1, manureStore: 0, roof: '#7a6a5c', description: 'Service your machines for less, and mend a breakdown in half the time with no mechanic to call out.' },
   farmShop: { type: 'farmShop', kind: 'wing', name: 'Farm shop', price: 140_000, size: WING_SIZE, storage: 0, houses: 0, machineSlots: 0, manureStore: 0, roof: '#b86a3c', description: 'Sell eggs, honey and potatoes at the gate, for more than the packer or the merchant pays.' },
   farmhand: { type: 'farmhand', kind: 'wing', name: "Farmhand's flat", price: 220_000, size: WING_SIZE, storage: 0, houses: 0, machineSlots: 0, manureStore: 0, roof: '#9b4b3a', description: 'A farmhand lives in: your own machines work two hours longer each day, for a monthly wage.' },
-  pond: { type: 'pond', kind: 'water', name: 'Dug pond', price: 60_000, size: [20, 14], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, water: 150, movable: false, roof: '#3f6f86', description: 'Water for 150 cows on its field, and room for frogs and dragonflies.' },
+  pond: { type: 'pond', kind: 'water', name: 'Dug pond', price: 60_000, size: [20, 14], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, water: 150, movable: false, retired: true, roof: '#3f6f86', description: 'Water for 150 cows on its field, and room for frogs and dragonflies.' },
+  well: { type: 'well', kind: 'water', name: 'Well', price: 45_000, size: [3, 3], storage: 0, houses: 0, machineSlots: 0, manureStore: 0, water: 0, supplies: true, movable: false, roof: '#6f7f86', description: 'A drilled well and pump that keep the troughs on its field full. Fine on leased land too.' },
 };
 
 /** The building types of one kind, in table order. */

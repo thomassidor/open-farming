@@ -181,26 +181,33 @@ export interface MilestoneDef {
   done: (w: World, farm: Farm) => boolean;
 }
 
+/** How many finished calendar years ended with a profit. */
+function profitableYears(w: World, farm: Farm): number {
+  const year = toDate(w.hour).year;
+  return Object.keys(farm.ledger).filter((y) => Number(y) < year && yearResult(farm, Number(y)) > 0).length;
+}
+
 /** How each milestone measure is read off the farm. */
 const MEASURES: Record<MilestoneMeasure, (w: World, farm: Farm) => number> = {
   harvestedT: (_w, farm) => farm.progress.harvestedT,
   farmHa: (_w, farm) => farmHa(farm),
   animals: (_w, farm) => animalCount(farm),
   netWorth: farmNetWorth,
+  profitableYears,
 };
 
-/** Any finished calendar year that ended with a profit. */
-function hadProfitableYear(w: World, farm: Farm): boolean {
-  const year = toDate(w.hour).year;
-  return Object.keys(farm.ledger).some((y) => Number(y) < year && yearResult(farm, Number(y)) > 0);
-}
+const hadProfitableYear = (w: World, farm: Farm) => profitableYears(w, farm) > 0;
 
 function milestone(m: MilestoneSpec): MilestoneDef {
   const { id, name, text, points } = m;
   if ('flag' in m) return { id, name, text, points, done: (_w, farm) => !!farm.flags[m.flag] };
   if ('profitableYear' in m) return { id, name, text, points, done: hadProfitableYear };
   const now = MEASURES[m.measure];
-  return { id, name, text, points, measure: (w, farm) => [now(w, farm), m.target], done: (w, farm) => now(w, farm) >= m.target };
+  // Finished years only change at midnight on 1 January, and reading them goes through every ledger year,
+  // so these are checked once a day rather than every hour.
+  const daily = m.measure === 'profitableYears';
+  const done = (w: World, farm: Farm) => (!daily || w.hour % 24 === 0) && now(w, farm) >= m.target;
+  return { id, name, text, points, measure: (w, farm) => [now(w, farm), m.target], done };
 }
 
 export const MILESTONES: MilestoneDef[] = MILESTONE_SPECS.map(milestone);

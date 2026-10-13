@@ -8,6 +8,20 @@ export interface ChangelogEntry {
 /** What's new, newest first. Keep it short: a line per change a player can see. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-13',
+    changes: [
+      'Troughs run dry after about three weeks: refill them with a water tank, or drill a well (new in the farm book) to keep them full. Ponds can no longer be dug.',
+      'Animals out in the fields eat feed you cart out to them with a trailer when the grass is short, and pigs and hens all year. Sign a feed contract (new in the farm book) to have a merchant do it for you.',
+      'Machines work the fields at their own working speed and width, slower than they drive on the roads, and hitch up in the yard before setting off. Most field work takes a little longer.',
+      'The farm book is a longer journey: advanced kinds of farming cost more know-how, and bigger milestones pay more.',
+      'The crop plan fills the screen and lets you plan a crop on any free day; a day outside its sowing window or a poor rotation is marked ⚠.',
+      'The crop plan shows what is in the ground now in a colour of its own.',
+      'The farm book fills the screen, with the skill you pick shown beside the tree.',
+      'Shop tiles for machines, buildings and animals have their own Buy, Place or Choose button, so a stray click buys nothing.',
+      'Signs on the map show what a field needs: harvest, sow, mow or plough, crop care, low fertility, or animals in need. Turn them on or off in Settings.',
+    ],
+  },
+  {
     date: '2026-10-12',
     changes: [
       'The first release of Homefield Farms.',

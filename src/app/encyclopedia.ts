@@ -304,9 +304,9 @@ function animalFeed(sp: Species): Fact {
   const s = SPECIES[sp];
   const kg = num(s.feedPerDay * 1000, s.feedPerDay < 0.001 ? 2 : 1);
   if (s.feed === 'none') return { label: 'Feed', value: `Find their own; ${HONEY.winterFeed} kr of sugar a hive each October` };
-  if (s.grazes) return { label: 'Feed', value: `Grazes grass; ${kg} kg of hay or silage a day when housed or the grass runs short` };
+  if (s.grazes) return { label: 'Feed', value: `Grazes grass; ${kg} kg of hay or silage a day when housed or the grass runs short, carted out to them on a field` };
   const share = s.outdoorFeedShare ?? 1;
-  return { label: 'Feed', value: `${kg} kg of grain a day${share < 1 ? `, ${Math.round(share * 100)}% of that out on a field` : ''}` };
+  return { label: 'Feed', value: `${kg} kg of grain a day${share < 1 ? `, ${Math.round(share * 100)}% of that out on a field` : ''}, carted out to them on a field` };
 }
 
 function animalKeep(sp: Species): Fact {
@@ -345,7 +345,7 @@ export function animalFacts(sp: Species, ctx?: EncyclopediaCtx): Fact[] {
   if (young) out.push(young);
   out.push(animalFeed(sp), animalKeep(sp));
   if (s.grazes) out.push({ label: 'Pasture', value: `${num(PASTURE_AU_PER_HA / s.au)} per ha of grass` });
-  if (sp !== 'bees') out.push({ label: 'Water', value: 'Out on a field they need a trough, a pond or natural water', tone: 'warn' });
+  if (sp !== 'bees') out.push({ label: 'Water', value: 'Out on a field they need a trough or natural water; refill troughs every few weeks, or drill a well', tone: 'warn' });
   if (s.manurePerDay > 0) out.push({ label: 'Manure', value: `${num(s.manurePerDay * 1000, 1)} kg a day: stored when housed, spread on the pasture outdoors; ${num(s.beddingPerDay * 1000, 2)} kg of straw bedding indoors` });
   if (sp === 'bees') out.push({ label: 'Pollination', value: `Raise the yield of rapeseed and beans nearby by up to ${Math.round(HONEY.pollination * 100)}%`, tone: 'good' });
   const locked = lockedStatus('species', sp, ctx);

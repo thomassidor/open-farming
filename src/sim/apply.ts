@@ -12,6 +12,7 @@ import {
   buyMachine,
   deliverContract,
   demolishBuilding,
+  endFeedDeal,
   leaseField,
   moveBuilding,
   moveHerd,
@@ -26,6 +27,7 @@ import {
   sellAnimals,
   sellMachine,
   setSowReminder,
+  signFeedDeal,
   startFarm,
   startOrganic,
   stopOrganic,
@@ -82,6 +84,9 @@ export type Command =
   | { type: 'deliverContract'; contractId: string }
   | { type: 'startOrganic' }
   | { type: 'stopOrganic' }
+  /** The feed contract: a merchant keeps the animals out in the fields topped up with feed. */
+  | { type: 'signFeedDeal' }
+  | { type: 'endFeedDeal' }
   | { type: 'takeLoan'; amount: number }
   | { type: 'repayLoan'; amount: number }
   /** Spend know-how on a node of the farm book. */
@@ -128,7 +133,7 @@ const has = (table: object, key: unknown): boolean => typeof key === 'string' &&
 const isId = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length < 64;
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isInt = (x: unknown): x is number => Number.isInteger(x);
-const JOB_KINDS: Record<JobKind, true> = { plow: true, sow: true, harvest: true, mow: true, spread: true, spray: true, weed: true };
+const JOB_KINDS: Record<JobKind, true> = { plow: true, sow: true, harvest: true, mow: true, spread: true, spray: true, weed: true, water: true, feed: true };
 
 function isLocation(loc: unknown): loc is HerdLocation {
   const l = loc as HerdLocation | null;
@@ -196,6 +201,8 @@ function wellFormed(c: Command): boolean {
       return isId(c.contractId);
     case 'startOrganic':
     case 'stopOrganic':
+    case 'signFeedDeal':
+    case 'endFeedDeal':
       return true;
     case 'takeLoan':
     case 'repayLoan':
@@ -322,6 +329,10 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return startOrganic(w, farm);
     case 'stopOrganic':
       return stopOrganic(w, farm);
+    case 'signFeedDeal':
+      return signFeedDeal(w, farm);
+    case 'endFeedDeal':
+      return endFeedDeal(w, farm);
     case 'takeLoan':
       return takeLoan(w, farm, cmd.amount);
     case 'repayLoan':

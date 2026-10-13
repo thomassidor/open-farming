@@ -1,6 +1,6 @@
 // Player actions. Each returns an error message, or null on success. Everything but the land
 // commands works on one farm, `(w, farm)`; the computer neighbours use the land commands too.
-import { BUILDINGS, COMMODITIES, ECONOMY, MACHINES, ORGANIC, SPECIES, type BuildingType, type WingSide, type Commodity, type CropId, type MachineType, type Species } from './data';
+import { BUILDINGS, COMMODITIES, ECONOMY, FEED, MACHINES, ORGANIC, SPECIES, type BuildingType, type WingSide, type Commodity, type CropId, type MachineType, type Species } from './data';
 import { addMoney, animalPrice, annualLease, fenceCost, formatMoney, landPrice, maxLoan, reduceLoan, resaleValue, sellCommodity, startBudget, storageCapacity, storageUsed } from './economy';
 import { makeField } from './fields';
 import { serviceCost, type Pose } from './farmstead';
@@ -207,14 +207,20 @@ export function placeBuilding(
   if (f.jobId) return 'Wait for the field work to finish.';
   const locked = lockedReason(farm, 'building', type);
   if (locked) return locked;
+  if (def.retired) return `A ${def.name.toLowerCase()} can't be built any more.`;
+  if (def.supplies && farm.buildings.some((b) => b.fieldId === fieldId && b.type === type)) return 'There is already a well on this field.';
   if (type === 'farmhouse' && farm.buildings.some((b) => b.type === 'farmhouse')) return 'You already have a farmhouse.';
   if (type !== 'farmhouse' && !farm.buildings.some((b) => b.type === 'farmhouse')) return 'Place your farmhouse first.';
   if (farm.money < def.price) return 'Not enough money.';
   addMoney(w, farm, -def.price, 'Buildings');
-  farm.buildings.push({ id: nextId(farm, 'b'), type, fieldId, lon, lat, rotation, ...(type === 'farmhouse' && slots ? { slots } : {}) });
-  log(w, farm, def.kind === 'water' ? `${def.type === 'pond' ? 'Dug a pond' : 'Put up a water trough'} for the animals.` : `Built a ${def.name.toLowerCase()}.`, 'good', def.kind === 'water' ? fieldId : undefined);
+  // A new trough is filled from the yard tap when it's put up.
+  farm.buildings.push({ id: nextId(farm, 'b'), type, fieldId, lon, lat, rotation, ...(type === 'farmhouse' && slots ? { slots } : {}), ...(def.lasts ? { fill: 1 } : {}) });
+  log(w, farm, def.kind === 'water' ? `${WATER_BUILT[type] ?? 'Put up a water trough'} for the animals.` : `Built a ${def.name.toLowerCase()}.`, 'good', def.kind === 'water' ? fieldId : undefined);
   return null;
 }
+
+const WATER_BUILT: Partial<Record<BuildingType, string>> = { pond: 'Dug a pond', well: 'Drilled a well' };
+const WATER_REMOVED: Partial<Record<BuildingType, string>> = { pond: 'Filled in the pond', well: 'Capped the well' };
 
 export function demolishBuilding(w: World, farm: Farm, id: string): string | null {
   const b = farm.buildings.find((x) => x.id === id);
@@ -227,7 +233,7 @@ export function demolishBuilding(w: World, farm: Farm, id: string): string | nul
   if (storageUsed(farm) > storageCapacity(farm) - def.storage + 1e-6) return 'Sell some produce first — it would have nowhere to go.';
   farm.buildings = farm.buildings.filter((x) => x.id !== id);
   addMoney(w, farm, BUILDINGS[b.type].price * ECONOMY.demolishRefund, 'Buildings');
-  log(w, farm, def.kind === 'water' ? `${b.type === 'pond' ? 'Filled in the pond' : 'Took away a water trough'}.` : `Demolished a ${def.name.toLowerCase()}.`);
+  log(w, farm, def.kind === 'water' ? `${WATER_REMOVED[b.type] ?? 'Took away a water trough'}.` : `Demolished a ${def.name.toLowerCase()}.`);
   return null;
 }
 
@@ -397,6 +403,24 @@ export function stopOrganic(w: World, farm: Farm): string | null {
   if (!farm.organic) return 'The farm is not organic.';
   farm.organic = null;
   log(w, farm, 'The farm is conventional again.');
+  return null;
+}
+
+/** Sign the feed contract: from now on a merchant keeps every field's feed topped up, for a monthly fee. */
+export function signFeedDeal(w: World, farm: Farm): string | null {
+  if (farm.feedDeal) return 'You already have a feed contract.';
+  const locked = lockedReason(farm, 'perk', 'feedContract');
+  if (locked) return locked;
+  if (farm.money < FEED.dealMonthly) return 'Not enough money.';
+  farm.feedDeal = { since: w.hour };
+  log(w, farm, `Signed a feed contract: the merchant keeps the animals in your fields fed, for ${formatMoney(FEED.dealMonthly)} a month and the feed.`, 'good');
+  return null;
+}
+
+export function endFeedDeal(w: World, farm: Farm): string | null {
+  if (!farm.feedDeal) return 'You have no feed contract.';
+  delete farm.feedDeal;
+  log(w, farm, 'Ended the feed contract. Bring feed out to the animals yourself from now on.');
   return null;
 }
 

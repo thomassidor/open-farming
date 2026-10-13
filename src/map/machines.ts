@@ -2,6 +2,7 @@
 // across the field with the strip worked so far, and the drive home. Visual only.
 import type { Feature, LineString, Point } from 'geojson';
 import { jobPhase } from '../sim/work';
+import { BUILDINGS, TRAVEL, isDelivery } from '../sim/data';
 import type { Farm, World } from '../sim/state';
 import { pathPoint, type FieldPath } from '../geo/fieldLanes';
 import type { Dispatch } from '../geo/dispatch';
@@ -11,7 +12,7 @@ import { WORK_COLOR, assetMetresPerPx, jobAsset } from '../assets';
 /** A job's road trip, from its yard or shed to the field. */
 interface Trip {
   route: Polyline | null;
-  /** Game hours the drive takes each way. */
+  /** Game hours on the road each way (setting off takes longer, but only on the way out). */
   hours: number;
   icon: string;
   contractor: boolean;
@@ -41,6 +42,13 @@ export interface MachineFrame {
   work: Feature<LineString>[] | null;
   tips: StripTip[];
   markers: Feature<Point>[] | null;
+}
+
+/** Where water or feed is delivered on a field: beside its first trough, or null to use the field's middle. */
+function deliverySpot(farm: Farm, fieldId: string): [number, number] | null {
+  const b = farm.buildings.find((x) => x.fieldId === fieldId && BUILDINGS[x.type].kind === 'water');
+  // A few metres off, so the tractor doesn't stand on the trough.
+  return b ? [b.lon + 0.00006, b.lat + 0.00003] : null;
 }
 
 /**
@@ -77,12 +85,16 @@ export class Machines {
         properties: { icon, bearing, k: assetMetresPerPx(icon), z: 10, pick: 'machine', jobId, contractor, home },
       });
     for (const job of Object.values(farm.jobs)) {
-      const p = this.dispatch.fieldPath(job.fieldId, farm);
-      if (!p) continue;
+      // Water and feed are carted to a trough (or the field's middle), not worked in lanes.
+      const delivery = isDelivery(job.kind);
+      const p = delivery ? null : this.dispatch.workPath(job.fieldId, farm, job.width);
+      const spot = delivery ? deliverySpot(farm, job.fieldId) ?? this.dispatch.fieldMarker(job.fieldId, farm) : null;
+      if (!p && !spot) continue;
       const icon = jobAsset(farm, job);
       const route = job.from ? this.dispatch.route(job.from, job.fieldId, farm) : null;
       const phase = jobPhase(w, job, fracHour);
-      this.updateTrip(job.id, route, job.travelTotal, icon, job.contractor, phase.kind === 'returning' ? now - phase.hours : null);
+      const roadHours = Math.max(0, job.travelTotal - TRAVEL.setupHours);
+      this.updateTrip(job.id, route, roadHours, icon, job.contractor, phase.kind === 'returning' ? now - phase.hours : null);
       if (phase.kind === 'queued') {
         const at = this.dispatch.fieldMarker(job.fieldId, farm);
         if (at) markers.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { icon: 'mk-waiting', pick: 'waiting', jobId: job.id } });
@@ -94,6 +106,11 @@ export class Machines {
           const r = pathPoint(route, phase.t);
           machine(icon, job.contractor, r.pos, r.bearing, job.id);
         }
+        continue;
+      }
+      if (!p) {
+        // Parked by the trough while the water or feed goes in.
+        if (phase.kind === 'working' || !route) machine(icon, job.contractor, spot!, 0, job.id);
         continue;
       }
       const t = phase.kind === 'working' ? phase.t : 1;

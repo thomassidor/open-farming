@@ -101,12 +101,19 @@ export function testContext(fields: FieldInfo[]): ApplyContext {
 }
 
 /**
- * Water a field for tests: troughs enough for `au` animal units, put straight onto the farm (no
- * money, no ids drawn), so a test about animals isn't also a test about troughs.
+ * Water a field for tests: troughs enough for `au` animal units and, unless `well` is false, a
+ * well that keeps them full, put straight onto the farm (no money, no ids drawn), so a test about
+ * animals isn't also a test about troughs.
  */
-export function waterField(s: GameState, fieldId: string, au = 200, farmId = 'p1') {
+export function waterField(s: GameState, fieldId: string, au = 200, farmId = 'p1', well = true) {
   const farm = s.farms[farmId];
   for (let i = 0; i < Math.ceil(au / BUILDINGS.trough.water!); i++) {
-    farm.buildings.push({ id: `${farmId}-water-${fieldId}-${i}`, type: 'trough', fieldId, lon: 0, lat: 0, rotation: 0 });
+    farm.buildings.push({ id: `${farmId}-water-${fieldId}-${i}`, type: 'trough', fieldId, lon: 0, lat: 0, rotation: 0, fill: 1 });
   }
+  if (well) farm.buildings.push({ id: `${farmId}-well-${fieldId}`, type: 'well', fieldId, lon: 0, lat: 0, rotation: 0 });
+}
+
+/** Feed the animals out in the farm's fields for tests: the feed contract, signed for free. */
+export function feedFields(s: GameState, farmId = 'p1') {
+  s.farms[farmId].feedDeal = { since: s.world.hour };
 }

@@ -655,18 +655,21 @@ h3 {
   background: #fff;
   border-radius: 10px;
   padding: 10px;
-  cursor: pointer;
-}
-.tile:hover:not(:disabled) {
-  border-color: var(--accent);
 }
 .tile.on {
   border-color: var(--accent);
   background: #fff6e8;
 }
-.tile:disabled {
+.tile.off {
   opacity: 0.5;
-  cursor: not-allowed;
+}
+/* A shop tile acts only through its button, so a stray click on the tile buys nothing. */
+.tile-action {
+  align-self: stretch;
+  margin-top: 6px;
+}
+button.tile {
+  cursor: pointer;
 }
 .tile-icon {
   font-size: 24px;
@@ -1350,6 +1353,23 @@ select {
   box-shadow: var(--shadow);
   font: inherit;
   font-size: 13px;
+}
+.sign-list {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 8px;
+}
+.sign-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+.sign-setting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
 }
 .map-popup h4 {
   margin: 0 0 4px;
@@ -2067,6 +2087,18 @@ select {
 .panel.wide {
   width: min(880px, calc(100vw - 24px));
 }
+/* The crop plan and the farm book fill the screen between the top bar and the dock. */
+.panel.full {
+  right: 12px;
+  width: auto;
+}
+/* The crop plan's timeline scrolls inside the pane rather than the pane scrolling. */
+.panel-plan .panel-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .dock-icon {
   position: relative;
 }
@@ -2351,6 +2383,37 @@ select {
   color: #4a3510;
   animation: glow 1.6s ease-in-out infinite;
 }
+/* The farm book: the tree with the picked node's card beside it on a wide screen, below it on a narrow one. */
+.book {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px 20px;
+}
+.book .tree-scroll {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.book .node-detail {
+  flex: 1 1 320px;
+  max-width: 440px;
+}
+/* Beside the tree, the card stays at the top of the pane while the tree scrolls past. */
+@media (min-width: 1240px) {
+  .book .node-detail {
+    top: 0;
+    bottom: auto;
+    margin-top: 0;
+    flex-direction: column;
+    box-shadow: var(--shadow);
+  }
+  .book .learn-col {
+    align-self: stretch;
+    max-width: none;
+  }
+}
 .tree-scroll {
   overflow-x: auto;
   margin: 0 -4px;
@@ -2612,6 +2675,9 @@ select {
 }
 .medal.silver {
   background: radial-gradient(circle at 35% 30%, #ffffff, #b9bfc7 75%);
+}
+.medal.gold {
+  background: radial-gradient(circle at 35% 30%, #ffe9a6, var(--gold) 75%);
 }
 .medal-tile.done .medal {
   filter: none;
@@ -2982,6 +3048,41 @@ select {
 }
 
 /* ---------- crop plan ---------- */
+.plan {
+  --plan-now: #8a6a3f;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.plan-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 8px;
+}
+.plan-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.plan-key {
+  display: inline-block;
+  width: 18px;
+  height: 10px;
+  border-radius: 3px;
+}
+.plan-key.current {
+  background: var(--plan-now);
+}
+.plan-key.planned {
+  background: linear-gradient(to right, #7cab4a 50%, #d9b44a 50%);
+  opacity: 0.85;
+}
+.plan-key.window {
+  background: rgba(92, 154, 60, 0.16);
+  border: 1px dashed rgba(92, 154, 60, 0.6);
+}
 .plan-palette {
   display: flex;
   flex-wrap: wrap;
@@ -2997,7 +3098,9 @@ select {
   margin: 0 0 6px;
 }
 .plan-scroll {
-  overflow-x: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
@@ -3022,6 +3125,9 @@ select {
 }
 .plan-row.bad .plan-track {
   background: #fbe9e5;
+}
+.plan-row.warn .plan-track {
+  background: #fdf1e3;
 }
 .plan-label {
   position: sticky;
@@ -3116,6 +3222,13 @@ select {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
+.plan-bar.current {
+  cursor: pointer;
+}
+.plan-bar.current .plan-grow,
+.plan-bar.current .plan-harvest {
+  background-color: var(--plan-now);
+}
 .plan-bar.warn {
   box-shadow: inset 0 0 0 2px var(--warn);
 }
@@ -3173,6 +3286,10 @@ select {
   background: rgba(179, 58, 46, 0.2);
   box-shadow: inset 0 0 0 2px var(--danger);
 }
+.plan-bar.ghost.warn {
+  background: rgba(192, 97, 43, 0.18);
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
 .plan-ghost {
   position: fixed;
   z-index: 50;
@@ -3189,6 +3306,9 @@ select {
 }
 .plan-ghost.bad {
   outline: 2px solid var(--danger);
+}
+.plan-ghost.warn {
+  outline: 2px solid var(--warn);
 }
 .plan-card {
   margin-top: 10px;

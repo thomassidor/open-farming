@@ -5,15 +5,16 @@ import { BUILDINGS, ECONOMY, MACHINES } from '../sim/data';
 import { machineSlots, relocateCost } from '../sim/rules';
 import { formatMoney, storageCapacity, storageUsed } from '../sim/economy';
 import { animalUnits, grazersOn, herdsAt, waterCapacity } from '../sim/animals';
+import { fillOf, hasWell, isTrough } from '../sim/provisions';
 import { jobStint } from '../sim/work';
 import type { MapPick } from '../map/MapView';
 import { dispatchFor } from '../geo/dispatch';
 import { gameView, useStore, type GameView } from './store';
 import { setDownHives } from './PlacementBar';
-import { waitingReason } from '../sim/advice';
+import { fieldSigns, waitingReason } from '../sim/advice';
 import { fieldName, herdLabel, jobWhat } from '../sim/labels';
 import { AssetIcon, PriceButton } from './ui';
-import { animalAsset, buildingAsset, jobAsset } from '../assets';
+import { animalAsset, buildingAsset, jobAsset, signAsset } from '../assets';
 
 /** A popup title with the picture the player clicked on the map. */
 function Head({ icon, size = 30, children }: { icon: string | null; size?: number; children: ReactNode }) {
@@ -88,6 +89,29 @@ function PickInfo({ g, pick }: { g: GameView; pick: MapPick }) {
           </p>
           <p className="muted">{waitingReason(w, job)}</p>
           <button className="btn small" onClick={() => openField(job.fieldId)}>
+            Open field
+          </button>
+        </>
+      );
+    }
+    case 'sign': {
+      const f = farm.fields[pick.fieldId];
+      const signs = f ? fieldSigns(w, farm, f) : [];
+      return (
+        <>
+          <Head icon={signs.length ? signAsset(signs[0].kind) : null}>{fieldName(pick.fieldId).replace(/^f/, 'F')}</Head>
+          {signs.length ? (
+            <ul className="sign-list">
+              {signs.map((x) => (
+                <li key={x.kind}>
+                  <AssetIcon id={signAsset(x.kind)} size={20} /> {x.text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>Nothing needs doing here just now.</p>
+          )}
+          <button className="btn small" onClick={() => openField(pick.fieldId)}>
             Open field
           </button>
         </>
@@ -170,7 +194,7 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
     useStore.getState().setPlacing({ type: b.type, rotation: b.rotation, moving: b.id });
   };
   const refund = def.price * ECONOMY.demolishRefund;
-  const verb = b.type === 'pond' ? 'Fill in' : def.kind === 'water' ? 'Remove' : 'Demolish';
+  const verb = b.type === 'pond' ? 'Fill in' : b.type === 'well' ? 'Cap' : def.kind === 'water' ? 'Remove' : 'Demolish';
   const cap = def.water ? waterCapacity(farm, b.fieldId) : 0;
   const need = def.water ? animalUnits(grazersOn(farm, b.fieldId)) : 0;
   return (
@@ -193,6 +217,7 @@ function BuildingInfo({ g, id }: { g: GameView; id: string }) {
           {cap === Infinity ? 'The field has natural water too.' : `Water on this field for ${Math.round(cap)} cows; the animals here need ${Math.round(need)}.`}
         </p>
       )}
+      {isTrough(b) && <p className={fillOf(b) < 0.15 ? 'warn' : 'muted'}>{hasWell(farm, b.fieldId) ? 'Kept full by the well.' : `${Math.round(fillOf(b) * 100)}% full.`}</p>}
       {herds.map((h) => (
         <p key={h.id} className="muted">
           Inside: {herdLabel(h.species, h.count)}

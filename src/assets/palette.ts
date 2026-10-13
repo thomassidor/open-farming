@@ -17,6 +17,9 @@ export const WORK_COLOR: Record<JobKind, string> = {
   // A sprayed crop looks freshly glossy; a hoed one shows a little soil between the rows.
   spray: '#4c7d40',
   weed: '#7a6446',
+  // Deliveries leave no mark on the field.
+  water: '#5f8fa8',
+  feed: '#b59a5a',
 };
 
 /** Body colours: your own tractors are red, contractors' blue; markers for contractors use the blue too. */

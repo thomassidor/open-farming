@@ -24,14 +24,14 @@ const COL = 206;
 const ROW = 88;
 const NODE_W = 174;
 const NODE_H = 72;
-const ROWS = 11;
+const ROWS = 12;
 const COLS = 4;
 /** Rows each branch's lane spans. */
 const LANES: { branch: Branch; from: number; to: number }[] = [
   { branch: 'fields', from: 0, to: 3 },
   { branch: 'machinery', from: 4, to: 5 },
-  { branch: 'livestock', from: 6, to: 9 },
-  { branch: 'business', from: 10, to: 10 },
+  { branch: 'livestock', from: 6, to: 10 },
+  { branch: 'business', from: 11, to: 11 },
 ];
 
 const MILESTONE_ICON: Record<string, string> = {
@@ -48,10 +48,21 @@ const MILESTONE_ICON: Record<string, string> = {
   land20: '🗺️',
   land50: '🏡',
   land100: '🌄',
+  harvest5000: '🏛️',
+  harvest10000: '🚂',
+  land200: '🌅',
+  land300: '👑',
   herd50: '🐄',
+  herd200: '🐖',
+  herd500: '🐓',
   goals: '🎯',
+  profit3: '📊',
+  profit5: '🏦',
+  profit8: '🌳',
   worth3: '💰',
   worth5: '🏆',
+  worth10: '💎',
+  worth20: '🥇',
 };
 
 type NodeState = 'learned' | 'ready' | 'short' | 'locked';
@@ -85,10 +96,10 @@ export function ProgressPanel() {
         </button>
       </div>
       {tab === 'tree' ? (
-        <>
+        <div className="book">
           <Tree g={g} picked={picked} onPick={setPicked} />
           <NodeDetail g={g} id={picked} />
-        </>
+        </div>
       ) : (
         <Milestones g={g} />
       )}
@@ -214,11 +225,14 @@ function Tree({ g, picked, onPick }: { g: GameView; picked: NodeId | 'basics'; o
   );
 }
 
+/** Most coins drawn in a row; dearer nodes show one coin and the number, so they fit the node. */
+const MAX_COINS = 5;
+
 /** The cost as a row of little coins. */
 function Cost({ n, short }: { n: number; short?: boolean }) {
   return (
     <span className={`cost ${short ? 'short' : ''}`}>
-      {Array.from({ length: n }, (_, i) => (
+      {Array.from({ length: n > MAX_COINS ? 1 : n }, (_, i) => (
         <i key={i} className="mini-coin" />
       ))}
       <span className="small">{n}</span>
@@ -292,7 +306,7 @@ function Milestones({ g }: { g: GameView }) {
           const [now, target] = m.measure?.(g.w, farm) ?? [0, 0];
           return (
             <div key={m.id} className={`medal-tile ${done ? 'done' : ''}`}>
-              <span className={`medal ${m.points > 1 ? 'silver' : 'bronze'}`}>{MILESTONE_ICON[m.id] ?? '⭐'}</span>
+              <span className={`medal ${m.points >= 5 ? 'gold' : m.points > 1 ? 'silver' : 'bronze'}`}>{MILESTONE_ICON[m.id] ?? '⭐'}</span>
               <span className="medal-text">
                 <b>{m.name}</b>
                 <span className="muted small">{m.text}</span>

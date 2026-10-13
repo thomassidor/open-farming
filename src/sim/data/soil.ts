@@ -8,6 +8,8 @@ export const CATCH_CROP_N = 0.25;
 export const N_MAX = 1.3;
 /** Yearly nitrogen released by the soil itself, so neglect never ends at zero. */
 export const N_MINERALISE = 0.03;
+/** Fertility below this shows as low: the field pane opens its fertilising options and the map shows a sign. */
+export const N_LOW = 0.7;
 /** Spreading is only possible until the crop is this far grown. */
 export const SPREAD_UNTIL_GROWTH = 0.5;
 
