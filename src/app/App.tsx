@@ -11,9 +11,9 @@ import type { GameHost } from '../host/host';
 import { TopBar } from './TopBar';
 import { FieldPanel } from './FieldPanel';
 import { Dock } from './Dock';
+import { Notifications } from './Notifications';
 import { Panels } from './panels/Panels';
 import { StartScreen } from './StartScreen';
-import { Toasts } from './Toasts';
 import { HoverTip, moveHoverTip } from './HoverTip';
 import { MapPopup } from './MapPopup';
 import { Hints } from './Hints';
@@ -168,7 +168,8 @@ export function App() {
         </>
       )}
       {region && <HoverTip />}
-      <Toasts />
+      {/* In a game the tray sits on the dock, by the Diary; without one (the start screen) it floats. */}
+      {!(region && hasGame) && <Notifications floating />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // Road network for farm machines: public roads plus farm tracks, with shortest routes.
 import type { FeatureCollection, LineString } from 'geojson';
 import { metresPerDeg, type XY } from './local';
-import { DRIVABLE } from './roadKinds';
+import { DRIVABLE, type RoadKind } from './roadKinds';
 
 /** A route as lon/lat points with cumulative distance in metres (the shape `pathPoint` walks). */
 export interface Polyline {
@@ -70,6 +70,7 @@ class RoadGrid {
   readonly nodes = new Map<number, number[]>();
   readonly segments = new Map<number, number[]>();
   readonly segmentEnds: [number, number][] = [];
+  readonly segmentKinds: RoadKind[] = [];
   private minX = Infinity;
   private minY = Infinity;
   private maxX = -Infinity;
@@ -165,8 +166,8 @@ export class RoadNet {
     return best;
   }
 
-  /** The nearest point on a road of the main network to `p`, and how far away it is in metres. */
-  closestPoint(p: XY): { at: XY; dist: number } {
+  /** The nearest point on a road of the main network to `p`, how far away it is in metres, and that road's kind. */
+  closestPoint(p: XY): { at: XY; dist: number; kind: RoadKind | null } {
     const g = this.index();
     let best: XY = p, bd = Infinity, order = Infinity;
     const seen = g.stamp();
@@ -186,7 +187,7 @@ export class RoadNet {
       }
       return bd;
     });
-    return { at: best, dist: bd };
+    return { at: best, dist: bd, kind: order === Infinity ? null : g.segmentKinds[order] };
   }
 
   /** The main network's nodes and segments in a grid of cells, built on first use. */
@@ -200,6 +201,7 @@ export class RoadNet {
         if (e.to < u) continue;
         g.add(g.segments, g.segmentEnds.length, this.nodes[u], this.nodes[e.to], this.kx, this.ky);
         g.segmentEnds.push([u, e.to]);
+        g.segmentKinds.push(e.kind as RoadKind);
       }
     }
     return (this.grid = g);

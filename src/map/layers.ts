@@ -193,7 +193,8 @@ export function addLayers(m: MLMap, lat: number, sprites: SpriteLayers, lights: 
     id: 'driveways-verge',
     type: 'line',
     source: 'driveways',
-    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    // Square ends: a round cap would reach past the road's edge onto the tarmac.
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: { 'line-color': '#8f845f', 'line-width': metresExpr(lat, DRIVE_WIDTH_M * 1.35, HEDGE_BOOST, 2) as any, 'line-opacity': 0.55, 'line-blur': 1 },
   });
   m.addLayer({

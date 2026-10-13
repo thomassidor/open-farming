@@ -3,8 +3,9 @@
 import { TRAVEL } from '../sim/data';
 import type { Farm, Trip } from '../sim/state';
 import { buildingDensity } from './density';
-import { fieldPath, pathPoint, type FieldPath } from './fieldLanes';
-import { metresPerDeg, type XY } from './local';
+import { fieldPath, type FieldPath } from './fieldLanes';
+import { frameAt, metresPerDeg, toLocal, toLonLat, type XY } from './local';
+import { ringCentre, visualCentre } from './polygon';
 import type { Region, RegionBuilding } from './region';
 import { insideCircle } from './regions';
 import { RoadNet, type Polyline } from './roads';
@@ -93,6 +94,8 @@ export class Dispatch {
   /** Work routes by field shape, then working width. */
   private workPaths = new WeakMap<object, Map<number, FieldPath>>();
   private routes = new Map<string, Polyline>();
+  /** Marker spots by the field shape they sit in. */
+  private centres = new WeakMap<object, XY>();
 
   constructor(private region: Region) {
     this.net = new RoadNet(region.roads, region.center[1]);
@@ -130,10 +133,22 @@ export class Dispatch {
     return p;
   }
 
-  /** A point well inside the field, for markers. */
+  /**
+   * Where a field's sign or badge stands: the visual centre of the largest piece left after
+   * `farm`'s farmstead, so it sits in the middle of the field even when the field is oddly shaped.
+   */
   fieldMarker(fieldId: string, farm?: Readonly<Farm>): XY | null {
-    const p = this.fieldPath(fieldId, farm);
-    return p ? pathPoint(p, 0.5).pos : null;
+    const f = carvedField(this.region, this.net, fieldId, farm)?.main;
+    if (!f) return null;
+    let c = this.centres.get(f);
+    if (!c) {
+      const rings = f.geometry.coordinates;
+      const [lon0, lat0] = ringCentre(rings[0]);
+      const fr = frameAt(lon0, lat0);
+      c = toLonLat(fr, visualCentre(rings.map((r) => r.map((p) => toLocal(fr, p)))));
+      this.centres.set(f, c);
+    }
+    return c;
   }
 
   /** Where the farm keeps its machines: the machine shed nearest the field, else the farmhouse. */

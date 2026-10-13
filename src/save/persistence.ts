@@ -1,6 +1,5 @@
 import { get, set, del, keys } from 'idb-keyval';
-import { PLAYER, SAVE_VERSION, fillCommodities, type GameState } from '../sim/state';
-import { BUILDINGS, type BuildingType } from '../sim/data';
+import { OLDEST_SAVE_VERSION, PLAYER, SAVE_VERSION, newGame, type GameState } from '../sim/state';
 
 const PREFIX = 'of.save.';
 export const AUTOSAVE = 'auto';
@@ -11,9 +10,9 @@ export interface SaveMeta {
   hour: number;
   money: number;
   fields: number;
-  /** Where the farm is. Saves from before regions could be chosen lack it: they are all Village A. */
+  /** Where the farm is. */
   regionId?: string;
-  /** The save format it was written in; saves from before the round maps lack it. */
+  /** The save format it was written in. */
   version?: number;
 }
 
@@ -31,110 +30,65 @@ export function deserialize(json: string): GameState {
   return restore(JSON.parse(json));
 }
 
-/** The first version on the round maps. Older saves name fields of the old square maps, which are gone. */
-export const FIRST_ROUND_MAP_VERSION = 17;
-
 /** Why a save can't be opened, as the start screen and the saves panel say it, and as `restore` throws it. */
 export const CANT_OPEN = {
-  olderMap: { short: 'made on an older map', error: 'This farm was made on an older map of the area and can no longer be opened.' },
+  olderVersion: { short: 'made by an older version', error: 'This farm was made by an older version of the game and can no longer be opened.' },
   newerGame: { short: 'made by a newer version', error: 'This save was made by a newer version of the game.' },
 } as const;
 
 /**
  * Why a save written in `version` can't be opened, or null if it can. Shared by `restore` and the
- * save lists, so a listed save is offered exactly when it will open. Saves without a version are
- * from before the round maps.
+ * save lists, so a listed save is offered exactly when it will open.
  */
 export function cantOpen(version: number | undefined): keyof typeof CANT_OPEN | null {
-  const v = version ?? 1;
+  const v = version ?? 0;
   if (v > SAVE_VERSION) return 'newerGame';
-  if (v < FIRST_ROUND_MAP_VERSION) return 'olderMap';
+  if (v < OLDEST_SAVE_VERSION) return 'olderVersion';
   return null;
+}
+
+/** Whether a listed save can be opened here. */
+export function canOpen(meta: SaveMeta): boolean {
+  return !cantOpen(meta.version);
 }
 
 /**
  * Check that a stored game is one this version can open, and bring it up to date. Throws a
  * player-facing error otherwise. Every way of opening a save goes through here.
+ *
+ * Saves aren't migrated step by step: whatever a save lacks is filled in from a new game, so a
+ * new field only needs its default where a new game is made (or to be optional). A change that
+ * breaks older saves bumps `SAVE_VERSION` and `OLDEST_SAVE_VERSION` instead. See docs/decisions.md.
  */
 export function restore(raw: unknown): GameState {
-  const s = raw as Legacy;
+  const s = raw as Record<string, any>;
   if (!s || typeof s !== 'object') throw new Error('Not a valid save file.');
-  if (cantOpen(s.version) === 'newerGame') throw new Error(CANT_OPEN.newerGame.error);
-  // Before version 16 the game was one farm's state at the top level; since, it is { world, farms }.
-  const split = !!s.world && typeof s.world.hour === 'number' && !!s.farms && typeof s.farms === 'object';
-  const flat = typeof s.hour === 'number' && !!s.fields;
-  if (!split && !flat) throw new Error('Not a valid save file.');
-  if (flat || cantOpen(s.version)) throw new Error(CANT_OPEN.olderMap.error);
-  return migrate(s);
+  const why = cantOpen(s.version);
+  if (why === 'newerGame') throw new Error(CANT_OPEN.newerGame.error);
+  const valid = !!s.world && typeof s.world.hour === 'number' && !!s.farms && typeof s.farms === 'object';
+  if (!valid) throw new Error('Not a valid save file.');
+  if (why) throw new Error(CANT_OPEN[why].error);
+  const fresh = newGame(s.world.regionId, s.world.seed, s.world.difficulty);
+  fillMissing(s.world, fresh.world);
+  for (const farm of Object.values(s.farms) as Record<string, any>[]) fillMissing(farm, fresh.farms[PLAYER]);
+  fillMissing(s, fresh);
+  s.version = SAVE_VERSION;
+  return s as GameState;
 }
 
-/** Whether a listed save can be opened here. */
-export function opensOnThisMap(meta: SaveMeta): boolean {
-  return !cantOpen(meta.version);
-}
-
-/** A save as it was written, of any version; migration steps work on plain values, so this is loosely typed on purpose. */
-type Legacy = Record<string, any>;
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
- * Upgrade saves in place as the format evolves. Each step only fills in what its version added,
- * from plain values (`if (s.version < 18) { …; s.version = 18; }`); anything that needs the game's
- * rules on a complete, current state goes at the end. The steps for versions 1–16 went with the
- * square maps (see git history).
+ * Add to `target` every key of `template` it lacks, at the end so the keys it has keep their order
+ * (and a current save comes out unchanged), going into objects both have. Arrays, nulls and values
+ * the save has are its own; maps keyed by id (fields, owners) are empty in a new game, so they pass
+ * through as they are, and what an entity in them gains later has to be optional.
  */
-function migrate(s: Legacy): GameState {
-  if (s.version < 18) {
-    // Version 18: shelterbelts, and animals out on a field need water. Natural water is filled in from the region
-    // when the game opens (`refreshFieldFacts`); farms with animals out are told about the change.
-    for (const farm of Object.values(s.farms) as Legacy[]) {
-      for (const f of Object.values(farm.fields) as Legacy[]) {
-        f.naturalWater ??= false;
-        f.hedge ??= null;
-      }
-      const out = (farm.herds as Legacy[]).some((h) => h.location.kind === 'field' && h.species !== 'bees');
-      if (out && farm.controller?.kind === 'human') {
-        farm.log.push({ t: s.world.hour, msg: 'Animals out on a field now need water there: a trough, a dug pond or a natural pond. Without it they lose condition.', kind: 'warn' });
-      }
-    }
-    s.version = 18;
+export function fillMissing(target: Record<string, any>, template: Record<string, any>) {
+  for (const [k, v] of Object.entries(template)) {
+    if (!(k in target)) target[k] = structuredClone(v);
+    else if (isPlainObject(target[k]) && isPlainObject(v)) fillMissing(target[k], v);
   }
-  if (s.version < 19) {
-    // Version 19: a queue of field work for the farm's own machines (`Farm.queue`), and beehives set
-    // at a spot (`Herd.spot`). Both are optional, so older saves need nothing filled in.
-    s.version = 19;
-  }
-  if (s.version < 20) {
-    // Version 20: the crop plan (`Farm.plan`). It is optional, so older saves need nothing filled in.
-    s.version = 20;
-  }
-  if (s.version < 21) {
-    // Version 21: lying snow (`World.weather.snow`). Older games start with bare ground.
-    s.world.weather.snow ??= 0;
-    s.version = 21;
-  }
-  if (s.version < 22) {
-    // Version 22: statistics for the Farm stats panel (`Farm.stats`). Older games start their record now.
-    for (const farm of Object.values(s.farms) as Legacy[]) farm.stats ??= { years: {}, monthly: [] };
-    s.version = 22;
-  }
-  if (s.version < 23) {
-    // Version 23: troughs run dry (`Building.fill`, unset counts as full), feed carted out to the
-    // fields (`FieldState.feed`, `Job.load`) and the feed contract (`Farm.feedDeal`). All optional.
-    s.version = 23;
-  }
-  if (s.version < 24) {
-    // Version 24: diesel kept in the farm's tanks (`Farm.fuel`) and its price (`World.fuelDrift`,
-    // `World.fuelHistory`). Older games start with their tanks full, so nobody is caught short.
-    s.world.fuelDrift ??= 1;
-    s.world.fuelHistory ??= [];
-    for (const farm of Object.values(s.farms) as Legacy[]) {
-      farm.fuel ??= (farm.buildings as { type: BuildingType }[]).reduce((a, b) => a + (BUILDINGS[b.type]?.fuel ?? 0), 0);
-    }
-    s.version = 24;
-  }
-  // Commodities added in any version start empty.
-  fillCommodities(s as GameState);
-  return s as GameState;
 }
 
 /**

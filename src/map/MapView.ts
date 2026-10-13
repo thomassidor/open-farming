@@ -10,7 +10,7 @@ import type { Building, Farm, FarmId, FieldState, GameState } from '../sim/state
 import { fieldAngle } from '../geo/fieldLanes';
 import { dispatchFor, type Dispatch } from '../geo/dispatch';
 import { buildingFootprint, courtyardFootprint } from '../geo/placement';
-import { carvedField, driveway, yardShape } from '../geo/farmstead';
+import { carvedField, driveway, drivewayLine, yardShape } from '../geo/farmstead';
 import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
 import { MAP_PIXEL_RATIO, directedPattern, mapImagesReady, patternDir, patternId, signAsset, type MapImage } from '../assets';
@@ -267,6 +267,14 @@ export class MapView {
     );
   }
 
+  /**
+   * Bring a spot into view, close enough to see a building, centred `left` pixels right of the
+   * map's middle so a panel along the left edge doesn't hide it.
+   */
+  showSpot(lon: number, lat: number, left = 0) {
+    this.map.easeTo({ center: [lon, lat], zoom: Math.max(this.map.getZoom(), 17.5), offset: [left / 2, 0], duration: 700 });
+  }
+
   /** Enter placement mode for a new building, or for moving building `moving`; null leaves it. */
   setPlacement(type: BuildingType | null, rotation = 0, moving: string | null = null) {
     this.interaction.setPlacement(type, rotation, moving);
@@ -423,7 +431,7 @@ export class MapView {
     this.sendIfChanged('driveways', buildingsKey, () =>
       houses.flatMap((h) => {
         const d = driveway(this.dispatch.net, h);
-        return d ? [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: d }, properties: {} }] : [];
+        return d ? [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: drivewayLine(this.dispatch.net, d) }, properties: {} }] : [];
       }),
     );
     this.sendIfChanged('farm-building-roofs', buildingsKey, () =>

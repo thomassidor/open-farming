@@ -236,7 +236,7 @@ try {
           if (ok) { n++; break; }
         }
       }
-      __of.setState({ toasts: [] });
+      __of.getState().dismissAll();
       return n;
     });
 

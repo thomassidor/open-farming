@@ -20,7 +20,7 @@ Optional: copy `.env.example` to `.env.local` and set `VITE_DATAFORSYNINGEN_TOKE
 ### Unit tests (`*.test.ts`, colocated)
 - `sim/*.test.ts`, one per area: `crops`, `jobs`, `animals`, `market`, `finance`, `rivals`, `progress`, `advice` (the field advice and labels the UI shows), `apply` (commands' shape checks and the context), `farms` (two players side by side: isolation, the shared world, one owner per field), `replay` (a game played through commands equals the replay of its log), `streams` (the farm's choices leave the weather and market alone), and `balance` for the guard bands (dairy profit, crop margins, pest damage, neighbours' growth and so on). Shared fixtures (`farm()`, `fresh()`, `grow()`, `race()`, `runUntil()`, `HOME`, `PASTURE`, `testContext()`) are in `sim/testkit.ts`.
 - `sim/determinism.test.ts`: the [determinism golden test](#determinism-golden-test).
-- `save/persistence.test.ts`: the save round-trip (the same seed gives the same state), and that the frozen old saves in `save/fixtures/` (made on the square maps) are refused.
+- `save/persistence.test.ts`: the save round-trip (the same seed gives the same state, and a current save comes back byte for byte), filling in what an older save lacks, which versions open, and that `SAVE_VERSION` has gone up at most once since the last release.
 - `sim/calendar.test.ts`: the sun's height and sunset times against real Roskilde values.
 - `geo/fieldLanes.test.ts`: route coverage and direction, and that routes on concave fields and fields with holes stay inside.
 - `geo/context.test.ts`: commands checked against a real region (placement, trips, neighbours).
@@ -39,7 +39,7 @@ A changed hash means the game now behaves differently for the same seed and comm
   ```bash
   UPDATE_GOLDEN=1 npx vitest run src/sim/determinism.test.ts
   ```
-- **A red flag** after a refactor that shouldn't change behaviour, such as reordering `rand()` calls, iterating over keys in a different order or changing a save step. Find the cause before regenerating.
+- **A red flag** after a refactor that shouldn't change behaviour, such as reordering `rand()` calls, iterating over keys in a different order or changing how saves are filled in. Find the cause before regenerating.
 
 The multiplayer plan relies on this: a seed plus an ordered list of commands must replay a game exactly ([multiplayer.md](multiplayer.md)).
 
@@ -67,7 +67,7 @@ await send({ type: 'buyField', fieldId: 'f31' }); await send({ type: 'buildFence
 await send({ type: 'buyAnimals', species: 'cow', count: 20, location: { kind: 'field', id: 'f31' } });
 __of.setState({ speed: 2 });
 ```
-`send` resolves to whether the command was done and shows a refusal as a toast. To try a command without changing the game, apply it to a copy: `sim.apply(structuredClone(st().game), 'p1', cmd, sim.regionContext(st().region))`.
+`send` resolves to whether the command was done and shows a refusal as a card in the tray above the Diary button. To try a command without changing the game, apply it to a copy: `sim.apply(structuredClone(st().game), 'p1', cmd, sim.regionContext(st().region))`.
 
 To try a second player in the same world, open a copy of the game with a second farm on the host and play it from this browser (the map then draws `p1` in its colour):
 ```js
@@ -86,7 +86,7 @@ await send({ type: 'startFarm', fieldId: 'f7' });
 node scripts/smoke.mjs /tmp/smoke                                   # the worker host; screenshots go to /tmp/smoke/mp-*.png
 node scripts/smoke.mjs /tmp/smoke-local "http://localhost:5173/?host=local"
 ```
-It starts a farm from the start screen, sends a range of commands through the store's `send` (buy, lease and fence fields, water them with troughs, a neighbour's field, a farmhouse on a valid and an invalid spot, machines, own and contractor jobs, sheep refused on a dry field, then bought, moved and sold, an empty sale, a loan and a repayment) and checks which are done and which are refused with a toast. It watches the clock the map is drawn at for three seconds at Normal (it must move on and never go back), then runs at Very fast for ten seconds (closing celebration cards as a player would), printing the main thread's frame times and busy time; it checks the page's copy equals the host's (`__ofreplay.mirror()`), that debug code runs on the host and that the session replays (`__ofreplay.check()`). It saves through the Saves panel, goes back to the title, loads the save from the start screen, checks it equals what was saved, plays on (printing the host's update rate and sizes) and checks the replay again. Last, it opens the world with a second player (`p2`), plays it from this browser beside `p1` and checks that p1's farm is left alone. The day/night cycle is off, so screenshots look the same at any hour. Console errors fail it, except imagery and network failures (no token or network in a sandbox). It exits non-zero if any check fails.
+It starts a farm from the start screen, sends a range of commands through the store's `send` (buy, lease and fence fields, water them with troughs, a neighbour's field, a farmhouse on a valid and an invalid spot, machines, own and contractor jobs, sheep refused on a dry field, then bought, moved and sold, an empty sale, a loan and a repayment) and checks which are done and which are refused with a card. It watches the clock the map is drawn at for three seconds at Normal (it must move on and never go back), then runs at Very fast for ten seconds (closing celebration cards as a player would), printing the main thread's frame times and busy time; it checks the page's copy equals the host's (`__ofreplay.mirror()`), that debug code runs on the host and that the session replays (`__ofreplay.check()`). It saves through the Saves panel, goes back to the title, loads the save from the start screen, checks it equals what was saved, plays on (printing the host's update rate and sizes) and checks the replay again. Last, it opens the world with a second player (`p2`), plays it from this browser beside `p1` and checks that p1's farm is left alone. The day/night cycle is off, so screenshots look the same at any hour. Console errors fail it, except imagery and network failures (no token or network in a sandbox). It exits non-zero if any check fails.
 
 The frame times in a headless sandbox are dominated by SwiftShader's software WebGL (about five frames a second), so compare runs on the same machine rather than reading them as real frame rates.
 
@@ -126,12 +126,17 @@ The game is served by Caddy from a small Hetzner Cloud VPS (EU, about €5 a mon
 
 **A domain.** Point the domain's A record at the server, set `DEPLOY_SITE=<the domain>` in `.env` and deploy again; Caddy gets the certificate itself. Restrict the Dataforsyningen token to the address players use.
 
+**Releasing, step by step.**
+1. **What's new.** Add an entry at the top of `CHANGELOG` in `src/app/changelog.ts`, dated today, with a few brief bullets (one line each, in the game's calm farming words) on what a player will notice since the last release. `git log <commit>..HEAD`, with the commit from `src/save/released.json`, lists what changed. Fold small things together and leave out what players can't see. The About page shows it, and the newest date is the version analytics report.
+2. `npm run check`, commit, then `npm run deploy`. It refuses if `src/` changed since the last release but the changelog didn't (pass `--no-news` for a release with nothing a player would notice), and warns if the newest entry isn't dated today or the working tree has uncommitted changes.
+3. **Commit `src/save/released.json`**, which the deploy rewrote with the save version and the commit that went live (see [Change the save format](#change-the-save-format)).
+
 **Caching.** `deploy/Caddyfile` marks Vite's hashed `/assets/*` as cacheable for a year and everything else (the page, the region data) as `no-cache`, so browsers check back and get a 304 when nothing changed.
 
 ## Recipes
 
 ### Add a crop
-1. `sim/data/crops.ts`: add to `CropId` and to `CROPS` (sow window, grow days, yield, seed cost, harvest machine, family, colours, optional `bloom`, `soilWeight`, `limeSense`, `pressure`, `pollinated`, `pestName`, `diseaseName`, `premiumName`, and a `realName` pattern if real declared crops should map to it). If it's a new product, add it to `Commodity` and `COMMODITIES` in `data/market.ts` (with `contracts: true` if buyers should offer contracts for it) and possibly `GRAIN_FEED`. Old saves get new commodities automatically (`fillCommodities`), but bump `SAVE_VERSION` if anything else in the save changes.
+1. `sim/data/crops.ts`: add to `CropId` and to `CROPS` (sow window, grow days, yield, seed cost, harvest machine, family, colours, optional `bloom`, `soilWeight`, `limeSense`, `pressure`, `pollinated`, `pestName`, `diseaseName`, `premiumName`, and a `realName` pattern if real declared crops should map to it). If it's a new product, add it to `Commodity` and `COMMODITIES` in `data/market.ts` (with `contracts: true` if buyers should offer contracts for it) and possibly `GRAIN_FEED`. Old saves get new commodities automatically (they are filled in from a new game when a save opens).
 2. `assets/crops.ts`: give it a `LOOK` (reuse one, or draw a new look). Texture ids come from `allPatternIds()`.
 3. Check `data/progression.ts` for where it unlocks, and `rivals.ts` `STYLE` if neighbours should grow it.
 
@@ -165,7 +170,9 @@ See [data.md](data.md#adding-a-new-region).
 Add the field to `Tuning` and both entries of `DIFFICULTY` in `sim/data/difficulty.ts`, then read it with `tuning(s)`. Keep "Relaxed" forgiving.
 
 ### Change the save format
-Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/persistence.ts` so old saves keep loading. New optional fields are easiest to handle with `??=` defaults in `migrate`. Keep steps to plain values; anything that needs the game's current rules goes in `backfill`, which runs on the fully upgraded save. Add a frozen fixture to `save/fixtures/` when the shape changes a lot. (Re-baking a region is the exception: its field ids change, so older saves are refused instead; see [data.md](data.md#adding-a-new-region).)
+Saves aren't migrated step by step. When a save opens, `restore()` in `save/persistence.ts` fills in every key it lacks from a new game (`fillMissing`, into the world, each farm and the objects inside them), so:
+- **Adding something** needs no save code: give it its default in `newGame`/`newFarm` in `sim/state.ts`. Things inside id-keyed maps and lists (a field, a herd, a building, a machine, a job) have no template there, so a new property on them must be optional (`?:`) and read with `??`. The same goes for a default that depends on the save (say, on the farm's buildings).
+- **Breaking older saves** (re-baking a region, which renumbers its fields; renaming a field or changing what it means) needs a version bump: raise `SAVE_VERSION` and set `OLDEST_SAVE_VERSION` to it in `sim/state.ts`, and older saves are refused with a calm message. Bump at most once per release: `src/save/released.json` holds the version that is live, `npm run deploy` updates it (commit it), and a test fails if `SAVE_VERSION` is more than one past it. A second breaking change before the next deploy needs no further bump.
 
 ## Gotchas (learned the hard way)
 - **MapLibre's worker:** MapLibre finds its worker relative to its own module URL, which breaks under bundling. It is imported with `?url` and set through `maplibregl.setWorkerUrl(workerUrl)` at the top of `MapView.ts`. Without that, no vector layers render ("Worker failed to load").
@@ -193,7 +200,7 @@ Bump `SAVE_VERSION` in `sim/state.ts` and add a step to `migrate()` in `save/per
 
 ## Code style
 - Match the surrounding code: small pure functions, JSDoc on exported functions and anything non-obvious, and British/Danish farming terms in the UI ("plough", "harvest").
-- UI text is calm and helpful. Errors are returned as strings from commands and shown as toasts.
+- UI text is calm and helpful. Errors are returned as strings from commands and shown as cards in the tray.
 - No new runtime dependencies without a good reason. The whole game is a static site.
 
 ## Ideas and known gaps

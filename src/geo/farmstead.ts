@@ -10,6 +10,7 @@ import { courtyardFootprint, yardOutline } from './placement';
 
 export { yardOutline };
 import type { Region } from './region';
+import { ROAD_HALF_WIDTH_M } from './roadKinds';
 import type { RoadNet } from './roads';
 
 /** No driveway is laid when the yard is this close to a road already (metres). */
@@ -64,6 +65,21 @@ export function layDriveway(net: RoadNet, house: HouseSpot): XY[] | null {
   const road = net.closestPoint(middle);
   const edge = nearestOnOutline(yardOutline(house), road.at);
   return road.dist === Infinity || edge.dist < DRIVE_MIN_M ? null : [edge.at, road.at];
+}
+
+/**
+ * A driveway as drawn: stopping at the edge of the road rather than its centreline, so the gravel
+ * doesn't run out over the tarmac. Machines still drive the whole of it.
+ */
+export function drivewayLine(net: RoadNet, drive: XY[]): XY[] {
+  const [from, to] = drive;
+  const kind = net.closestPoint(to).kind;
+  const len = net.dist(from, to);
+  // Keep at least a metre of track, in case the yard sits right by the road.
+  const cut = Math.min(kind ? ROAD_HALF_WIDTH_M[kind] : 0, len - 1);
+  if (!(cut > 0)) return drive;
+  const t = 1 - cut / len;
+  return [from, [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]];
 }
 
 /** What a farmstead takes out of the fields: its yard, and a strip for its driveway. */

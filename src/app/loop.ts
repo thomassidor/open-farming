@@ -2,9 +2,9 @@ import { darkness, toDate } from '../sim/calendar';
 import { SUMMER_DAY, rimeAt, seasonLook } from '../map/season';
 import { saveGame, AUTOSAVE } from '../save/persistence';
 import { patternId } from '../assets/crops';
-import { pullGame, setHidden, useStore } from './store';
+import { entryKey, pullGame, setHidden, useStore } from './store';
 import { SAVE_FAILED, hostSnapshot } from './saving';
-import type { Farm, FarmId, GameState, LogEntry } from '../sim/state';
+import type { Farm, FarmId, GameState } from '../sim/state';
 import { fieldSigns } from '../sim/advice';
 import type { FieldSignPrefs } from './store';
 
@@ -34,9 +34,6 @@ function visualKey(s: Readonly<GameState>, me: FarmId): string {
   return k;
 }
 
-/** A diary entry's identity. Updates bring new copies of the diary, so entries are compared by content. */
-const entryKey = (e: LogEntry | undefined) => (e ? `${e.t}|${e.kind}|${e.msg}` : '');
-
 const AUTOSAVE_MS = 20_000;
 /**
  * Least real time between the re-renders the running clock asks for. At Very fast a game hour
@@ -58,8 +55,8 @@ const SNOW_EASE_SEC = 1.2;
 
 /**
  * The page's animation loop. The host runs the clock (`host/core.ts`); this only draws: it hands
- * the map the latest game and where the clock is within the hour, eases the light, turns diary
- * news into toasts, re-renders the UI when updates arrive, and autosaves the host's snapshot.
+ * the map the latest game and where the clock is within the hour, eases the light, turns the
+ * diary's important news into notification cards, re-renders the UI when updates arrive, and autosaves the host's snapshot.
  */
 export function startLoop(): () => void {
   // Say so once when autosaving starts failing, not every 20 seconds; again only after a save has worked.
@@ -121,6 +118,8 @@ export function startLoop(): () => void {
       lastMe = me;
       lastKey = '';
       lastEntry = entryKey(farm.log.at(-1));
+      // A loaded game's diary counts as read, and the last game's reminders no longer apply.
+      useStore.setState((s) => ({ diarySeen: lastEntry, notes: s.notes.filter((n) => n.kind !== 'reminder') }));
     }
     const { frac, hoursPerSec } = host.clockAt(now);
 
@@ -167,7 +166,7 @@ export function startLoop(): () => void {
     const animDt = hoursPerSec > 0 ? dt * Math.max(1, hoursPerSec / ANIM_NATURAL_HOURS_PER_SEC) : 0;
     map.frame(g, me, frac, animDt, dt);
 
-    // surface new entries in this farm's diary as toasts
+    // Surface the important new entries in this farm's diary as cards; the rest wait in the diary (its badge counts them).
     let urgent = false;
     const newest = entryKey(farm.log.at(-1));
     if (newest !== lastEntry) {
@@ -175,11 +174,11 @@ export function startLoop(): () => void {
       const fresh = farm.log.slice(from + 1);
       // Reminders stay until dismissed, so none may be lost in a busy frame at high speed.
       for (const e of fresh) if (e.kind === 'reminder') st.notify(e.msg, e.fieldId);
-      // Big moments gather into one card, however many arrive in a frame; milestones get a golden toast.
+      // Big moments gather into one card, however many arrive in a frame; milestones get a golden one in the tray.
       const big = fresh.filter((e) => e.celebrate && e.celebrate.kind !== 'milestone').map((e) => e.celebrate!);
       if (big.length) st.celebrate({ levels: big.filter((c) => c.kind === 'level').map((c) => Number(c.id)), nodes: big.filter((c) => c.kind === 'node').map((c) => c.id) });
       for (const e of fresh) if (e.celebrate?.kind === 'milestone') st.toast(e.msg, 'celebrate');
-      for (const e of fresh.filter((e) => e.kind !== 'reminder' && e.kind !== 'celebrate').slice(-3)) if (e.kind !== 'money') st.toast(e.msg, e.kind);
+      for (const e of fresh.filter((e) => e.kind === 'warn').slice(-3)) st.toast(e.msg, 'warn', e.fieldId);
       lastEntry = newest;
       // A reminder or a celebration shows at once; other news waits for the next throttled re-render (a tenth of a second at most).
       urgent = fresh.some((e) => e.kind === 'reminder' || !!e.celebrate);

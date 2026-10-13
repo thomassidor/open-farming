@@ -59,7 +59,7 @@ npm run fetch-region -- village-a
 1. Add an entry to `REGIONS` in `src/geo/regions.ts` (with `radiusM: REGION_RADIUS_M`; larger areas mean larger files and more traffic and lights).
 2. Run `npm run fetch-region -- <id>` and commit `public/data/regions/<id>.json`. Overpass sometimes answers 504 when busy; the script retries, so just run it again if it gives up.
 3. That's it: the start screen lists it, and `geo/regions.test.ts` checks the baked file. For coastal places, move the centre inland so the circle covers farmland rather than sea.
-4. Saves store their `regionId`; a save only makes sense in its own region. Don't rename a region id once saves exist. Re-baking a region renumbers its fields, so saves made on the old bake no longer fit it: bump `SAVE_VERSION` and refuse the older saves (as version 17 did for the round maps; see [decisions.md](decisions.md)).
+4. Saves store their `regionId`; a save only makes sense in its own region. Don't rename a region id once saves exist. Re-baking a region renumbers its fields, so saves made on the old bake no longer fit it: bump `SAVE_VERSION` and `OLDEST_SAVE_VERSION` so the older saves are refused (see [development.md](development.md#change-the-save-format)).
 
 ## Privacy
 Field geometry is public. Owner identifiers in the source data are **never** written to the region file. Keep it that way if you extend the script.

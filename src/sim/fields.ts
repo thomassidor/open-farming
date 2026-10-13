@@ -40,7 +40,7 @@ export function pastCrops(realCrop: string): CropId[] {
 
 /**
  * Bring the region's static facts about every farmed field up to date (natural water, so far). A
- * loaded save may come from before a fact was recorded, and the migration has no region to ask.
+ * loaded save may come from before a fact was recorded, and filling it in has no region to ask.
  */
 export function refreshFieldFacts(s: GameState, info: (fieldId: string) => FieldInfo | undefined) {
   for (const id of farmIds(s)) {

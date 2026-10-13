@@ -29,12 +29,6 @@ export interface Celebration {
   resume: number;
 }
 
-export interface Notice {
-  id: number;
-  msg: string;
-  fieldId?: string;
-}
-
 /** Placement mode: a new building, or moving the building with id `moving`. */
 export interface Placing {
   type: BuildingType;
@@ -42,10 +36,27 @@ export interface Placing {
   moving?: string;
 }
 
-export interface Toast {
+/**
+ * A card in the notification tray above the Diary button: a reminder that stays until dealt with,
+ * or a warning or a word of feedback that fades. The same message again folds into one card (`count`).
+ */
+export interface Note {
   id: number;
   msg: string;
   kind: LogEntry['kind'] | 'error';
+  fieldId?: string;
+  /** Stays until dismissed (reminders). */
+  sticky: boolean;
+  count: number;
+}
+
+/** Identifies a diary entry across the host's copies (each update brings new objects). */
+export const entryKey = (e: LogEntry | undefined) => (e ? `${e.t}|${e.kind}|${e.msg}` : '');
+
+/** How many entries in `log` came after the one with key `seen` (all of them if it has scrolled out of the diary). */
+export function unreadCount(log: readonly LogEntry[], seen: string): number {
+  if (!log.length || entryKey(log.at(-1)) === seen) return 0;
+  return log.length - 1 - log.findLastIndex((e) => entryKey(e) === seen);
 }
 
 interface Store {
@@ -88,9 +99,10 @@ interface Store {
   /** Setting down beehives: the id of the herd of hives being placed on its field. */
   placingHives: string | null;
   panel: PanelId | null;
-  toasts: Toast[];
-  /** Reminders that stay on screen until the player deals with them. */
-  notices: Notice[];
+  /** The notification tray, oldest first. */
+  notes: Note[];
+  /** The newest diary entry the player has seen (`entryKey`), for the Diary's unread badge. */
+  diarySeen: string;
   /** Day/night cycle: the map darkens after sunset and the lights come on. Remembered per browser. */
   dayNight: boolean;
   /** Seasons on the map: the land is graded through the year, with snow in winter. Remembered per browser. */
@@ -107,7 +119,7 @@ interface Store {
   /** Use this host for the region's games (or none), following its updates. */
   attachHost(host: GameHost | null): void;
   /**
-   * Send a player command to the host, as this browser's farm. A refusal is shown as a toast and
+   * Send a player command to the host, as this browser's farm. A refusal is shown in the tray and
    * changes nothing; success re-renders at once (the change has arrived by then). Resolves to whether it was done.
    */
   send(cmd: Command): Promise<boolean>;
@@ -118,9 +130,14 @@ interface Store {
   debug(fn: (s: GameState, arg: any, kit: any) => unknown, arg?: unknown): Promise<unknown>;
   /** This session's commands as a replay record (for bug reports), or null without a game. */
   replay(): Promise<ReplayRecord | null>;
-  toast(msg: string, kind?: Toast['kind']): void;
+  /** A card in the tray that fades after a while. */
+  toast(msg: string, kind?: Note['kind'], fieldId?: string): void;
+  /** A reminder card that stays until dismissed. */
   notify(msg: string, fieldId?: string): void;
   dismiss(id: number): void;
+  dismissAll(): void;
+  /** The diary has been read up to this entry (`entryKey`). */
+  markDiarySeen(key: string): void;
   setPanel(p: PanelId | null): void;
   /** Open the encyclopedia, at this entry if given. */
   openEncyclopedia(entry?: EntryRef): void;
@@ -154,7 +171,11 @@ interface Store {
 /** UI state that belongs to one game, cleared when a game is opened or closed. */
 const FRESH_UI = { selectedFieldId: null, panel: null, placing: null, placingHives: null, picked: null, hover: null, celebration: null } as const;
 
-let toastId = 1;
+let noteId = 1;
+/** The fade-out timers of the cards that fade, by note id. */
+const noteTimers = new Map<number, ReturnType<typeof setTimeout>>();
+/** At most this many cards in the tray; the oldest that would fade anyway go first. */
+const MAX_NOTES = 5;
 /** Stops following the current host's updates. */
 let unfollow: (() => void) | null = null;
 /** The tab is hidden: the clock waits, as it did when the page ran it from animation frames. */
@@ -233,6 +254,42 @@ function storedDayNight(): boolean {
   }
 }
 
+/** How long a card that fades stays, in milliseconds: warnings longest, as they ask for something. */
+function noteLife(kind: Note['kind']): number {
+  return kind === 'warn' ? 10_000 : kind === 'error' ? 5000 : 6000;
+}
+
+/** Put a card in the tray, or fold it into the same message already there and start its time again. */
+function pushNote(msg: string, kind: Note['kind'], fieldId: string | undefined, sticky: boolean) {
+  const notes = useStore.getState().notes;
+  const same = notes.find((n) => n.msg === msg && n.kind === kind);
+  let id: number;
+  if (same) {
+    id = same.id;
+    // Folded cards move to the newest place, nearest the Diary button.
+    useStore.setState({ notes: [...notes.filter((n) => n !== same), { ...same, count: same.count + 1 }] });
+  } else {
+    id = noteId++;
+    let next = [...notes, { id, msg, kind, fieldId, sticky, count: 1 }];
+    while (next.length > MAX_NOTES) {
+      const drop = next.find((n) => !n.sticky) ?? next[0];
+      clearTimeout(noteTimers.get(drop.id));
+      noteTimers.delete(drop.id);
+      next = next.filter((n) => n !== drop);
+    }
+    useStore.setState({ notes: next });
+  }
+  if (sticky) return;
+  clearTimeout(noteTimers.get(id));
+  noteTimers.set(
+    id,
+    setTimeout(() => {
+      noteTimers.delete(id);
+      useStore.setState((s) => ({ notes: s.notes.filter((n) => n.id !== id) }));
+    }, noteLife(kind)),
+  );
+}
+
 export const useStore = create<Store>((set, get) => ({
   regionId: storedRegion(),
   region: null,
@@ -250,8 +307,8 @@ export const useStore = create<Store>((set, get) => ({
   placing: null,
   placingHives: null,
   panel: null,
-  toasts: [],
-  notices: [],
+  notes: [],
+  diarySeen: '',
   dayNight: storedDayNight(),
   seasons: storedSeasons(),
   fieldSigns: storedFieldSigns(),
@@ -271,6 +328,8 @@ export const useStore = create<Store>((set, get) => ({
   async send(cmd) {
     const { host, game, me } = get();
     if (!host || !game) return false;
+    // The player's own doings ("Bought a tractor") shouldn't light the Diary badge.
+    const caughtUp = unreadCount(game.farms[me]?.log ?? [], get().diarySeen) === 0;
     let err: string | null;
     try {
       err = await host.send(me, cmd);
@@ -283,6 +342,7 @@ export const useStore = create<Store>((set, get) => ({
     }
     // The change arrived before the answer: show it at once.
     set((s) => ({ game: host.game, rev: s.rev + 1 }));
+    if (caughtUp) get().markDiarySeen(entryKey(host.game?.farms[me]?.log.at(-1)));
     trackCommand(cmd);
     return true;
   },
@@ -298,15 +358,23 @@ export const useStore = create<Store>((set, get) => ({
     return r?.record ?? null;
   },
   notify(msg, fieldId) {
-    set((s) => ({ notices: [...s.notices, { id: toastId++, msg, fieldId }] }));
+    pushNote(msg, 'reminder', fieldId, true);
+  },
+  toast(msg, kind = 'info', fieldId) {
+    pushNote(msg, kind, fieldId, false);
   },
   dismiss(id) {
-    set((s) => ({ notices: s.notices.filter((n) => n.id !== id) }));
+    clearTimeout(noteTimers.get(id));
+    noteTimers.delete(id);
+    set((s) => ({ notes: s.notes.filter((n) => n.id !== id) }));
   },
-  toast(msg, kind = 'info') {
-    const id = toastId++;
-    set((s) => ({ toasts: [...s.toasts.slice(-4), { id, msg, kind }] }));
-    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' ? 4000 : 5500);
+  dismissAll() {
+    for (const t of noteTimers.values()) clearTimeout(t);
+    noteTimers.clear();
+    set({ notes: [] });
+  },
+  markDiarySeen(key) {
+    if (get().diarySeen !== key) set({ diarySeen: key });
   },
   celebrate({ levels = [], nodes = [] }) {
     for (const level of levels) track('level_reached', { level });
