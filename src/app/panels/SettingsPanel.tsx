@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { PROVIDERS, activeProvider, getToken, isUsable, saveProviderChoice, setToken } from '../../map/imagery/providers';
 import { useStore } from '../store';
 import { analyticsEnabled, setAnalyticsEnabled } from '../analytics';
+import { AssetIcon } from '../ui';
+import { signAsset } from '../../assets';
 
 export function SettingsPanel() {
   const map = useStore((s) => s.map);
@@ -47,6 +49,7 @@ export function SettingsPanel() {
         </div>
       ))}
       <p className="muted small">Tokens are stored only in this browser.</p>
+      <FieldSignSettings />
       <Privacy />
       {import.meta.env.DEV && <DevMode />}
       <h3>Controls</h3>
@@ -58,6 +61,31 @@ export function SettingsPanel() {
       <p className="muted small">
         Fields © Landbrugsstyrelsen (Marker 2026) · Roads © OpenStreetMap contributors
       </p>
+    </>
+  );
+}
+
+/** Which signs the map shows on fields that need something. */
+function FieldSignSettings() {
+  const prefs = useStore((s) => s.fieldSigns);
+  const set = useStore((s) => s.setFieldSigns);
+  return (
+    <>
+      <h3>Signs on the map</h3>
+      <label className="sign-setting">
+        <input type="checkbox" checked={prefs.work} onChange={(e) => set('work', e.target.checked)} />
+        <AssetIcon id={signAsset('harvest')} size={22} />
+        <AssetIcon id={signAsset('sow')} size={22} />
+        Field work: ready to harvest, sow, mow or plough
+      </label>
+      <label className="sign-setting">
+        <input type="checkbox" checked={prefs.care} onChange={(e) => set('care', e.target.checked)} />
+        <AssetIcon id={signAsset('care')} size={22} />
+        <AssetIcon id={signAsset('fertilise')} size={22} />
+        <AssetIcon id={signAsset('animals')} size={22} />
+        Care: weeds, pests or disease, low fertility, animals in need
+      </label>
+      <p className="muted small">One sign per field, the most urgent first. Click a sign to see what the field needs.</p>
     </>
   );
 }

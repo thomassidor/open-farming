@@ -48,7 +48,7 @@ export function BuildPanel() {
           <p className="muted small">Pick a building, then click inside a field you own to place it; it takes up part of that field. R rotates, Esc cancels.</p>
           <div className="grid-list">
             {[...buildingsOfKind('building'), ...buildingsOfKind('water')]
-              .filter((t) => t !== 'farmhouse' || !house)
+              .filter((t) => (t !== 'farmhouse' || !house) && !BUILDINGS[t].retired)
               .map((t) => {
                 const b = BUILDINGS[t];
                 const count = farm.buildings.filter((x) => x.type === t).length;
@@ -61,10 +61,10 @@ export function BuildPanel() {
                     description={b.description}
                     lockedBy={node && !farm.progress.learned.includes(node) ? TREE[node].name : null}
                     price={b.price}
-                    priceLabel={b.price ? `Place · ${formatMoney(b.price)}` : 'Place · free'}
                     disabled={t !== 'farmhouse' && !house}
                     note="Place the farmhouse first"
                     badge={count > 0 && <span className="badge">×{count}</span>}
+                    action="Place"
                     onClick={() => place(t)}
                   />
                 );
@@ -135,6 +135,7 @@ function Farmstead({ g }: { g: GameView }) {
               disabled={built || !sides.length || !house}
               note={built ? null : 'All sides are built'}
               badge={built && <span className="badge">Built</span>}
+              action="Choose"
               onClick={() => setChosen(chosen === t ? null : t)}
             />
           );

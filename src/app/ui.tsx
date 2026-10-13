@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { animalAsset, assetSize, assetUrl, buildingAsset, cropAsset, machineAsset } from '../assets';
 import type { BuildingType, CropId, MachineType, Species } from '../sim/data';
 import { formatMoney } from '../sim/economy';
-import type { NodeArt, UnlockKind } from '../sim/progress';
+import type { NodeArt, Perk, UnlockKind } from '../sim/progress';
 import { useGameSelector, useStore } from './store';
 
 /** An asset from the registry, scaled to fit a `size` px square, the same picture the map shows. */
@@ -28,6 +28,9 @@ export function TileArt({ id, ground = 'p-grass-3', size = 56 }: { id: string; g
   );
 }
 
+/** The symbol of each perk, as its farm book node shows it. */
+const PERK_SYMBOL: Record<Perk, string> = { organic: '🌿', contracts: '✍️', hedges: '🌳', planner: '📅', feedContract: '🚛' };
+
 /** A crop, machine, building or animal as a round picture, for the farm book and celebrations. Perks show a symbol. */
 export function UnlockArt({ kind, id, size = 48 }: { kind: UnlockKind | 'perk' | 'symbol'; id: string; size?: number }) {
   const style = { width: size, height: size };
@@ -35,7 +38,7 @@ export function UnlockArt({ kind, id, size = 48 }: { kind: UnlockKind | 'perk' |
   if (kind === 'symbol' || kind === 'perk') {
     return (
       <span className="unlock-art symbol" style={{ ...style, fontSize: size * 0.5 }}>
-        {kind === 'perk' ? (id === 'organic' ? '🌿' : '✍️') : id}
+        {kind === 'perk' ? PERK_SYMBOL[id as Perk] ?? '✍️' : id}
       </span>
     );
   }
@@ -141,10 +144,15 @@ export function ShopTile(props: {
   badge?: ReactNode;
   /** A card shown on hover with more about it (see `HoverCard`). */
   hover?: ReactNode;
+  /** What the tile's button says: "Buy", "Place", "Choose". Only the button acts, so a stray click on the tile does nothing. */
+  action: string;
+  /** What the button says while the tile is `on` (default "Chosen"). */
+  actionOn?: string;
   onClick: () => void;
 }) {
-  const { art, name, description, lockedBy, price, priceLabel, disabled, note, on, badge, hover, onClick } = props;
+  const { art, name, description, lockedBy, price, priceLabel, disabled, note, on, badge, hover, action, actionOn = 'Chosen', onClick } = props;
   const short = useCantAfford(price);
+  const off = disabled || short;
   const tile = lockedBy ? (
     <button className="tile locked" onClick={openFarmBook} title={hover ? undefined : 'Open the farm book'}>
       {art}
@@ -153,13 +161,16 @@ export function ShopTile(props: {
       <LockedNote node={lockedBy} />
     </button>
   ) : (
-    <button className={`tile ${on ? 'on' : ''}`} disabled={disabled || short} title={disabled && note ? note : undefined} onClick={onClick}>
+    <div className={`tile ${on ? 'on' : ''} ${off ? 'off' : ''}`} title={disabled && note ? note : undefined}>
       {art}
       <strong>{name}</strong>
       <span className="muted small">{description}</span>
       {disabled && note ? <span className="tile-note">{note}</span> : <span className="price">{priceLabel ?? (price ? formatMoney(price) : 'Free')}</span>}
+      <button className={`btn small tile-action ${on ? '' : 'primary'}`} disabled={off} title={short && !disabled ? 'Not enough money for this yet' : undefined} onClick={onClick}>
+        {on ? actionOn : action}
+      </button>
       {badge}
-    </button>
+    </div>
   );
   return hover ? <HoverCard card={hover}>{tile}</HoverCard> : tile;
 }

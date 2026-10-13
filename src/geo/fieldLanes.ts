@@ -10,6 +10,8 @@ export interface FieldPath {
   length: number;
   /** Lane spacing in metres (= width of the worked strip). */
   spacing: number;
+  /** Area covered in m². */
+  area: number;
   /** Main working direction in radians (local frame, from east, counter-clockwise). */
   angle: number;
 }
@@ -145,12 +147,15 @@ type Section = { rows: { y: number; seg: Seg }[]; open: boolean };
  * Generate a back-and-forth driving route covering the polygon.
  * Lanes run parallel to the longest edge, spaced `spacing` metres apart. Concave fields and
  * fields with holes are split into simple sections that are worked one at a time, and every
- * move between lanes or sections stays inside the field.
+ * move between lanes or sections stays inside the field. With `start` (lon/lat), work begins at
+ * the lane end nearest it.
  */
-export function fieldPath(poly: Polygon, spacing?: number): FieldPath {
+export function fieldPath(poly: Polygon, spacing?: number, start?: XY): FieldPath {
   const { fr, rings } = localRings(poly);
   const angle = mainAngle(rings[0]);
-  const sp = spacing ?? laneSpacing(localArea(rings));
+  const from = start && rotate(toLocal(fr, start), -angle);
+  const area = localArea(rings);
+  const sp = spacing ?? laneSpacing(area);
   // Rotate so lanes are horizontal.
   const rr = rings.map((r) => r.map((p) => rotate(p, -angle)));
   let minY = Infinity, maxY = -Infinity;
@@ -215,7 +220,7 @@ export function fieldPath(poly: Polygon, spacing?: number): FieldPath {
   };
   const todo = new Set(sections);
   while (todo.size) {
-    const here = local[local.length - 1];
+    const here = local[local.length - 1] ?? from;
     let pick = { sec: sections[0], fromEnd: false, startRight: false };
     let bestD = Infinity;
     for (const sec of todo) {
@@ -256,7 +261,7 @@ export function fieldPath(poly: Polygon, spacing?: number): FieldPath {
     dist.push(total);
     coords.push(toLonLat(fr, rotate(p, angle)));
   });
-  return { coords, dist, length: total, spacing: sp, angle };
+  return { coords, dist, length: total, spacing: sp, area, angle };
 }
 
 /**

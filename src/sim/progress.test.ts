@@ -37,21 +37,21 @@ describe('progression', () => {
     waterField(s, 'f1');
     expect(buyAnimals(s.world, s.farms.p1, 'sheep', 5, { kind: 'field', id: 'f1' })).toBeNull();
     expect(learnNode(s.world, s.farms.p1, 'grazing')).toMatch(/already/);
-    expect(learnNode(s.world, s.farms.p1, 'beefHerd')).toMatch(/need 2 know-how/);
+    expect(learnNode(s.world, s.farms.p1, 'beefHerd')).toMatch(/need 4 know-how/);
     expect(s.farms.p1.log.some((e) => e.celebrate?.kind === 'node' && e.celebrate.id === 'grazing')).toBe(true);
   });
 
   it('pays each milestone once, and celebrates a new level', () => {
     const s = fresh();
     s.farms.p1.flags.harvested = true;
-    s.farms.p1.progress.harvestedT = 120;
+    s.farms.p1.progress.harvestedT = 600;
     checkMilestones(s.world, s.farms.p1);
-    expect(s.farms.p1.progress.milestones).toMatchObject({ harvest: true, harvest100: true });
-    expect(s.farms.p1.progress.earned).toBe(4);
+    expect(s.farms.p1.progress.milestones).toMatchObject({ harvest: true, harvest100: true, harvest500: true });
+    expect(s.farms.p1.progress.earned).toBe(7);
     expect(s.farms.p1.progress.level).toBe(2);
     expect(s.farms.p1.log.some((e) => e.celebrate?.kind === 'level' && e.celebrate.id === '2')).toBe(true);
     checkMilestones(s.world, s.farms.p1);
-    expect(s.farms.p1.progress.earned).toBe(4);
+    expect(s.farms.p1.progress.earned).toBe(7);
     expect(farmLevel(LEVELS.at(-1)!.at + 100)).toBe(LEVELS.length);
   });
 

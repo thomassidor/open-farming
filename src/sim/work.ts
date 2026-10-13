@@ -3,15 +3,21 @@
 import {
   BALE_CONTRACTOR_PER_HA,
   CROPS,
+  DELIVERY,
+  FEED,
   MACHINES,
+  OWN_COST_PER_TRIP,
   MANURE_PER_HA,
   OWN_COST_PER_HA,
   SPRAYS,
   SPREADS,
   SPREAD_UNTIL_GROWTH,
   GRASS,
+  TRAVEL,
   WEAR,
+  haPerHour,
   implementFor,
+  isDelivery,
   type CropId,
   type JobKind,
   type MachineType,
@@ -23,6 +29,7 @@ import { hoeBlocker, sprayBlocker } from './protection';
 import { canWork } from './weather';
 import { lockedReason } from './progress';
 import { herdsAt } from './animals';
+import { feedDaysLeft, feedWanted, hasWell, planFeed, troughLevel, troughsOn, type FeedPlan } from './provisions';
 import { tuning, type Farm, type FieldState, type Job, type JobOpts, type Machine, type World } from './state';
 
 export type { JobOpts } from './state';
@@ -77,7 +84,23 @@ export function jobBlocker(w: World, farm: Farm, f: FieldState, kind: JobKind, c
       return sprayBlocker(w, farm, f, opts.product ?? 'herbicide');
     case 'weed':
       return hoeBlocker(f);
+    case 'water': {
+      const level = troughLevel(farm, f.id);
+      if (level === null) return 'There are no troughs here.';
+      if (hasWell(farm, f.id)) return 'The well keeps these troughs full.';
+      return level >= 0.95 ? 'The troughs are full.' : null;
+    }
+    case 'feed': {
+      const want = feedWanted(farm, f);
+      if (want.hay + want.grain > 0.01) return null;
+      return hasHerd ? `There is feed here for ${Math.round(Math.min(feedDaysLeft(farm, f), FEED.deliverDays))} days.` : 'No animals here need feed.';
+    }
   }
+}
+
+/** What a feed delivery to this field would bring, and from where. */
+export function feedDelivery(w: World, farm: Farm, f: FieldState): FeedPlan {
+  return planFeed(w, farm, feedWanted(farm, f));
 }
 
 function freeMachine(farm: Farm, type: MachineType): Machine | undefined {
@@ -89,7 +112,7 @@ function bestFreeTractor(farm: Farm): Machine | undefined {
   let best: Machine | undefined;
   for (const m of farm.machines) {
     if (m.jobId || !MACHINES[m.type].tractor) continue;
-    if (!best || MACHINES[m.type].capacity > MACHINES[best.type].capacity) best = m;
+    if (!best || (MACHINES[m.type].pull ?? 1) > (MACHINES[best.type].pull ?? 1)) best = m;
   }
   return best;
 }
@@ -104,6 +127,7 @@ export function conditionSpeed(condition: number): number {
  * are booked up in August; on Challenging the spring rush books up ploughing and sowing too.
  */
 export function contractorWait(w: World, kind: JobKind, dayOfYear: number): number {
+  if (isDelivery(kind)) return 0;
   const t = tuning(w);
   const bell = (centre: number, width: number) => Math.exp(-(((dayOfYear - centre) / width) ** 2));
   const peak = kind === 'harvest' || kind === 'mow' ? bell(225, 18) : t.springRush ? bell(100, 15) : 0;
@@ -122,6 +146,8 @@ export interface JobQuote {
   /** Own machines: the farm has them all, but some are out working, so the job can be queued. */
   busy?: boolean;
   machineIds: string[];
+  /** Feed deliveries: the feed and where it comes from (what is bought is in `cost`). */
+  feed?: FeedPlan;
 }
 
 /** The implement (or self-propelled machine) a job on this field needs: for a harvest, the crop decides. */
@@ -147,6 +173,7 @@ export function missingCrew(farm: Farm, f: FieldState, kind: JobKind, opts: JobO
 
 /** Price and duration for doing a job with own machines or a contractor. */
 export function quoteJob(w: World, farm: Farm, f: FieldState, kind: JobKind, contractor: boolean, crop?: CropId | null, opts: JobOpts = {}): JobQuote {
+  if (isDelivery(kind)) return quoteDelivery(w, farm, f, kind, contractor);
   const ha = effectiveHa(farm, f);
   const implType = jobMachine(f, kind);
   const impl = MACHINES[implType];
@@ -156,17 +183,17 @@ export function quoteJob(w: World, farm: Farm, f: FieldState, kind: JobKind, con
   if (contractor) {
     const perHa = contractorPerHa(kind, f.crop) + (bale ? BALE_CONTRACTOR_PER_HA : 0);
     const waitHours = contractorWait(w, kind, toDate(w.hour).dayOfYear);
-    return { machine: implType, cost: Math.round(perHa * ha + seed), hours: ha / impl.capacity, waitHours, available: true, machineIds: [] };
+    return { machine: implType, cost: Math.round(perHa * ha + seed), hours: ha / haPerHour(impl), waitHours, available: true, machineIds: [] };
   }
   const missing = missingCrew(farm, f, kind, opts);
   const m = freeMachine(farm, implType);
   if (!m) return { machine: implType, cost: 0, hours: 0, available: false, reason: missing ?? `Your ${impl.name.toLowerCase()} is busy.`, busy: !missing, machineIds: [] };
-  let mult = 1;
+  let pull = 1;
   const ids = [m.id];
   if (impl.needsTractor) {
     const t = bestFreeTractor(farm);
     if (!t) return { machine: implType, cost: 0, hours: 0, available: false, reason: missing ?? 'All tractors are busy.', busy: !missing, machineIds: [] };
-    mult = MACHINES[t.type].capacity;
+    pull = MACHINES[t.type].pull ?? 1;
     ids.push(t.id);
   }
   if (bale) {
@@ -181,7 +208,25 @@ export function quoteJob(w: World, farm: Farm, f: FieldState, kind: JobKind, con
   }
   // The crew goes as fast as its most worn machine.
   const speed = conditionSpeed(Math.min(...ids.map((id) => farm.machines.find((x) => x.id === id)!.condition)));
-  return { machine: implType, cost: Math.round(OWN_COST_PER_HA * ha * (bale ? 2 : 1) + seed), hours: ha / (impl.capacity * mult * speed), available: true, machineIds: ids };
+  return { machine: implType, cost: Math.round(OWN_COST_PER_HA * ha * (bale ? 2 : 1) + seed), hours: ha / (haPerHour(impl, pull) * speed), available: true, machineIds: ids };
+}
+
+/** Water or feed carted out: a fixed trip rather than work by the hectare, plus any feed bought. */
+function quoteDelivery(w: World, farm: Farm, f: FieldState, kind: 'water' | 'feed', contractor: boolean): JobQuote {
+  const implType = implementFor(kind);
+  const d = DELIVERY[kind];
+  const feed = kind === 'feed' ? feedDelivery(w, farm, f) : undefined;
+  const hours = d.hours + d.perUnit * (feed ? feed.tonnes : troughsOn(farm, f.id).length);
+  const bought = feed?.cost ?? 0;
+  if (contractor) return { machine: implType, cost: d.contractor + bought, hours, waitHours: 0, available: true, machineIds: [], feed };
+  const missing = missingCrew(farm, f, kind);
+  const m = freeMachine(farm, implType);
+  const t = bestFreeTractor(farm);
+  if (!m || !t) {
+    const reason = missing ?? (!m ? `Your ${MACHINES[implType].name.toLowerCase()} is busy.` : 'All tractors are busy.');
+    return { machine: implType, cost: 0, hours: 0, available: false, reason, busy: !missing, machineIds: [] };
+  }
+  return { machine: implType, cost: OWN_COST_PER_TRIP + bought, hours, available: true, machineIds: [m.id, t.id], feed };
 }
 
 /** True if the job's crew may work in game hour `hour`: daytime, workable weather, and not the hour it was ordered. */
@@ -207,19 +252,25 @@ export function jobStint(w: World, job: Job, x: number, hour = w.hour): { drive:
 
 export type JobPhase =
   | { kind: 'queued' }
-  /** On the road; `t` is the share of the trip driven. */
+  /** Setting off, then on the road; `t` is the share of the road driven (0 while hitching up). */
   | { kind: 'driving'; t: number }
   /** On the field; `t` is the share of the work done. */
   | { kind: 'working'; t: number }
   /** Done, and on the way home for `hours`. */
   | { kind: 'returning'; hours: number };
 
-/** Where a job is at fraction `x` of the current hour. */
+/**
+ * Where a job is at fraction `x` of the current hour. The trip's setup time is spent hitching up
+ * before setting off, so the machines drive the road itself at `TRAVEL.kmPerHour`.
+ */
 export function jobPhase(w: World, job: Job, x: number): JobPhase {
   const { drive, work } = jobStint(w, job, x);
   const left = job.travelH - drive;
   if (job.progress === 0 && left === job.travelTotal && work === 0) return { kind: 'queued' };
-  if (left > 0) return { kind: 'driving', t: 1 - left / job.travelTotal };
+  if (left > 0) {
+    const road = job.travelTotal - Math.min(TRAVEL.setupHours, job.travelTotal);
+    return { kind: 'driving', t: road > 0 ? Math.max(0, 1 - left / road) : 0 };
+  }
   const t = job.progress + job.rate * work;
   if (t >= 1) return { kind: 'returning', hours: (t - 1) / job.rate };
   return { kind: 'working', t };

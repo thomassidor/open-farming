@@ -1,6 +1,7 @@
 import {
   BUILDINGS,
   ECONOMY,
+  FEED,
   GRAIN_FEED,
   GRASS,
   HONEY,
@@ -22,6 +23,8 @@ import { hiveCount } from './query';
 import { shopHoney } from './farmstead';
 import { farmRand } from './rng';
 import { recordProduce } from './stats';
+import { dailyFeedDeal, dailyWater, eatFromField, feedDaysLeft, grazable, herdRation, waterToday } from './provisions';
+import { fieldLabel } from './query';
 import { log, tuning, type Farm, type Herd, type World } from './state';
 
 export function herdsAt(farm: Farm, kind: 'field' | 'building', id: string): Herd[] {
@@ -82,10 +85,10 @@ export function waterRoom(farm: Farm, sp: Species, fieldId: string): number {
   return Math.max(0, Math.floor((cap - animalUnits(grazersOn(farm, fieldId))) / SPECIES[sp].au + 1e-9));
 }
 
-/** The share of their water the animals on a field get (1 = plenty). */
+/** The share of their water the animals on a field get today (1 = plenty): empty troughs give none. */
 export function waterShare(farm: Farm, fieldId: string): number {
   const need = animalUnits(grazersOn(farm, fieldId));
-  return need > 0 ? Math.min(1, waterCapacity(farm, fieldId) / need) : 1;
+  return need > 0 ? Math.min(1, waterToday(farm, fieldId) / need) : 1;
 }
 
 /** Pasture stocking relative to sustainable capacity (1 = balanced). */
@@ -117,9 +120,10 @@ export function winterExposed(farm: Farm, h: Herd, month: number): boolean {
 }
 
 /**
- * Take feed (or bedding) from storage and buy the rest, as far as the money goes. Returns the
- * share the animals got (0..1), so stored feed is never lost for nothing, and the share of the
- * ration that was maize silage.
+ * Take feed (or bedding) from storage for housed animals and buy the rest, as far as the money
+ * goes. Returns the share the animals got (0..1), so stored feed is never lost for nothing, and
+ * the share of the ration that was maize silage. Animals out on a field eat what was carted out
+ * to them instead (`provisions.ts`).
  */
 function feed(w: World, farm: Farm, kind: 'hay' | 'grain' | 'straw', tonnes: number): { fed: number; silage: number } {
   if (tonnes <= 0) return { fed: 1, silage: 0 };
@@ -173,12 +177,18 @@ function bees(w: World, farm: Farm, h: Herd, d: GameDate) {
 }
 
 export function dailyAnimals(w: World, farm: Farm, d: GameDate) {
+  // The day's water comes out of the troughs, and the feed merchant tops up the fields first.
+  dailyWater(w, farm);
+  dailyFeedDeal(w, farm, d.day === 1);
+  const feedBefore = new Map<string, number>();
+  for (const f of Object.values(farm.fields)) if (grazersOn(farm, f.id).length) feedBefore.set(f.id, feedDaysLeft(farm, f));
+
   // Grazing: each pasture's grass is eaten in proportion to stocking.
   const grazed = new Set<string>();
   for (const f of Object.values(farm.fields)) {
     const herds = herdsAt(farm, 'field', f.id).filter((h) => SPECIES[h.species].grazes);
     if (!herds.length) continue;
-    if (f.status === 'grass' && f.growth > GRASS.grazeAbove) {
+    if (grazable(f)) {
       const eat = (GRASS.grazePerDay * animalUnits(herds)) / (effectiveHa(farm, f) * PASTURE_AU_PER_HA);
       f.growth = Math.max(0, f.growth - eat);
       for (const h of herds) grazed.add(h.id);
@@ -193,15 +203,22 @@ export function dailyAnimals(w: World, farm: Farm, d: GameDate) {
     const housed = h.location.kind === 'building';
     let fed = 1;
     let silage = 0;
-    // Grazers on grass need nothing more. Out on a field, pigs root for half their ration and
-    // free-range hens find a little for themselves; bees find all of theirs.
+    // Grazers on grass need nothing more. Out on a field, the rest eat what was carted out to them
+    // (pigs root for half their ration, free-range hens find a little); bees find all of theirs.
     const outdoors = h.location.kind === 'field';
-    const share = grazed.has(h.id) || sp.feed === 'none' ? 0 : outdoors ? (sp.outdoorFeedShare ?? 1) : 1;
-    if (share > 0 && sp.feed !== 'none') ({ fed, silage } = feed(w, farm, sp.feed, h.count * sp.feedPerDay * share));
+    const field = outdoors ? farm.fields[h.location.id] : undefined;
+    if (sp.feed !== 'none') {
+      if (field) {
+        if (!grazed.has(h.id)) ({ fed, silage } = eatFromField(field, sp.feed, herdRation(h, field, true)));
+      } else if (!outdoors) ({ fed, silage } = feed(w, farm, sp.feed, h.count * sp.feedPerDay));
+    }
     if (fed > 0.999) h.health = Math.min(1, h.health + 0.01);
     else {
       h.health = Math.max(0.2, h.health - 0.04 * (1 - fed));
-      if (h.health < 0.5 && farmRand(farm) < 0.1) log(w, farm, `Your ${sp.plural.toLowerCase()} are hungry — you can't afford feed.`, 'warn');
+      if (h.health < 0.5 && farmRand(farm) < 0.1) {
+        if (field) log(w, farm, `The ${sp.plural.toLowerCase()} on field ${fieldLabel(field.id)} are hungry. Bring feed out to them.`, 'warn', field.id);
+        else log(w, farm, `Your ${sp.plural.toLowerCase()} are hungry — you can't afford feed.`, 'warn');
+      }
     }
     if (h.location.kind === 'field' && stocking(farm, h.location.id) > 1.6) h.health = Math.max(0.3, h.health - 0.006);
     // Out on a field they need water; short of it, they go downhill fast.
@@ -238,7 +255,14 @@ export function dailyAnimals(w: World, farm: Farm, d: GameDate) {
 
   // Once a week, not every day, and without a random draw, so the farm's stream is untouched.
   if (thirsty.size && d.weekday === 'Mon') {
-    for (const id of [...thirsty].sort()) log(w, farm, 'The animals on this field are short of water. Put up another trough, or move some of them.', 'warn', id);
+    for (const id of [...thirsty].sort()) log(w, farm, 'The animals on this field are short of water. Refill the troughs, put up another, or move some of them.', 'warn', id);
+  }
+  // A few days' warning before a field's feed runs out.
+  for (const [id, before] of feedBefore) {
+    const f = farm.fields[id];
+    if (f && before > FEED.warnDays && feedDaysLeft(farm, f) <= FEED.warnDays) {
+      log(w, farm, `The feed on field ${fieldLabel(id)} will run out in a few days. Bring more out with the trailer.`, 'warn', id);
+    }
   }
 
   if (manureMade > 0) {

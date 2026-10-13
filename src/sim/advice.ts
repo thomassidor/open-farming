@@ -1,13 +1,14 @@
 // Advice for the player about a field: where it is in its year, what it is ready for, which
 // spray or spread suits it, and what the rotation means for the next crop. Pure and read-only,
 // so the field panel and the fields list agree, and the rules can be tested without the UI.
-import { CROPS, GRASS, LIME, SPRAYS, SPREADS, type CropId, type SprayProduct, type SpreadSource } from './data';
+import { CROPS, FEED, GRASS, LIME, N_LOW, SPECIES, SPRAYS, SPREAD_UNTIL_GROWTH, SPREADS, WATER, isDelivery, type CropId, type SprayProduct, type SpreadSource } from './data';
 import { BREAK_CROP_BONUS, rotationFactor } from './crops';
 import { jobActive, jobStint, jobWorking, manureNeeded, quoteJob } from './work';
 import { grazersOn, isWinterGrazing, stocking, waterShare, winterExposed } from './animals';
 import { organicStatus } from './economy';
-import { sprayBlocker } from './protection';
+import { needsCare, sprayBlocker } from './protection';
 import { weatherBlock } from './weather';
+import { feedDaysLeft, waterDaysLeft } from './provisions';
 import { WORK_END, formatShortDate, isWorkHour, toDate } from './calendar';
 import { JOB_LABEL, herdLabel, jobWhat, stageLabel } from './labels';
 import { tuning, type Farm, type FieldState, type Job, type QueuedJob, type World } from './state';
@@ -36,22 +37,20 @@ export function grazersText(farm: Farm, f: FieldState): string | null {
 /** Where the field is in its year, as steps, plus one line saying what is happening and, if the work is held up, why. */
 export function progressOf(w: World, farm: Farm, f: FieldState): { steps: Step[]; text: string; wait?: string } {
   const job = f.jobId ? farm.jobs[f.jobId] : null;
+  // Water and feed carted out aren't a step of the field's year: the steps stay where the field is.
+  const work = job && !isDelivery(job.kind) ? job : null;
   // Ploughing grass up starts the arable year, so only mowing keeps the grass loop.
-  const grass = job ? job.kind === 'mow' : f.status === 'grass';
+  const grass = work ? work.kind === 'mow' : f.status === 'grass';
   const labels = grass ? GRASS_STEPS : ARABLE_STEPS;
   const grazers = grazersText(farm, f);
   let at: number;
   let fill = 0;
   let text: string;
   const pct = (v: number) => `${Math.round(v * 100)}%`;
-  if (job) {
-    at = labels.indexOf(JOB_LABEL[job.kind]);
-    fill = job.progress;
-    const what = jobWhat(job);
-    const who = job.contractor ? 'The contractor' : 'Your machines';
-    if (job.travelH > 0 && jobWorking(w, job)) text = `🚜 ${who} ${job.contractor ? 'is' : 'are'} on the way`;
-    else if (job.progress === 0 && job.travelH === job.travelTotal) text = `⏳ Waiting to start ${what}`;
-    else text = `🚜 ${job.contractor ? 'A contractor is' : 'You are'} ${what} · ${pct(job.progress)}`;
+  if (work) {
+    at = labels.indexOf(JOB_LABEL[work.kind]);
+    fill = work.progress;
+    text = '';
   } else if (grass) {
     // A grazed pasture isn't waiting for the mower: the animals keep it short.
     const ready = f.growth >= GRASS.mowFrom && !grazers;
@@ -78,6 +77,13 @@ export function progressOf(w: World, farm: Farm, f: FieldState): { steps: Step[]
         at = 3;
         text = 'Ripe · ready to harvest';
     }
+  }
+  if (job) {
+    const what = jobWhat(job);
+    const who = job.contractor ? 'The contractor' : 'Your machines';
+    if (job.travelH > 0 && jobWorking(w, job)) text = `🚜 ${who} ${job.contractor ? 'is' : 'are'} on the way`;
+    else if (job.progress === 0 && job.travelH === job.travelTotal) text = `⏳ Waiting to start ${what}`;
+    else text = `🚜 ${job.contractor ? 'A contractor is' : 'You are'} ${what} · ${pct(job.progress)}`;
   }
   const steps = labels.map((label, i) => ({ label, state: (i < at ? 'done' : i === at ? 'now' : 'todo') as StepState, fill: i === at ? fill : 0 }));
   // Nothing moves this hour: say why.
@@ -117,6 +123,42 @@ export function fieldReadiness(farm: Farm, f: FieldState): Readiness | null {
   return null;
 }
 
+/** A sign the map can show on a field: work it is ready for, or care it needs. */
+export type FieldSignKind = 'harvest' | 'animals' | 'care' | 'sow' | 'mow' | 'fertilise' | 'plough';
+
+export interface FieldSign {
+  kind: FieldSignKind;
+  /** `work` for field work the field is ready for, `care` for crop care, fertility and the animals' needs. */
+  group: 'work' | 'care';
+  /** What it means, as the field list words it. */
+  text: string;
+}
+
+/** Most urgent first: a ripe crop spoils, animals suffer, pests spread; ploughing can wait. */
+const SIGN_ORDER: FieldSignKind[] = ['harvest', 'animals', 'care', 'sow', 'mow', 'fertilise', 'plough'];
+
+/**
+ * What a field needs, most urgent first, for signs on the map: the same readiness, crop care and
+ * pasture notes as the field list, and low fertility while spreading still helps. Nothing while
+ * work is ordered on the field, since the waiting badge or the machines show that.
+ */
+export function fieldSigns(w: World, farm: Farm, f: FieldState): FieldSign[] {
+  if (f.jobId || farm.queue?.some((q) => q.fieldId === f.id)) return [];
+  const signs: FieldSign[] = [];
+  const ready = fieldReadiness(farm, f);
+  if (ready) {
+    const kind: FieldSignKind = f.status === 'ripe' ? 'harvest' : f.status === 'grass' ? 'mow' : f.status === 'stubble' ? 'plough' : 'sow';
+    signs.push({ kind, group: 'work', text: ready.label });
+  }
+  const pasture = grazersOn(farm, f.id).length > 0;
+  const trouble = pasture ? pastureNotes(w, farm, f).find((n) => n.warn) : undefined;
+  if (trouble) signs.push({ kind: 'animals', group: 'care', text: trouble.text });
+  if (needsCare(f)) signs.push({ kind: 'care', group: 'care', text: 'Weeds, pests or disease are getting a hold' });
+  const spreadable = f.status === 'stubble' || f.status === 'plowed' || (f.status === 'growing' && !!f.crop && CROPS[f.crop].family !== 'cover' && f.growth < SPREAD_UNTIL_GROWTH);
+  if (!pasture && spreadable && f.nitrogen < N_LOW) signs.push({ kind: 'fertilise', group: 'care', text: 'Low fertility: spread fertiliser or manure' });
+  return signs.sort((a, b) => SIGN_ORDER.indexOf(a.kind) - SIGN_ORDER.indexOf(b.kind));
+}
+
 /** Something to know about a pasture; `warn` when the animals are worse off for it. */
 export interface PastureNote {
   text: string;
@@ -131,9 +173,14 @@ export function pastureNotes(w: World, farm: Farm, f: FieldState): PastureNote[]
   // In winter the grass rests and every herd is fed from the store, so short grass is no news then.
   const winter = isWinterGrazing(month);
   const notes: PastureNote[] = [];
-  if (f.status !== 'grass') notes.push({ text: 'No grass: the animals eat stored feed', warn: true });
-  else if (f.growth <= GRASS.grazeAbove) notes.push({ text: winter ? 'Grass resting for the winter: fed from the store' : 'Grazed bare: the animals eat stored feed', warn: !winter });
-  if (waterShare(farm, f.id) < 1) notes.push({ text: 'Short of water', warn: true });
+  const grazers = herds.some((h) => SPECIES[h.species].grazes);
+  if (grazers && f.status !== 'grass') notes.push({ text: 'No grass: the animals eat feed carted out to them', warn: true });
+  else if (grazers && f.growth <= GRASS.grazeAbove) notes.push({ text: winter ? 'Grass resting for the winter: fed on hay carted out' : 'Grazed bare: the animals eat feed carted out to them', warn: !winter });
+  const feedDays = feedDaysLeft(farm, f);
+  if (feedDays < 1e-6) notes.push({ text: 'Out of feed: bring some out', warn: true });
+  else if (feedDays <= FEED.warnDays) notes.push({ text: 'Feed running low: bring more out', warn: true });
+  if (waterShare(farm, f.id) < 1) notes.push({ text: 'Short of water: refill the troughs', warn: true });
+  else if (waterDaysLeft(farm, f) <= WATER.warnDays) notes.push({ text: 'Troughs nearly empty: refill them', warn: true });
   // Bare grass already says it: "overgrazed" is for grass that is still there but going fast.
   if (f.status === 'grass' && f.growth > GRASS.grazeAbove && !winter && stocking(farm, f.id) > 1) notes.push({ text: 'Overgrazed: expect to feed hay', warn: true });
   if (herds.some((h) => winterExposed(farm, h, month))) notes.push({ text: 'Out in the cold: a cowshed or barn here would shelter them', warn: true });

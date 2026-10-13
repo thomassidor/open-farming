@@ -1,5 +1,6 @@
 // The determinism script: a scripted three-year game on synthetic fields, played entirely through
-// commands, with neighbours, several species, contracts, own machines and contractors. Shared by
+// commands, with neighbours, several species, contracts, own machines and contractors, and water
+// and feed carted out to a pasture. Shared by
 // the determinism golden test and any check that wants to look at the same game another way.
 import { expect } from 'vitest';
 import { PLAYER, newGame, type FieldInfo, type GameState } from './state';
@@ -44,7 +45,7 @@ function setup(difficulty: Difficulty): GameState {
   ok({ type: 'buildFence', fieldId: 'f2' });
   place('trough', 'f2', 9.925, 55.257);
   place('machineShed', 'f1', 9.921, 55.255);
-  for (const machine of ['tractorSmall', 'plow', 'seeder', 'spreader', 'sprayer'] as const) ok({ type: 'buyMachine', machine });
+  for (const machine of ['tractorSmall', 'plow', 'seeder', 'spreader', 'sprayer', 'waterTank', 'trailer'] as const) ok({ type: 'buyMachine', machine });
   place('cowshed', 'f2', 9.922, 55.256);
   place('pigsty', 'f2', 9.923, 55.256, 90);
   place('henhouse', 'f2', 9.924, 55.256);
@@ -79,11 +80,24 @@ function tend(s: GameState, id: string, contractor: boolean, turn: { n: number }
   } else if (f.status === 'growing' && f.weeds > 0.15) job('spray', null, { product: 'herbicide' });
 }
 
+/** Keep the sheep on the pasture watered and fed: own machines, or a contractor while they are busy. */
+function provide(s: GameState) {
+  for (const kind of ['water', 'feed'] as const) {
+    if (s.farms.p1.fields.f2.jobId) return;
+    if (send(s, { type: 'startJob', fieldId: 'f2', kind, contractor: false }) !== null) send(s, { type: 'startJob', fieldId: 'f2', kind, contractor: true });
+  }
+}
+
 /** The player's day, run at each midnight. Commands may fail (no money, nothing to sell); that is part of the script. */
 function playDay(s: GameState, day: number, turns: Record<string, { n: number }>) {
   tend(s, 'f1', false, turns.f1);
   tend(s, 'f4', false, turns.f4);
   tend(s, 'f3', true, turns.f3);
+  if (day % 7 === 3) provide(s);
+  // Later on, a well keeps the pasture's trough full, and a feed merchant takes over for a while.
+  if (day === 600) send(s, { type: 'placeBuilding', building: 'well', fieldId: 'f2', lon: 9.9252, lat: 55.257, rotation: 0 });
+  if (day === 650) send(s, { type: 'signFeedDeal' });
+  if (day === 900) send(s, { type: 'endFeedDeal' });
   if (day % 30 === 15) for (const commodity of SELLS) send(s, { type: 'sell', commodity, tonnes: s.farms.p1.storage[commodity] / 2 });
   if (day % 45 === 5) {
     const open = s.farms.p1.contracts.find((c) => !c.accepted);

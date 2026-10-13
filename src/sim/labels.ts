@@ -14,6 +14,8 @@ export const JOB_LABEL: Record<JobKind, string> = {
   spread: 'Spread',
   spray: 'Spray',
   weed: 'Hoe',
+  water: 'Water',
+  feed: 'Feed',
 };
 
 /** "ploughing", "sowing spring barley", … */

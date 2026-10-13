@@ -214,6 +214,18 @@ const ROOFS: Record<BuildingType, (g: Ctx, w: number, h: number) => void> = {
     g.fillStyle = '#5f8d45';
     for (const [x, y] of [[0.38, 0.42], [0.62, 0.58], [0.55, 0.36]]) circle(g, w * x, h * y, 2.2);
   },
+  well(g, w, h) {
+    // A concrete well head with a round steel lid, and the pump box beside it.
+    const cx = w / 2, cy = h / 2;
+    g.fillStyle = '#9c9a93';
+    roundRect(g, 0.5, 0.5, w - 1, h - 1, 2);
+    g.fillStyle = '#b9b6ad';
+    circle(g, cx, cy, Math.min(w, h) * 0.32);
+    g.fillStyle = BUILDINGS.well.roof;
+    circle(g, cx, cy, Math.min(w, h) * 0.22);
+    g.fillStyle = '#3f6f86';
+    roundRect(g, w * 0.66, h * 0.1, w * 0.26, h * 0.26, 1);
+  },
 };
 
 /** The farmhouse's courtyard: a seamless tile of raked gravel, as a fill pattern. */

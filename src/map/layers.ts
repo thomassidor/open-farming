@@ -265,6 +265,8 @@ export function addLayers(m: MLMap, lat: number, sprites: SpriteLayers, lights: 
   // Yards sit under the machines, so a tractor leaving one drives over its sign.
   m.addLayer({ id: 'yards', type: 'symbol', source: 'yards', layout: markerLayout });
   m.addLayer(sprites.entities);
+  // Field signs (what a field needs) stand over the animals; a field with work ordered shows the waiting badge instead.
+  m.addLayer({ id: 'signs', type: 'symbol', source: 'signs', layout: markerLayout });
   m.addLayer({ id: 'markers', type: 'symbol', source: 'markers', layout: markerLayout });
 
   addNightLayers(m, 'ghost', lights);

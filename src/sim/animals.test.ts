@@ -199,7 +199,7 @@ describe('water', () => {
     expect(s.farms.p1.log.filter((e) => /short of water/.test(e.msg))).toHaveLength(1);
   });
 
-  it('puts troughs on leased land and moves them cheaply; a pond stays put', () => {
+  it('puts troughs on leased land and moves them cheaply; a well stays put, and ponds are no longer dug', () => {
     const s = farm();
     expect(leaseField(s, s.farms.p1, PASTURE)).toBeNull();
     expect(placeBuilding(s.world, s.farms.p1, 'barn', 'f2', 9.922, 55.257, 0)).toMatch(/own/i);
@@ -207,9 +207,11 @@ describe('water', () => {
     expect(relocateCost('trough')).toBeLessThan(relocateCost('barn') / 10);
     const t = s.farms.p1.buildings.find((b) => b.type === 'trough')!;
     expect(moveBuilding(s.world, s.farms.p1, t.id, 'f2', 9.9221, 55.257, 0)).toBeNull();
-    expect(placeBuilding(s.world, s.farms.p1, 'pond', 'f1', 9.921, 55.255, 0)).toBeNull();
-    const pond = s.farms.p1.buildings.find((b) => b.type === 'pond')!;
-    expect(moveBuilding(s.world, s.farms.p1, pond.id, 'f1', 9.9211, 55.255, 0)).toMatch(/can.t be moved/);
+    expect(placeBuilding(s.world, s.farms.p1, 'pond', 'f1', 9.921, 55.255, 0)).toMatch(/any more/);
+    expect(placeBuilding(s.world, s.farms.p1, 'well', 'f2', 9.921, 55.255, 0)).toBeNull();
+    expect(placeBuilding(s.world, s.farms.p1, 'well', 'f2', 9.921, 55.255, 0)).toMatch(/already a well/);
+    const well = s.farms.p1.buildings.find((b) => b.type === 'well')!;
+    expect(moveBuilding(s.world, s.farms.p1, well.id, 'f2', 9.9211, 55.255, 0)).toMatch(/can.t be moved/);
   });
 
   it('moves a herd only to a field with water for it', () => {

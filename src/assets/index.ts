@@ -5,10 +5,11 @@
 // that asset appears, at the asset's size. See src/assets/files/README.md.
 import { BUILDINGS, MACHINES, implementFor, type BuildingType, type CropId, type MachineType, type Species } from '../sim/data';
 import type { Farm, Job } from '../sim/state';
+import type { FieldSignKind } from '../sim/advice';
 import { allPatternIds, cropPatternId, directedPattern, drawPattern, hasRows, PATTERN_DIRS, PATTERN_PX } from './crops';
 import { cobbles, driveGravel, gravel, roof } from './buildings';
 import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
-import { markerWaiting, markerYard } from './markers';
+import { markerAnimals, markerCare, markerFertilise, markerHarvest, markerMow, markerPlough, markerSow, markerWaiting, markerYard } from './markers';
 import { snow } from './snow';
 import { BUS_BODY, CAR_BODIES, HIRE_COLOUR, HIRE_HARVESTER_COLOUR, LORRY_COLOURS, OWN_COLOUR, OWN_HARVESTER_COLOUR, VAN_BODIES } from './palette';
 import { IMPLEMENTS, TRAFFIC_PX_PER_M, VEHICLE_PX_PER_M, articulated, bus, car, combine, forageHarvester, lorry, milkTanker, rig, tractor, van, vehicleGlow, type ImplementType } from './vehicles';
@@ -105,6 +106,13 @@ add('snow-cover', 'texture', snow);
 
 add('mk-waiting', 'marker', markerWaiting);
 add('mk-yard', 'marker', markerYard);
+add('mk-harvest', 'marker', markerHarvest);
+add('mk-sow', 'marker', markerSow);
+add('mk-mow', 'marker', markerMow);
+add('mk-plough', 'marker', markerPlough);
+add('mk-care', 'marker', markerCare);
+add('mk-fertilise', 'marker', markerFertilise);
+add('mk-animals', 'marker', markerAnimals);
 
 // ---------------- lookups: which asset stands for what ----------------
 
@@ -133,6 +141,8 @@ export function machineAsset(type: MachineType): string {
 }
 
 export const animalAsset = (sp: Species) => sp;
+/** The map sign for what a field needs (`fieldSigns` in sim/advice). */
+export const signAsset = (kind: FieldSignKind) => `mk-${kind}`;
 export const buildingAsset = (t: BuildingType) => `bld-${t}`;
 export const cropAsset = (crop: CropId) => cropPatternId(crop);
 

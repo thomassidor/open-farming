@@ -67,7 +67,7 @@ export function Panels() {
   if (!panel) return null;
   const Body = PANELS[panel];
   return (
-    <div className={`panel card ${panel === 'progress' || panel === 'stats' || panel === 'plan' || panel === 'encyclopedia' ? 'wide' : ''}`}>
+    <div className={`panel card panel-${panel} ${panel === 'plan' || panel === 'progress' ? 'full' : panel === 'stats' || panel === 'encyclopedia' ? 'wide' : ''}`}>
       <header className="panel-head">
         <h2>{TITLES[panel]}</h2>
         <button className="close" onClick={() => useStore.setState({ panel: null })} aria-label="Close">

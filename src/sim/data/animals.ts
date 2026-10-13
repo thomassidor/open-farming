@@ -156,7 +156,16 @@ export const PASTURE_AU_PER_HA = 2;
 
 /**
  * Water for animals out on a field (beehives excepted): a trough, a dug pond (`BUILDINGS[].water`)
- * or natural water on the field. Without enough, health falls by up to `healthLoss` a day, down to
- * `healthFloor`; the diary says so once a week.
+ * or natural water on the field. Troughs run dry (`BUILDINGS.trough.lasts`) unless refilled or fed
+ * by a well. Without enough, health falls by up to `healthLoss` a day, down to `healthFloor`; the
+ * diary says so once a week, and warns `warnDays` before the troughs run dry.
  */
-export const WATER = { healthLoss: 0.05, healthFloor: 0.2 };
+export const WATER = { healthLoss: 0.05, healthFloor: 0.2, warnDays: 3 };
+
+/**
+ * Feed carted out to animals on a field: a delivery brings `deliverDays` of their full ration, and
+ * the diary warns `warnDays` before it runs out. With the feed contract, the merchant tops a field
+ * up when under `dealTopUpDays` are left, for `dealPerT` a tonne on top of the feed, and
+ * `dealMonthly` on the 1st of each month.
+ */
+export const FEED = { deliverDays: 21, warnDays: 3, dealTopUpDays: 7, dealPerT: 250, dealMonthly: 1_500 };

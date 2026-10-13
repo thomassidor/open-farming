@@ -8,7 +8,7 @@ import { tickHour, tickHours } from './tick';
 import { canWork, nextMoisture } from './weather';
 import { repairCost, resaleValue } from './economy';
 import { toDate } from './calendar';
-import { DIFFICULTY, ECONOMY, WET_SOIL } from './data';
+import { DIFFICULTY, ECONOMY, MACHINES, TRAVEL, WET_SOIL, haPerHour } from './data';
 import { HOME, PASTURE, debtFree, farm, runUntil } from './testkit';
 
 describe('field work', () => {
@@ -52,6 +52,30 @@ describe('field work', () => {
     tickHours(s, 1);
     expect(job.travelH).toBe(0);
     expect(job.progress).toBeCloseTo(job.rate * 0.4);
+  });
+
+  it('works every field slower than it drives the road, a large tractor faster than a small one', () => {
+    for (const m of Object.values(MACHINES)) {
+      if (m.tractor || !m.width) continue; // tractors, and carts that only carry
+      expect(m.workKmh).toBeGreaterThan(0);
+      expect(m.workKmh!).toBeLessThan(TRAVEL.kmPerHour);
+    }
+    expect(MACHINES.tractorLarge.pull!).toBeGreaterThan(MACHINES.tractorSmall.pull!);
+    expect(haPerHour(MACHINES.plow, MACHINES.tractorSmall.pull)).toBeCloseTo((4 * 3 * 0.75) / 10);
+  });
+
+  it('hitches up before setting off, then drives the road at road speed', () => {
+    const s = farm();
+    s.world.hour += 2; // 08:00
+    s.world.weather = { ...s.world.weather, kind: 'sun', soilMoisture: 0.3 };
+    const hours = TRAVEL.setupHours + 2; // two hours on the road
+    expect(startJob(s.world, s.farms.p1, 'f1', 'plow', true, null, { from: [9.94, 55.255], hours })).toBeNull();
+    const job = s.farms.p1.jobs[s.farms.p1.fields.f1.jobId!];
+    tickHours(s, 1); // the hour it was ordered
+    expect(jobPhase(s.world, job, TRAVEL.setupHours / 2)).toEqual({ kind: 'driving', t: 0 });
+    expect(jobPhase(s.world, job, TRAVEL.setupHours + 0.5)).toEqual({ kind: 'driving', t: 0.25 });
+    tickHours(s, 1);
+    expect(jobPhase(s.world, job, TRAVEL.setupHours + 0.5)).toEqual({ kind: 'driving', t: 0.75 });
   });
 
   it('will not spread manure you do not have', () => {

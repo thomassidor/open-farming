@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react';
-import { BUILDINGS, SPECIES, type Species } from '../../sim/data';
+import { BUILDINGS, FEED, SPECIES, WATER, type Species } from '../../sim/data';
 import { locationError } from '../../sim/rules';
 import { animalPrice, formatMoney } from '../../sim/economy';
 import { isWinterGrazing, manureCapacity, sheltered, spaceFor } from '../../sim/animals';
 import { toDate } from '../../sim/calendar';
+import { feedDaysLeft, waterDaysLeft } from '../../sim/provisions';
 import { fieldLabel as fieldNumber } from '../../sim/query';
 import { tuning } from '../../sim/state';
 import type { Herd } from '../../sim/state';
 import type { Region } from '../../geo/region';
 import { useGame, useStore, type GameView } from '../store';
 import { AssetIcon, HERD_HEALTH_OK, LevelBar, PriceButton, ShopTabs, ShopTile, ShowOnMap, TileArt, useFreshIds, useShopTab } from '../ui';
-import { TREE, isUnlocked, unlockedBy } from '../../sim/progress';
+import { TREE, hasPerk, isUnlocked, unlockedBy } from '../../sim/progress';
 import { animalAsset } from '../../assets';
 import { animalTagline } from '../encyclopedia';
 import { AboutLink, AnimalCard } from '../encyclopediaUi';
@@ -112,6 +113,7 @@ export function AnimalsPanel() {
                   lockedBy={locked ? TREE[node].name : null}
                   on={sp === s}
                   priceLabel={`${formatMoney(animalPrice(w, s, 'buy'))} each`}
+                  action="Choose"
                   onClick={() => pickSpecies(s)}
                 />
               );
@@ -188,6 +190,7 @@ export function AnimalsPanel() {
       ) : (
         <>
           <WinterNote g={g} />
+          <FeedDeal g={g} />
           <ul className="list herds">
             {farm.herds.map((h) => (
               <HerdRow key={h.id} g={g} h={h} where={where(h)} region={region} fresh={fresh.has(h.id)} />
@@ -251,6 +254,53 @@ function WinterNote({ g }: { g: GameView }) {
   );
 }
 
+/** The feed contract: sign it, or end it, once the farm book has it. */
+function FeedDeal({ g }: { g: GameView }) {
+  const { farm } = g;
+  const send = useStore((s) => s.send);
+  if (!hasPerk(farm, 'feedContract')) return null;
+  const fee = `${formatMoney(FEED.dealMonthly)} a month, plus the feed and ${formatMoney(FEED.dealPerT)} a tonne for bringing it`;
+  return farm.feedDeal ? (
+    <p className="small">
+      🚛 Your feed merchant keeps the animals out in the fields topped up ({fee}).{' '}
+      <button className="link small" onClick={() => send({ type: 'endFeedDeal' })}>
+        End the contract
+      </button>
+    </p>
+  ) : (
+    <p className="muted small">
+      🚛 A feed merchant can keep the animals out in your fields fed all year: {fee}. Your own hay and grain go first.{' '}
+      <button className="link small" onClick={() => send({ type: 'signFeedDeal' })}>
+        Sign the feed contract
+      </button>
+    </p>
+  );
+}
+
+/** "💧 12 days · 🌾 5 days": how long a field herd's water and feed last, or null when neither runs out. */
+function Supplies({ g, h }: { g: GameView; h: Herd }) {
+  const f = h.location.kind === 'field' && h.species !== 'bees' ? g.farm.fields[h.location.id] : undefined;
+  if (!f) return null;
+  const water = waterDaysLeft(g.farm, f);
+  const feed = feedDaysLeft(g.farm, f);
+  const part = (icon: string, days: number, warn: number, what: string) =>
+    days < Infinity && (
+      <span className={days <= warn ? 'warn' : 'muted'} title={`${what} left on the field`}>
+        {icon} {days < 1 ? 'none left' : `${Math.floor(days)} days`}
+      </span>
+    );
+  const w = part('💧', water, WATER.warnDays, 'Water');
+  const fd = part('🌾', feed, FEED.warnDays, 'Feed');
+  if (!w && !fd) return null;
+  return (
+    <span className="small">
+      {' '}· {w}
+      {w && fd && ' · '}
+      {fd}
+    </span>
+  );
+}
+
 /** Animals come whole: typed counts are rounded down and kept between 1 and `max`. */
 function wholeCount(v: string, max: number): number {
   return Math.max(1, Math.min(max, Math.floor(Number(v)) || 1));
@@ -268,7 +318,8 @@ function HerdRow({ g, h, where, region, fresh }: { g: GameView; h: Herd; where: 
           {headCount(h.species, h.count)}
           {(h.calves ?? 0) > 0 && <span className="muted"> · {h.calves} calves</span>}
           <br />
-          <span className="muted small">{where}</span> <ShowOnMap fieldId={locFieldId(g, h.location)} />
+          <span className="muted small">{where}</span>
+          <Supplies g={g} h={h} /> <ShowOnMap fieldId={locFieldId(g, h.location)} />
           {h.species === 'bees' && h.location.kind === 'field' && (
             <>
               {' '}

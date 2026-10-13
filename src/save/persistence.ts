@@ -116,6 +116,11 @@ function migrate(s: Legacy): GameState {
     for (const farm of Object.values(s.farms) as Legacy[]) farm.stats ??= { years: {}, monthly: [] };
     s.version = 22;
   }
+  if (s.version < 23) {
+    // Version 23: troughs run dry (`Building.fill`, unset counts as full), feed carted out to the
+    // fields (`FieldState.feed`, `Job.load`) and the feed contract (`Farm.feedDeal`). All optional.
+    s.version = 23;
+  }
   // Commodities added in any version start empty.
   fillCommodities(s as GameState);
   return s as GameState;

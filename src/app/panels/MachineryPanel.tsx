@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MACHINES, type MachineType } from '../../sim/data';
+import { MACHINES, haPerHour, type MachineType } from '../../sim/data';
 import { machinePrice, machineSlots } from '../../sim/rules';
 import { formatMoney, resaleValue } from '../../sim/economy';
 import { serviceCost } from '../../sim/farmstead';
@@ -13,8 +13,9 @@ import type { Machine } from '../../sim/state';
 
 function describe(t: MachineType) {
   const m = MACHINES[t];
-  if (t.startsWith('tractor')) return `Pulls implements${m.capacity > 1 ? `, ${m.capacity}× faster` : ''}.`;
-  return `${m.capacity} ha/hour${m.needsTractor ? ' · needs a tractor' : ' · self-propelled'}`;
+  if (m.tractor) return (m.pull ?? 1) < 1 ? `Pulls implements at ${Math.round((m.pull ?? 1) * 100)}% of their top speed.` : 'Pulls implements at their top speed.';
+  if (m.note) return `${m.note} · needs a tractor`;
+  return `${m.width} m wide, up to ${m.workKmh} km/h (${+haPerHour(m).toFixed(1)} ha/hour)${m.needsTractor ? ' · needs a tractor' : ' · self-propelled'}`;
 }
 
 export function MachineryPanel() {
@@ -78,6 +79,7 @@ export function MachineryPanel() {
                   disabled={full}
                   note={!house ? 'Place the farmhouse first' : full ? 'No room: build a machine shed' : null}
                   badge={owned(farm.machines, t) > 0 && <span className="badge">×{owned(farm.machines, t)}</span>}
+                  action="Buy"
                   onClick={() => buy(t)}
                 />
               );
