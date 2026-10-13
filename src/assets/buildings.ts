@@ -226,6 +226,40 @@ const ROOFS: Record<BuildingType, (g: Ctx, w: number, h: number) => void> = {
     g.fillStyle = '#3f6f86';
     roundRect(g, w * 0.66, h * 0.1, w * 0.26, h * 0.26, 1);
   },
+  fuelTank(g, w, h) {
+    // A steel diesel tank lying on its side in a concrete bund, the pump box at one end.
+    g.fillStyle = '#a3a097';
+    roundRect(g, 0.5, 0.5, w - 1, h - 1, 2);
+    g.fillStyle = '#8c8980';
+    roundRect(g, 2, 2, w - 4, h - 4, 1.5);
+    const x0 = 3, x1 = w - 9, y0 = 3.5, y1 = h - 3.5;
+    // the barrel, lit from the north
+    const grad = g.createLinearGradient(0, y0, 0, y1);
+    grad.addColorStop(0, mix(BUILDINGS.fuelTank.roof, '#ffffff', 0.35));
+    grad.addColorStop(0.45, BUILDINGS.fuelTank.roof);
+    grad.addColorStop(1, mix(BUILDINGS.fuelTank.roof, '#000000', 0.35));
+    g.fillStyle = grad;
+    roundRect(g, x0, y0, x1 - x0, y1 - y0, (y1 - y0) / 2);
+    // welded bands round it, and the walkway along the top
+    g.strokeStyle = 'rgba(30,40,30,0.35)';
+    g.lineWidth = 0.8;
+    for (const t of [0.25, 0.5, 0.75]) {
+      const x = x0 + (x1 - x0) * t;
+      g.beginPath();
+      g.moveTo(x, y0 + 0.5);
+      g.lineTo(x, y1 - 0.5);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(60,64,60,0.55)';
+    g.fillRect(x0 + 4, h / 2 - 2.6, x1 - x0 - 8, 1.2);
+    g.fillStyle = '#3d3f3c';
+    circle(g, x0 + (x1 - x0) * 0.62, h / 2 - 2, 1.4);
+    // the pump box, with its hose reel
+    g.fillStyle = '#c9c4b6';
+    roundRect(g, w - 8, h * 0.22, 5.5, h * 0.56, 1);
+    g.fillStyle = '#2f2f2c';
+    circle(g, w - 5.25, h / 2, 1.5);
+  },
 };
 
 /** The farmhouse's courtyard: a seamless tile of raked gravel, as a fill pattern. */

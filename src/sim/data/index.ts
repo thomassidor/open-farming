@@ -9,3 +9,4 @@ export * from './animals';
 export * from './buildings';
 export * from './progression';
 export * from './ledger';
+export * from './fuel';

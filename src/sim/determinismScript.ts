@@ -7,7 +7,9 @@ import { PLAYER, newGame, type FieldInfo, type GameState } from './state';
 import { apply, type Command } from './apply';
 import { tickHours } from './tick';
 import { inWindow, toDate } from './calendar';
-import { CROPS, type Commodity, type CropId, type Difficulty, type JobKind } from './data';
+import { CROPS, FUEL, type Commodity, type CropId, type Difficulty, type JobKind } from './data';
+import { fuelPrice } from './economy';
+import { fuelCapacity } from './fuel';
 import { unlockAll } from './progress';
 import { HOME, PASTURE, debtFree, testContext } from './testkit';
 import type { JobOpts } from './work';
@@ -50,6 +52,7 @@ function setup(difficulty: Difficulty): GameState {
   place('pigsty', 'f2', 11.883, 55.701, 90);
   place('henhouse', 'f2', 11.884, 55.701);
   place('barn', 'f1', 11.881, 55.701);
+  place('fuelTank', 'f1', 11.8815, 55.7005);
   const shed = (t: string) => ({ kind: 'building' as const, id: s.farms.p1.buildings.find((b) => b.type === t)!.id });
   ok({ type: 'buyAnimals', species: 'cow', count: 12, location: shed('cowshed') });
   ok({ type: 'buyAnimals', species: 'pig', count: 40, location: shed('pigsty') });
@@ -110,6 +113,8 @@ function playDay(s: GameState, day: number, turns: Record<string, { n: number }>
     const pigs = s.farms.p1.herds.find((h) => h.species === 'pig');
     if (pigs) send(s, { type: 'sellAnimals', herdId: pigs.id, count: Math.floor(pigs.count / 2) });
   }
+  // Fill the diesel tanks in a cheap week.
+  if (day % 7 === 3 && fuelPrice(s.world) < FUEL.basePrice) send(s, { type: 'buyFuel', litres: Math.floor(fuelCapacity(s.farms.p1) - s.farms.p1.fuel) });
   if (day === 500) send(s, { type: 'repayLoan', amount: 200_000 });
   if (day === 700) send(s, { type: 'takeLoan', amount: 150_000 });
 }

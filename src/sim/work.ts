@@ -6,9 +6,7 @@ import {
   DELIVERY,
   FEED,
   MACHINES,
-  OWN_COST_PER_TRIP,
   MANURE_PER_HA,
-  OWN_COST_PER_HA,
   SPRAYS,
   SPREADS,
   SPREAD_UNTIL_GROWTH,
@@ -29,6 +27,7 @@ import { hoeBlocker, sprayBlocker } from './protection';
 import { canWork } from './weather';
 import { lockedReason } from './progress';
 import { herdsAt } from './animals';
+import { jobLitres, planFuel, type FuelPlan } from './fuel';
 import { feedDaysLeft, feedWanted, hasWell, planFeed, troughLevel, troughsOn, type FeedPlan } from './provisions';
 import { tuning, type Farm, type FieldState, type Job, type JobOpts, type Machine, type World } from './state';
 
@@ -148,6 +147,8 @@ export interface JobQuote {
   machineIds: string[];
   /** Feed deliveries: the feed and where it comes from (what is bought is in `cost`). */
   feed?: FeedPlan;
+  /** Own machines: the diesel the job burns, from the tank or bought on the spot (in `cost`). */
+  fuel?: FuelPlan;
 }
 
 /** The implement (or self-propelled machine) a job on this field needs: for a harvest, the crop decides. */
@@ -208,7 +209,8 @@ export function quoteJob(w: World, farm: Farm, f: FieldState, kind: JobKind, con
   }
   // The crew goes as fast as its most worn machine.
   const speed = conditionSpeed(Math.min(...ids.map((id) => farm.machines.find((x) => x.id === id)!.condition)));
-  return { machine: implType, cost: Math.round(OWN_COST_PER_HA * ha * (bale ? 2 : 1) + seed), hours: ha / (haPerHour(impl, pull) * speed), available: true, machineIds: ids };
+  const fuel = planFuel(w, farm, jobLitres(kind, f.crop, ha, bale));
+  return { machine: implType, cost: Math.round(fuel.cost + seed), hours: ha / (haPerHour(impl, pull) * speed), available: true, machineIds: ids, fuel };
 }
 
 /** Water or feed carted out: a fixed trip rather than work by the hectare, plus any feed bought. */
@@ -226,7 +228,8 @@ function quoteDelivery(w: World, farm: Farm, f: FieldState, kind: 'water' | 'fee
     const reason = missing ?? (!m ? `Your ${MACHINES[implType].name.toLowerCase()} is busy.` : 'All tractors are busy.');
     return { machine: implType, cost: 0, hours: 0, available: false, reason, busy: !missing, machineIds: [] };
   }
-  return { machine: implType, cost: OWN_COST_PER_TRIP + bought, hours, available: true, machineIds: [m.id, t.id], feed };
+  const fuel = planFuel(w, farm, jobLitres(kind, null, 0));
+  return { machine: implType, cost: fuel.cost + bought, hours, available: true, machineIds: [m.id, t.id], feed, fuel };
 }
 
 /** True if the job's crew may work in game hour `hour`: daytime, workable weather, and not the hour it was ordered. */

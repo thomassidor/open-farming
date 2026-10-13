@@ -13,7 +13,8 @@ import { animalUnits, grazersOn, herdsAt, waterCapacity } from '../sim/animals';
 import { pastureNotes, progressOf, rotationNote, sprayChoice, spreadChoice, spreadUsable } from '../sim/advice';
 import { absDay, farmPlan, shortDay } from '../sim/planning';
 import { fertilityLabel, herdLabel, limeLabel } from '../sim/labels';
-import { ownerOf, type Farm, type FieldInfo, type FieldState } from '../sim/state';
+import { ownerOf, type Farm, type FieldInfo, type FieldState, type World } from '../sim/state';
+import { formatLitre, spotPrice, type FuelPlan } from '../sim/fuel';
 import { TEMPER_LABEL } from '../sim/rivals';
 import { RIVAL_COLOURS, cropAsset, patternId } from '../assets';
 import { useGame, useStore, type GameView } from './store';
@@ -498,6 +499,14 @@ function HarvestTask({ g, f }: { g: GameView; f: FieldState }) {
   );
 }
 
+/** " · 150 L diesel", and what the tank lacks and costs on the spot. */
+function fuelText(w: World, fuel: FuelPlan | undefined): string {
+  if (!fuel || fuel.litres < 0.5) return '';
+  const l = (x: number) => Math.ceil(x).toLocaleString('da-DK');
+  if (fuel.bought < 0.5) return ` · ${l(fuel.litres)} L diesel`;
+  return ` · ${l(fuel.litres)} L diesel, ${l(fuel.bought)} L of it bought on the spot at ${formatLitre(spotPrice(w))}`;
+}
+
 /**
  * One piece of field work and the ways to get it done: your own machines, a contractor, or, while
  * your machines are out, the queue. `after` is work that follows what is under way on the field,
@@ -543,7 +552,7 @@ function Task({ g, f, kind, crop, opts, title, hint, after, children }: { g: Gam
           ) : (
             <Choice
               label="Own machines"
-              detail={own.available ? hrs(own.hours) : own.reason}
+              detail={own.available ? hrs(own.hours) + fuelText(w, own.fuel) : own.reason}
               price={own.available ? formatMoney(own.cost) : undefined}
               primary={own.available}
               disabled={!own.available}

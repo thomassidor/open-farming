@@ -219,14 +219,14 @@ describe('the job queue', () => {
     const p1 = s.farms.p1;
     expect(startJob(s.world, p1, 'f1', 'plow', false)).toBeNull();
     expect(quoteJob(s.world, p1, p1.fields.f2, 'plow', false)).toMatchObject({ available: false, busy: true });
-    const money = p1.money;
+    const fuel = p1.fuel;
     expect(queueJob(s.world, p1, 'f2', 'plow')).toBeNull();
     expect(queueJob(s.world, p1, 'f2', 'plow')).toMatch(/already/i);
-    expect(p1.money).toBe(money);
+    expect(p1.fuel).toBe(fuel);
     runUntil(s, () => !!p1.fields.f2.jobId, 10);
     expect(p1.fields.f1.status).toBe('plowed');
     expect(p1.queue).toHaveLength(0);
-    expect(p1.money).toBeLessThan(money);
+    expect(p1.fuel).toBeLessThan(fuel);
     runUntil(s, () => p1.fields.f2.status === 'plowed', 10);
   });
 

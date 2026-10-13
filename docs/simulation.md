@@ -92,7 +92,7 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
 - `quoteJob` has two options:
   - Hours are hectares over `haPerHour`: an implement's working `width` × its top working speed `workKmh` / 10, at the tractor's `pull` (a share of that speed; self-propelled machines and contractors work at full speed). Working speeds are 2–4 km/h in game time, below the road speed, so machines work calmly and drive briskly.
   - **Contractor:** always available. Charges `CONTRACTOR_PER_HA` plus seed, and pulls at full speed.
-  - **Own machines:** needs a free implement and, for implements that need one, a free tractor. Costs `OWN_COST_PER_HA` for fuel and wear, plus seed. A small tractor pulls at 75% of the implement's top speed, a large one at full speed.
+  - **Own machines:** needs a free implement and, for implements that need one, a free tractor. Costs seed, plus any diesel the tank lacks (see [Diesel](#diesel-fuelts)); wear is paid in repairs. A small tractor pulls at 75% of the implement's top speed, a large one at full speed.
 - Progress is `rate` per working hour (`1 / hours`). It only advances in work hours and workable weather. While a job waits, the field panel shows why.
 - **Driving out:** `startJob` takes an optional trip (`from`, `hours`) worked out by `geo/dispatch` from the road map. The sim has no roads of its own, so `apply` asks the `ApplyContext` for the trip (`planTrip`); the `startJob` command itself carries no route.
   - The machines set off at the first workable hour **after** the hour the job was ordered in (`createdHour`), so a job never starts mid-hour.
@@ -101,6 +101,14 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
   - `jobStint(w, job, x, hour)` splits an hour into driving and working. `hourlyJobs` and the map both use it, and `jobPhase` (queued, driving, working, returning) is built on top of it, so the drawn machine always matches the sim.
 - When a job completes, the field status changes, the harvest goes into storage, and the machines are freed.
 - **The queue** (`Farm.queue`, `queueJob`/`cancelQueuedJob`/`startQueued` in `jobs.ts`): work for the farm's own machines can be queued while they are out (`quoteJob` marks such a quote `busy`), or behind work already on the field (sowing after the ploughing). Queuing needs only that the farm owns the machines (`missingCrew`); nothing is paid until the job starts. Every hour, after `hourlyJobs`, `startQueued` starts entries oldest first whose field and machines are free, holding back any entry behind an older one on the same field; an entry that can no longer be done (the field changed, money ran short) is called off with a diary line. The trip is planned when the job is queued (`planTrip`), since the sim has no roads. At most `MAX_QUEUE` entries.
+
+## Diesel (`fuel.ts`)
+- Own machines burn diesel: `FUEL_PER_HA[kind]` litres a hectare (ploughing 15, spraying 3; lifting roots `ROOT_HARVEST_LITRES`), `FUEL.baleLitres` more with a baler behind the combine, and `FUEL.tripLitres` for a water or feed delivery (`jobLitres`). A cereal year comes to about 500 kr a hectare at the base price; a guard in `balance.test.ts` keeps it there. Contractors bring their own.
+- `Farm.fuel` is the litres in the farm's tanks; `fuelCapacity` sums `BUILDINGS[].fuel`: the farmhouse's yard tank (1,500 L, filled free when the farmhouse is placed) and any diesel tanks (10,000 L each, unlocked by Fuel store in the farm book). A diesel tank can't be demolished while the other tanks couldn't hold what is in them.
+- `quoteJob` plans the fuel (`planFuel`): from the tank first, the rest bought on the spot at `FUEL.shortfallFactor` × the day's price, which is in the quote's `cost`. `startJob` takes it (`burnFuel`, 'Fuel'), with a diary warning when the tank ran short. Queued jobs re-quote when they start, so they use whatever the tank holds then.
+- `buyFuel` (the `buyFuel` command) buys whole litres at the day's price into the free room in the tanks ('Fuel').
+- `fuelPrice = FUEL.basePrice × fuelSeasonal(month) × world.fuelDrift`: dearest in May, cheapest in November, with a daily random walk a little livelier than the crop markets (`FUEL.volatility`), clamped like them. `world.fuelHistory` keeps a weekly sample for the sparkline. Diesel is a world price, not a `Commodity` (see [decisions](decisions.md)).
+- Neighbours' field work is abstract (`RivalWork`) and buys no diesel.
 
 ## Weather risk
 - `weather.soilMoisture` is a bucket (`nextMoisture` in `weather.ts`): it keeps most of yesterday's water, rain and storms fill it, snow a little, sun dries it. Above `WET_SOIL.work` ploughing, sowing and spreading stop; above `WET_SOIL.harvest` harvesting stops too (`weatherBlock`). The drought rule still uses `dryDays`.

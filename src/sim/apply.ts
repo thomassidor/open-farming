@@ -35,6 +35,7 @@ import {
 } from './commands';
 import { buildWing, wingsOf, type Pose } from './farmstead';
 import { cancelQueuedJob, queueJob, startJob } from './jobs';
+import { buyFuel } from './fuel';
 import { learnNode } from './progress';
 import { movePlan, planCrop, unplanCrop } from './planning';
 import { MAX_RIVALS, addRivals, type RivalSeed } from './rivals';
@@ -89,6 +90,8 @@ export type Command =
   | { type: 'endFeedDeal' }
   | { type: 'takeLoan'; amount: number }
   | { type: 'repayLoan'; amount: number }
+  /** Buy `litres` of diesel into the farm's tanks at today's price. */
+  | { type: 'buyFuel'; litres: number }
   /** Spend know-how on a node of the farm book. */
   | { type: 'learnNode'; node: NodeId };
 
@@ -207,6 +210,8 @@ function wellFormed(c: Command): boolean {
     case 'takeLoan':
     case 'repayLoan':
       return isNum(c.amount);
+    case 'buyFuel':
+      return isNum(c.litres);
     case 'learnNode':
       return has(TREE, c.node);
     default:
@@ -337,6 +342,8 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return takeLoan(w, farm, cmd.amount);
     case 'repayLoan':
       return repayLoan(w, farm, cmd.amount);
+    case 'buyFuel':
+      return buyFuel(w, farm, cmd.litres);
     case 'learnNode':
       return learnNode(w, farm, cmd.node);
     default: {

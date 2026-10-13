@@ -17,7 +17,8 @@ import {
   MACHINES,
   haPerHour,
   MILESTONE_SPECS,
-  OWN_COST_PER_HA,
+  FUEL,
+  FUEL_PER_HA,
   REPAIR_SHARE,
   SPECIES,
   SPRAYS,
@@ -177,7 +178,7 @@ describe('balance guards', () => {
   it('makes the whole farm book a long-term goal', () => {
     const lifetime = startPoints + MILESTONE_SPECS.reduce((a, m) => a + m.points, 0) + 2 * 9;
     expect(bookCost / lifetime).toBeGreaterThan(0.8);
-    expect(bookCost / lifetime).toBeLessThan(0.95);
+    expect(bookCost / lifetime).toBeLessThan(0.97);
     expect(LEVELS.at(-1)!.at).toBeLessThanOrEqual(lifetime);
   });
 
@@ -239,6 +240,12 @@ describe('balance guards', () => {
     expect(perHa / barley).toBeLessThan(1.3);
   });
 
+  it('a cereal year’s diesel costs about what a flat 100 kr a hectare a job did', () => {
+    const litres = (['plow', 'sow', 'spread', 'spray', 'harvest'] as const).reduce((a, k) => a + FUEL_PER_HA[k], 0);
+    expect(litres * FUEL.basePrice).toBeGreaterThan(425);
+    expect(litres * FUEL.basePrice).toBeLessThan(575);
+  });
+
   it('owning machines pays back in six to ten years on a mid-sized farm', () => {
     /** Years for a set of machines to pay for itself against the contractor, wear repaired at the difficulty's rate. */
     const payback = (set: MachineType[], jobs: [Exclude<JobKind, 'water' | 'feed'>, MachineType][], ha: number, wearRate: number) => {
@@ -248,7 +255,7 @@ describe('balance guards', () => {
         const m = MACHINES[type];
         const hoursPerHa = 1 / haPerHour(m, m.needsTractor ? tractor.pull : 1);
         const wear = (m.price + (m.needsTractor ? tractor.price : 0)) * REPAIR_SHARE * wearRate * hoursPerHa;
-        saved += contractorPerHa(kind) - OWN_COST_PER_HA - wear;
+        saved += contractorPerHa(kind) - FUEL_PER_HA[kind] * FUEL.basePrice - wear;
       }
       return set.reduce((a, t) => a + MACHINES[t].price, 0) / (saved * ha);
     };

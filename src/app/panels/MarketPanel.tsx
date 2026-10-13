@@ -8,6 +8,7 @@ import type { Contract } from '../../sim/state';
 import { useGame, useStore, type GameView } from '../store';
 import { Bar, Section, openFarmBook, t1 } from '../ui';
 import { Sparkline } from '../charts';
+import { Diesel } from '../diesel';
 import { lockedReason } from '../../sim/progress';
 
 export function MarketPanel() {
@@ -76,6 +77,8 @@ export function MarketPanel() {
           })}
         </tbody>
       </table>
+      <h3>Diesel</h3>
+      <Diesel g={g} />
       <Contracts g={g} />
       <Organic g={g} />
       <h3>Livestock prices</h3>

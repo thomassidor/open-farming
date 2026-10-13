@@ -4,7 +4,7 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -374,6 +374,10 @@ export interface World {
   livestockDrift: number;
   /** Weekly price samples, newest last, for the market trend lines. */
   priceHistory: Record<Commodity, number[]>;
+  /** Diesel's price multiplier random walk (see `fuelPrice`). Diesel is bought, never stored as a crop, so it isn't a `Commodity`. */
+  fuelDrift: number;
+  /** Weekly diesel price samples, newest last. */
+  fuelHistory: number[];
   /** The farm that owns or leases each field. A field has at most one; see `ownershipErrors`. */
   owners: Record<string, FarmId>;
   /** The race to a net-worth target, or null in a game without neighbours. */
@@ -406,6 +410,8 @@ export interface Farm {
   herds: Herd[];
   buildings: Building[];
   storage: Record<Commodity, number>;
+  /** Litres of diesel in the farm's tanks (see `fuel.ts`). */
+  fuel: number;
   /** Tonnes of manure in the yard and slurry stores (kept apart from crop storage). */
   manure: number;
   /** Average quality of what is in storage, per commodity (1 = standard). */
@@ -461,6 +467,7 @@ export function newFarm(w: World, id: FarmId, name: string, colour: number, cont
     herds: [],
     buildings: [],
     storage: {} as Record<Commodity, number>,
+    fuel: 0,
     manure: 0,
     quality: {} as Record<Commodity, number>,
     contracts: [],
@@ -497,6 +504,8 @@ export function newGame(regionId: string, seed: number, difficulty: Difficulty =
     priceDrift: {} as Record<Commodity, number>,
     livestockDrift: 1,
     priceHistory: {} as Record<Commodity, number[]>,
+    fuelDrift: 1,
+    fuelHistory: [],
     owners: {},
     race: null,
   };

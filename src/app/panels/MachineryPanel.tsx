@@ -9,6 +9,7 @@ import { AssetIcon, ConfirmButton, LevelBar, PriceButton, ShopTabs, ShopTile, Ti
 import { TREE, unlockedBy } from '../../sim/progress';
 import { machineAsset } from '../../assets';
 import { QueueList } from '../fieldUi';
+import { Diesel } from '../diesel';
 import type { Machine } from '../../sim/state';
 
 function describe(t: MachineType) {
@@ -32,6 +33,7 @@ export function MachineryPanel() {
   const buy = (t: MachineType) => void send({ type: 'buyMachine', machine: t }).then((ok) => ok && setBought(t));
   return (
     <>
+      <Diesel g={g} />
       <ShopTabs
         tab={tab}
         onTab={setTab}
@@ -49,7 +51,7 @@ export function MachineryPanel() {
       />
       {tab === 'buy' ? (
         <>
-          <p className="muted small">Your own machines only cost fuel; contractors charge per hectare and are booked up in busy seasons. New machines are kept at the farmstead.</p>
+          <p className="muted small">Your own machines run on diesel from your tank; contractors charge per hectare and are booked up in busy seasons. New machines are kept at the farmstead.</p>
           {bought && (
             <p className="small">
               ✓ {MACHINES[bought].name} bought, waiting in the farmyard.{' '}

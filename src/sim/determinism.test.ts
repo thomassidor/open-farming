@@ -50,6 +50,8 @@ describe('determinism', () => {
       expect(Object.keys(s.farms.p1.ledger).length).toBeGreaterThanOrEqual(3);
       expect(s.farms.p1.flags.sold).toBe(true);
       expect(s.farms.p1.flags.contract).toBe(true);
+      // Diesel was bought into the tanks in a cheap week.
+      expect(s.farms.p1.log.some((e) => /of diesel delivered/.test(e.msg)) || Object.values(s.farms.p1.ledger).some((y) => (y.Fuel ?? 0) < -20_000)).toBe(true);
     }
   });
 
