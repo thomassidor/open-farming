@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_RACE_TARGET, MAX_RIVALS, RACE_TARGETS } from '../sim/rivals';
 import { landPrice, formatMoney, startBudget } from '../sim/economy';
 import { DIFFICULTY, ECONOMY, type Difficulty } from '../sim/data';
-import { AUTOSAVE, CANT_OPEN, cantOpen, importSave, listSaves, loadGame, opensOnThisMap, type SaveMeta } from '../save/persistence';
+import { AUTOSAVE, CANT_OPEN, canOpen, cantOpen, importSave, listSaves, loadGame, type SaveMeta } from '../save/persistence';
 import { formatShortDate } from '../sim/calendar';
 import { REGIONS } from '../geo/regions';
 import { useStore } from './store';
@@ -93,8 +93,8 @@ function Menu({ onNew, onAbout }: { onNew: () => void; onAbout: () => void }) {
     }
   };
 
-  // A save this version can't open (older map, newer game) is listed but not offered to continue.
-  const auto = saves?.find((s) => s.slot === AUTOSAVE && opensOnThisMap(s));
+  // A save this version can't open (older or newer) is listed but not offered to continue.
+  const auto = saves?.find((s) => s.slot === AUTOSAVE && canOpen(s));
   const named = saves?.filter((s) => s.slot !== AUTOSAVE) ?? [];
   return (
     <>
@@ -118,10 +118,10 @@ function Menu({ onNew, onAbout }: { onNew: () => void; onAbout: () => void }) {
         <section className="start-saves">
           <h3>Saved farms</h3>
           {named.map((s) => (
-            <button key={s.slot} className="start-save" disabled={!opensOnThisMap(s)} onClick={() => load(s.slot)}>
+            <button key={s.slot} className="start-save" disabled={!canOpen(s)} onClick={() => load(s.slot)}>
               <strong>{s.slot}</strong>
               <span className="muted small">
-                {placeName(s)} · {opensOnThisMap(s) ? `${formatShortDate(s.hour)} · ${formatMoney(s.money)}` : CANT_OPEN[cantOpen(s.version)!].short}
+                {placeName(s)} · {canOpen(s) ? `${formatShortDate(s.hour)} · ${formatMoney(s.money)}` : CANT_OPEN[cantOpen(s.version)!].short}
               </span>
             </button>
           ))}

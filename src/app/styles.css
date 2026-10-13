@@ -583,11 +583,15 @@ h3 {
 }
 
 /* ---------- dock & panels ---------- */
-.dock {
+.dock-wrap {
   position: absolute;
+  z-index: 3; /* the tray shows above the map's controls */
   bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100vw - 20px);
+}
+.dock {
   display: flex;
   gap: 2px;
   padding: 5px;
@@ -1170,50 +1174,100 @@ select {
 .hovertip .muted {
   color: #d9cfbb;
 }
-.toasts {
+/* The notification tray rises from the dock's right end, where the Diary button is. */
+.notes {
   position: absolute;
-  top: 62px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: grid;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: min(340px, calc(100vw - 20px));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 6px;
-  justify-items: center;
   pointer-events: none;
 }
-.toast {
+/* Without a dock (the start screen) it floats at the bottom centre. */
+.notes.floating {
+  position: fixed;
+  bottom: 16px;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.notes-clear {
+  pointer-events: auto;
+  align-self: flex-end;
+  border: none;
   background: var(--paper);
-  padding: 7px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 2px 10px;
   border-radius: 999px;
   box-shadow: var(--shadow);
-  animation: pop 0.25s ease-out;
-  font-size: 13px;
+  cursor: pointer;
 }
-/* Reminders stay until dealt with, so they take clicks unlike the passing toasts. */
-.notice {
+.note {
   pointer-events: auto;
-  display: grid;
-  gap: 4px;
-  justify-items: center;
-  padding: 10px 16px 6px;
-  max-width: 420px;
-  text-align: center;
+  display: flex;
+  align-items: flex-start;
+  padding: 0;
   font-size: 13px;
-  border: 2px solid var(--accent);
+  border-left: 4px solid var(--line);
   animation: pop 0.25s ease-out;
+  overflow: hidden;
 }
-.toast.good {
+.note-body {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 4px 8px 10px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.note-body .tag {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.note-icon {
+  flex-shrink: 0;
+}
+.note-close {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.note-close:hover,
+.notes-clear:hover {
+  color: var(--ink);
+}
+.note-reminder {
+  border-left-color: var(--accent);
+}
+.note-good {
   background: #e7f3dc;
+  border-left-color: var(--green);
 }
-.toast.warn {
+.note-warn {
   background: #fde9d7;
+  border-left-color: #e08a3c;
 }
-.toast.error {
+.note-error {
   background: #f9dcd7;
   color: var(--danger);
+  border-left-color: var(--danger);
 }
 @keyframes pop {
   from {
-    transform: translateY(-6px);
+    transform: translateY(6px);
     opacity: 0;
   }
 }
@@ -2102,6 +2156,22 @@ select {
 .dock-icon {
   position: relative;
 }
+.dock-badge {
+  position: absolute;
+  top: -4px;
+  right: -10px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #d93a2b;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--paper);
+}
 .dock-dot {
   position: absolute;
   top: -2px;
@@ -2181,13 +2251,14 @@ select {
   font-weight: 700;
   cursor: pointer;
 }
-.toast.celebrate {
+.note-celebrate {
   background: linear-gradient(90deg, #fff1c9, #ffe6a3);
-  border: 1px solid #e6c46a;
+  border-left-color: #e6c46a;
   font-weight: 700;
 }
-.toast.celebrate::before {
-  content: '✨ ';
+.log li.unread {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 8px;
 }
 .log li.log-celebrate {
   color: #8a6212;
@@ -2602,6 +2673,36 @@ select {
 .node-detail p {
   margin: 4px 0 8px;
 }
+/* Choosing the side for a farmstead wing (Build panel): the same pinned card as the farm book's. */
+.wing-pick {
+  --lane: var(--accent);
+  align-items: center;
+}
+.wing-pick .btn.on {
+  border-color: var(--accent);
+  background: #fff3e2;
+  font-weight: 700;
+}
+.farmstead-plan {
+  flex: none;
+}
+.farmstead-plan .plan-yard {
+  fill: #e9dfc6;
+}
+.farmstead-plan .plan-free {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 1.5;
+  cursor: pointer;
+}
+.farmstead-plan .plan-free.hover {
+  fill: #fff3e2;
+}
+.farmstead-plan .plan-free.on {
+  fill: var(--accent);
+  stroke-dasharray: none;
+}
 .unlock-list {
   list-style: none;
   padding: 0;
@@ -2830,6 +2931,7 @@ select {
   .node.ready,
   .knowhow.has .coin,
   .dock-dot,
+  .note,
   .tree-links path.ready,
   .learn-btn.ready {
     animation: none;

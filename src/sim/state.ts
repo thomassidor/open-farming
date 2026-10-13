@@ -4,7 +4,15 @@ import { COMMODITIES, DIFFICULTY } from './data';
 
 export type { SpreadSource } from './data';
 
-export const SAVE_VERSION = 24;
+/**
+ * The save format. Bump it only for a change that breaks older saves (a re-baked region, a renamed or
+ * re-meant field), at most once per release (a test checks against `save/released.json`), and raise
+ * `OLDEST_SAVE_VERSION` with it. New fields need no bump: a save fills in what it lacks from a new game.
+ */
+export const SAVE_VERSION = 1;
+
+/** The oldest save format that still opens. */
+export const OLDEST_SAVE_VERSION = 1;
 
 /** A weekly snapshot of the farm's money. */
 export interface FinanceSample {
@@ -404,7 +412,7 @@ export interface Farm {
   homeFieldId: string | null;
   fields: Record<string, FieldState>;
   jobs: Record<string, Job>;
-  /** Field work waiting for the farm's own machines, oldest first. Missing in saves before version 19. */
+  /** Field work waiting for the farm's own machines, oldest first. Optional. */
   queue?: QueuedJob[];
   machines: Machine[];
   herds: Herd[];
@@ -434,7 +442,7 @@ export interface Farm {
   flags: Partial<Record<GameFlag, boolean>>;
   /** Sowing reminders waiting for their crop's sowing window to open. */
   reminders: Reminder[];
-  /** The crop plan: crops planned for the farm’s fields, earliest first per field. Missing in saves before version 20. */
+  /** The crop plan: crops planned for the farm’s fields, earliest first per field. Optional. */
   plan?: PlannedCrop[];
   progress: Progress;
   /** The feed contract, since the hour it was signed, or unset without one. */
@@ -518,16 +526,6 @@ export function addPlayerFarm(s: GameState, id: FarmId, name = `Farm ${id.replac
   if (s.farms[id]) throw new Error(`There is already a farm ${id}.`);
   const humans = Object.values(s.farms).filter((f) => f.controller.kind === 'human').length;
   return (s.farms[id] = newFarm(s.world, id, name, PLAYER_COLOURS_FROM + humans, { kind: 'human' }));
-}
-
-/**
- * Give every commodity in `COMMODITIES` its price drift and history in the world, and its store
- * and quality on every farm, in the order they are listed. New games start with all of them;
- * older saves get the ones added since.
- */
-export function fillCommodities(s: GameState) {
-  fillWorldCommodities(s.world);
-  for (const id of farmIds(s)) fillFarmCommodities(s.farms[id]);
 }
 
 function fillWorldCommodities(w: World) {

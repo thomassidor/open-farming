@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatShortDate } from '../../sim/calendar';
 import { formatMoney } from '../../sim/economy';
-import { AUTOSAVE, CANT_OPEN, cantOpen, deleteSave, importSave, listSaves, loadGame, opensOnThisMap, type SaveMeta } from '../../save/persistence';
+import { AUTOSAVE, CANT_OPEN, canOpen, cantOpen, deleteSave, importSave, listSaves, loadGame, type SaveMeta } from '../../save/persistence';
 import type { GameState } from '../../sim/state';
 import { LOAD_FAILED, trySave, tryExport } from '../saving';
 import { useStore } from '../store';
@@ -42,7 +42,7 @@ export function SavesPanel() {
               {formatShortDate(s.hour)} · {formatMoney(s.money)}
             </span>
             <span className="inline">
-              {opensOnThisMap(s) ? (
+              {canOpen(s) ? (
                 <button
                   className="btn small"
                   onClick={async () => {
@@ -55,7 +55,7 @@ export function SavesPanel() {
                 </button>
               ) : (
                 <span className="muted small" title={CANT_OPEN[cantOpen(s.version)!].error}>
-                  {cantOpen(s.version) === 'newerGame' ? 'Newer version' : 'Older map'}
+                  {cantOpen(s.version) === 'newerGame' ? 'Newer version' : 'Older version'}
                 </span>
               )}
               {s.slot !== AUTOSAVE && (

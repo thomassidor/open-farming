@@ -5,7 +5,7 @@ import type { Feature, FeatureCollection, Point, Polygon } from 'geojson';
 import { BUILDINGS, WING_SIDES, type BuildingType, type WingSide } from '../sim/data';
 import type { Building } from '../sim/state';
 import { courtyardFootprint, footprint, validatePlacement, validateWing, wingFootprint, wingRoom, yardOutline } from '../geo/placement';
-import { layDriveway } from '../geo/farmstead';
+import { drivewayLine, layDriveway } from '../geo/farmstead';
 import { dispatchFor } from '../geo/dispatch';
 import type { Region } from '../geo/region';
 import { hiveSpots } from '../geo/hives';
@@ -294,8 +294,9 @@ export class Interaction {
       }
       // The yard round it all, faintly, under the rest.
       shapes.unshift({ type: 'Feature', geometry: yardOutline({ ...spot, slots: [...room, ...wings] }), properties: { ok, yard: true } });
-      const drive = ok ? layDriveway(dispatchFor(this.region).net, { ...spot, slots: [...room, ...wings] }) : null;
-      if (drive) shapes.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: drive }, properties: { ok: true } });
+      const net = dispatchFor(this.region).net;
+      const drive = ok ? layDriveway(net, { ...spot, slots: [...room, ...wings] }) : null;
+      if (drive) shapes.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: drivewayLine(net, drive) }, properties: { ok: true } });
     }
     src.setData({ type: 'FeatureCollection', features: shapes });
   }

@@ -16,6 +16,12 @@ export function roadKind(highway: string): RoadKind {
   return 'path';
 }
 
+/**
+ * About half the width of the tarmac or gravel of each kind of road (metres), as it shows on the
+ * aerial imagery: where a driveway meets the road's edge rather than its centreline.
+ */
+export const ROAD_HALF_WIDTH_M: Record<RoadKind, number> = { major: 4, minor: 3, track: 1.5, path: 1 };
+
 /** Public roads: cars drive them, street lamps line them and the map draws them. */
 export const PUBLIC_ROADS = ['major', 'minor'] as const;
 export type PublicRoad = (typeof PUBLIC_ROADS)[number];

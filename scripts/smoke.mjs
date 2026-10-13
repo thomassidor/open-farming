@@ -76,7 +76,7 @@ const shot = async (name) => {
 };
 
 // In-page helpers: the local farm and the world, whatever the state's shape (before and after the
-// world/farm split), and `send` returning the toast it raised. Since the game runs behind a host
+// world/farm split), and `send` returning the refusal card it raised. Since the game runs behind a host
 // (worker or in-page), `send` resolves once the host has answered and the change has arrived.
 const HELPERS = `
   window.__smoke = {
@@ -85,7 +85,7 @@ const HELPERS = `
     world: (g = __of.getState().game) => (g.world ?? g),
     async send(cmd) {
       const ok = await __of.getState().send(cmd);
-      const t = __of.getState().toasts;
+      const t = __of.getState().notes;
       return { ok, msg: ok ? null : (t[t.length - 1]?.msg ?? '?') };
     },
     /** Sample frame intervals (and long tasks) on the main thread until stopped. */
@@ -279,8 +279,8 @@ try {
     check(`command ${k} ${ok ? 'done' : 'refused'}`, v && v.ok === ok, v ? (v.msg ?? 'done') : 'missing');
   }
   console.log('     farm after commands', JSON.stringify(out.after));
-  const toastShown = await page.locator('.toast.error').count();
-  check('refusals show an error toast', toastShown > 0, `${toastShown} on screen`);
+  const errorShown = await page.locator('.note-error').count();
+  check('refusals show an error card', errorShown > 0, `${errorShown} on screen`);
   await shot('2-commands');
 
   // At Normal the map's clock moves on smoothly between the host's hourly updates, never back.

@@ -1,7 +1,7 @@
 import { formatShortDate } from '../../sim/calendar';
 import type { LogEntry } from '../../sim/state';
-import { useMemo } from 'react';
-import { useGameSelector } from '../store';
+import { useEffect, useMemo, useState } from 'react';
+import { entryKey, unreadCount, useGameSelector, useStore } from '../store';
 
 /** Newest first, with runs of the same message (buying ten lots of sheep) folded into one line. */
 function grouped(log: LogEntry[]): { e: LogEntry; n: number; first: number }[] {
@@ -33,12 +33,27 @@ export function LogPanel() {
   const log = useGameSelector(({ farm }) => farm.log);
   const rows = useMemo(() => grouped(log), [log]);
   const keys = useMemo(() => rowKeys(rows), [rows]);
+  // What was new when the diary opened stays marked while it is open; the badge clears at once.
+  const [opened] = useState(() => ({ unread: unreadCount(log, useStore.getState().diarySeen), top: entryKey(log.at(-1)) }));
+  const newest = entryKey(log.at(-1));
+  useEffect(() => useStore.getState().markDiarySeen(newest), [newest]);
+  // Which rows (newest first) hold those entries: skip what arrived since opening, then mark the unread.
+  const marked = useMemo(() => {
+    const since = unreadCount(log, opened.top);
+    const out = new Set<number>();
+    let at = 0;
+    rows.forEach((r, i) => {
+      if (at + r.n > since && at < since + opened.unread) out.add(i);
+      at += r.n;
+    });
+    return out;
+  }, [log, rows, opened]);
   return (
     <ul className="log">
       {rows.map(({ e, n, first }, i) => {
         const from = formatShortDate(first), to = formatShortDate(e.t);
         return (
-          <li key={keys[i]} className={`log-${e.kind}`}>
+          <li key={keys[i]} className={`log-${e.kind}${marked.has(i) ? ' unread' : ''}`}>
             <span className="muted small log-date">{from === to ? to : `${from} – ${to}`}</span>
             <span>{e.msg}</span>
             {n > 1 && <span className="tag log-count">×{n}</span>}

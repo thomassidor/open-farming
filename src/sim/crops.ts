@@ -161,8 +161,8 @@ export function dailyCrops(w: World, farm: Farm, d: GameDate) {
   for (const f of Object.values(farm.fields)) {
     if (f.hedge !== null && f.hedge < 1) f.hedge = Math.min(1, f.hedge + 1 / (HEDGE.yearsToGrow * 365));
     const event = growFieldDay(w, f, d, drought);
-    if (event === 'ripe') log(w, farm, `${CROPS[f.crop!].name} is ripe and ready to harvest.`, 'good');
-    if (event === 'spoiling') log(w, farm, `A ripe ${CROPS[f.crop!].name.toLowerCase()} field is starting to spoil.`, 'warn');
+    if (event === 'ripe') log(w, farm, `${CROPS[f.crop!].name} is ripe and ready to harvest.`, 'reminder', f.id);
+    if (event === 'spoiling') log(w, farm, `A ripe ${CROPS[f.crop!].name.toLowerCase()} field is starting to spoil.`, 'warn', f.id);
   }
 }
 
