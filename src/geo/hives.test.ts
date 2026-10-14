@@ -3,21 +3,22 @@ import { readFileSync } from 'node:fs';
 import { regionFromData } from './region';
 import { insideRings } from './polygon';
 import { defaultHiveCentre, hiveSpots } from './hives';
+import { fieldPath, pathPoint } from './fieldLanes';
 
-const region = regionFromData(JSON.parse(readFileSync('public/data/regions/village-a.json', 'utf8')));
+const region = regionFromData(JSON.parse(readFileSync('public/data/regions/toroe-huse.json', 'utf8')));
 
 describe('hiveSpots', () => {
   it('lays hives out round the spot, all inside the field, quickly', () => {
     const field = region.feature.get('f2')!;
     const t0 = performance.now();
-    const spots = hiveSpots(field, [9.94384009181193, 55.273680443572793], 12);
+    const spots = hiveSpots(field, pathPoint(fieldPath(field.geometry), 0.5).pos, 12);
     expect(performance.now() - t0).toBeLessThan(100);
     expect(spots).toHaveLength(12);
     for (const p of spots) expect(insideRings(p, field.geometry.coordinates)).toBe(true);
   });
 
   it('keeps every hive inside however close to the edge the spot is, on every field', () => {
-    for (const id of ['f2', 'f5', 'f31', 'f387']) {
+    for (const id of ['f2', 'f5', 'f31', 'f287']) {
       const field = region.feature.get(id)!;
       const corner = field.geometry.coordinates[0][0] as [number, number];
       for (const centre of [corner, defaultHiveCentre(field, `p1-h${id}`)]) {

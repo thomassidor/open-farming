@@ -95,6 +95,8 @@ export function startLoop(): () => void {
   let lastSeen: Readonly<GameState> | null = null;
   /** The game and the sign choices the field signs were last worked out for. */
   let signsFor: [Readonly<GameState> | null, FieldSignPrefs | null, string] = [null, null, ''];
+  /** Whether every field's edge was last drawn, or null before the first frame. */
+  let outlinesShown: boolean | null = null;
   let raf = 0;
   /** Updates have arrived since the UI last re-rendered. */
   let dirty = false;
@@ -135,6 +137,12 @@ export function startLoop(): () => void {
     if (signsFor[0] !== g || signsFor[1] !== st.fieldSigns || signsFor[2] !== me) {
       signsFor = [g, st.fieldSigns, me];
       map.setFieldSigns(farm, farm.homeFieldId ? signsOf(g.world, farm, st.fieldSigns) : []);
+    }
+    // Every field's edge while choosing a home, so they can be told apart; after that, as the player chose.
+    const outlines = st.fieldOutlines || !farm.homeFieldId;
+    if (outlines !== outlinesShown) {
+      outlinesShown = outlines;
+      map.setFieldOutlines(outlines);
     }
     const [lon, lat] = st.region?.center ?? [9.94, 55.255];
     // Daylight while choosing a home field (the game begins at dawn), easing into the hour once it's chosen.

@@ -3,22 +3,23 @@
 The game loads one static file per region. Nothing is fetched from public APIs while you play, apart from imagery tiles.
 
 ```
-public/data/regions/<region-id>.json   (~3.2 MB for Village A)
+public/data/regions/<region-id>.json   (0.5–2.0 MB)
 ```
 
 ## Regions
 
-Each region is round: a circle of `REGION_RADIUS_M` (3.45 km, about 37 km², 50% more land than the 5 × 5 km boxes the game started with) around its `center`. A field belongs to the region when a point inside it lies in the circle, and then it keeps its whole shape, so border fields reach up to a few hundred metres past the edge. On the map the land beyond is dimmed ([map-rendering.md](map-rendering.md#layer-order-bottom-to-top)).
+Each region is round: a circle of `radiusM` around its `center`, usually `REGION_RADIUS_M` (3.45 km, about 37 km², 50% more land than the 5 × 5 km boxes the game started with). A field belongs to the region when a point inside it lies in the circle, and then it keeps its whole shape, so border fields reach up to a few hundred metres past the edge. On the map the land beyond is dimmed ([map-rendering.md](map-rendering.md#layer-order-bottom-to-top)).
 
 | Id | Place | Fields | Notes |
 |---|---|---|---|
-| `village-a` | Village A, Zealand | 461 | The original map and the default. |
-| `village-b` | Village B, by the fjord | 420 | The circle sits east of the town, over the farmland towards the next village. It still holds much of the town (about 17,000 buildings, so it's the largest file at 2.9 MB). |
-| `toroe-huse` | Torø Huse (Thorøhuse), south of Assens, Funen | 291 | The centre is near the coast, so a good part of the circle is sea; it includes the south of Assens. |
-| `village-c` | Village C, Thy | 609 | Many small fields, and few buildings. |
+| `toroe-huse` | Torø Huse (Thorøhuse), south of Assens, Funen | 291 | The default. The centre is near the coast, so about a sixth of the circle is sea; it includes the south of Assens. The most buildings for its size (about 6,500). |
+| `eskebjerg` | Eskebjerg, near Kalundborg, Zealand | 659 | A larger circle (4.5 km, about 64 km²), centred just west of the village so a tenth of it is Sejerø Bugt. The largest file (2.0 MB). |
+| `noerre-rubjerg` | Nørre Rubjerg, near Lønstrup, North Jutland | 604 | Reaches the North Sea coast by Rubjerg Knude in the north-west: about a tenth sea. |
+| `hejsager` | Hejsager, near Haderslev, South Jutland | 385 | West of the village, away from the Little Belt; a little sea in the south-east. |
+| `roloekke` | Roløkke, north of Nakskov, Lolland | 347 | The smallest file (0.5 MB): few buildings. A little sea in the north-west. |
 | `oesterlars` | Østerlars, Bornholm | 459 | |
 
-The start screen offers every region in `REGIONS`, and the browser remembers the last choice (`open-farming:region` in `localStorage`). A save keeps its `regionId`. Loading one from another region rebuilds the map for that region first (`store.openGame`). The day/night cycle uses each region's longitude, so sunset on Bornholm is about 12 minutes earlier than in Thy.
+The start screen offers every region in `REGIONS`, and the browser remembers the last choice (`open-farming:region` in `localStorage`). A save keeps its `regionId`. Loading one from another region rebuilds the map for that region first (`store.openGame`). The day/night cycle uses each region's longitude, so sunset on Bornholm is about 20 minutes earlier than in South Jutland.
 
 ## Format (`RegionData` in `geo/region.ts`)
 
@@ -28,11 +29,11 @@ The start screen offers every region in `REGIONS`, and the browser remembers the
 | `bbox` `[w,s,e,n]` | Around everything kept: the circle and the border fields that reach past it. The map's bounds use it. Roads and buildings reach about 600 m past the circle, beyond the bbox, so traffic, lamps and the building-density grid work from the extent of that data instead. |
 | `fields` | `FeatureCollection<Polygon, { id: 'f<n>', ha, soil, realCrop }>`. The feature `id` is the number `n`, which MapLibre feature-state needs (`numericId('f12') === 12`). |
 | `roads` | `FeatureCollection<LineString, { kind: 'major'\|'minor'\|'track'\|'path', name }>` |
-| `buildings` | `[firstLon, firstLat, centreLon, centreLat, areaM2][]` (`bakeBuildings` in `geo/region.ts`): where each outline starts (the building-density grid counts that point), its centre and its floor area at the region's centre latitude. Outlines are never drawn, so the bake doesn't keep them; this made the files about half the size (Village B 6.5 → 2.9 MB). `regionFromData` turns them into `RegionBuilding`s, and still reads older files that hold outlines. |
+| `buildings` | `[firstLon, firstLat, centreLon, centreLat, areaM2][]` (`bakeBuildings` in `geo/region.ts`): where each outline starts (the building-density grid counts that point), its centre and its floor area at the region's centre latitude. Outlines are never drawn, so the bake doesn't keep them; this made the files about half the size (Village B, a region since removed, went from 6.5 to 2.9 MB). `regionFromData` turns them into `RegionBuilding`s, and still reads older files that hold outlines. |
 | `water`, `woods` | `FeatureCollection<Polygon>`. `water` (OSM `natural=water`) gives fields their natural water for animals (`geo/region.fieldHasWater`, worked out per field when asked and cached). |
 | `sea` (optional) | The sea, as a grid (`SeaFile` in `geo/sea.ts`): `cellM` (25 m) cells from the `origin` `[west, north]`, `cols` × `rows`, run-length encoded row by row from the north as alternating land and sea runs, starting with land. Missing where there is no sea. `regionFromData` decodes it into `Region.sea` (`SeaMask`), for the boats, the fish and `ApplyContext.hasSea`. A few KB. |
 
-For Village A that's 461 fields (53 with holes), 2,188 roads and 7,928 buildings.
+For Torø Huse that's 291 fields (22 with holes), 2,139 roads and 6,528 buildings.
 
 ## Sources
 
@@ -45,7 +46,7 @@ For Village A that's 461 fields (53 with holes), 2,188 roads and 7,928 buildings
 
 ## Baking a region (`scripts/fetch-region.ts`)
 ```bash
-npm run fetch-region -- village-a
+npm run fetch-region -- toroe-huse
 ```
 1. Read the region definition from `src/geo/regions.ts` (`center`, `radiusM`).
 2. Fetch the fields from the WFS within the circle's square (`circleBbox`); the service returns whole fields. Simplify each polygon (tolerance 8e-6°, high quality), drop anything under 0.3 ha, keep it whole if its `turf.pointOnFeature` lies in the circle (`insideCircle`), and round coordinates to 1e-7. Fields are never cut.

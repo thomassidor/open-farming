@@ -66,3 +66,11 @@ export function hedgeBlocker(w: World, farm: Farm, f: FieldState): string | null
   if (!inMonths(toDate(w.hour).month, SEASON_MONTHS.hedgePlanting)) return 'Hedges are planted from November to March, while the plants are dormant.';
   return null;
 }
+
+/** The longest farm name a player may give. */
+export const MAX_FARM_NAME = 30;
+
+/** A farm name as typed, tidied: no control characters, single spaces, no spaces at the ends. */
+export function tidyFarmName(name: string): string {
+  return name.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
+}

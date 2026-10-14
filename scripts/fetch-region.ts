@@ -19,7 +19,7 @@ import { hash2 } from '../src/geo/hash';
 import { bakeBuildings } from '../src/geo/region';
 import { fetchSea } from './sea';
 
-const regionId = process.argv[2] ?? 'village-a';
+const regionId = process.argv[2] ?? 'toroe-huse';
 const region = REGIONS[regionId];
 if (!region) throw new Error(`Unknown region ${regionId}`);
 /** OSM reaches a little past the circle, so roads and woods run along the outer edge of border fields. */

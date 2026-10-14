@@ -395,8 +395,10 @@ export interface World {
 /** One farm: a player's or a computer neighbour's. Everything it owns, owes and remembers. */
 export interface Farm {
   id: FarmId;
-  /** The farm's name, e.g. "Østergaard". */
+  /** The farm's name, e.g. "Østergaard". A player names theirs once, after placing the farmhouse (`nameFarm`). */
   name: string;
+  /** Whether the player has named the farm; a name is given once and kept. Optional. */
+  named?: boolean;
   /** Index into the map's farm palette, for farms drawn in colour (neighbours and other players). */
   colour: number;
   controller: Controller;

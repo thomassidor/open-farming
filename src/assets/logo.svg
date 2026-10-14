@@ -1,37 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Barley & Bay: a ripe barley ear over a sheltered bay with a dinghy on it. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
+  <!-- Barley Bay: a ripe barley ear leaning over a curling wave, in a green ring. -->
   <defs>
-    <clipPath id="badge"><circle cx="32" cy="32" r="30" /></clipPath>
+    <clipPath id="disc"><circle cx="50" cy="50" r="45" /></clipPath>
+    <!-- One grain: a teardrop pointing up from its base, with a shaded inner half. -->
+    <g id="grain">
+      <path d="M0 0 C-7.5 -2 -8 -10.5 0 -17 C8 -10.5 7.5 -2 0 0 Z" fill="#f0b92b" stroke="#f8f3e3" stroke-width="1.6" />
+      <path d="M0 -1 C6 -3 6.3 -10 0 -15.5 C2.5 -10 2.5 -5 0 -1 Z" fill="#d9981c" />
+    </g>
+    <!-- One awn: a long, thin, tapering sliver. -->
+    <path id="awn" d="M-1.2 0 Q-0.9 -14 0 -30 Q0.9 -14 1.2 0 Z" fill="#f0b92b" />
   </defs>
-  <g clip-path="url(#badge)">
-    <rect width="64" height="64" fill="#f4ecd2" />
-    <!-- The sea, and the green shore curving round it. -->
-    <path d="M0 38 Q22 33 40 37 T64 36 V64 H0 Z" fill="#2f6d99" />
-    <path d="M0 46 Q14 42 26 46 T52 46 T64 45" fill="none" stroke="#7fb3d5" stroke-width="2" stroke-linecap="round" />
-    <path d="M6 54 Q20 50 32 54 T58 53" fill="none" stroke="#7fb3d5" stroke-width="2" stroke-linecap="round" />
-    <path d="M0 37 Q10 31 22 34 Q12 37 0 41 Z" fill="#6f9a4a" />
-    <!-- The dinghy: hull, mast and sail. -->
-    <path d="M42 41 H54 L52 43.5 H44 Z" fill="#8a5a33" />
-    <path d="M48 40.5 V26 L55 39.5 Z" fill="#ffffff" />
-    <path d="M47.2 40.5 V29 L42.5 39 Z" fill="#d9573b" />
+
+  <circle cx="50" cy="50" r="46" fill="#f8f3e3" />
+
+  <!-- The bay: a wave curling over at its crest, with a pale line through it. -->
+  <g clip-path="url(#disc)">
+    <path d="M37 100 L38.5 88 C43 81 52 78 60 72 C67 67 74 64 79 65.5 C83 67 84.5 70 82.5 73 C81 70.5 78 70.5 76.8 72.6 C75.6 75 77.5 77.6 81.5 77.8 C87 78 93 75 100 71 V100 Z" fill="#5b87a8" />
+    <path d="M38 87.5 C47 82.5 55 84.5 63 81.5 C71 78.5 78 80.5 88 78" fill="none" stroke="#f8f3e3" stroke-width="1.8" stroke-linecap="round" />
   </g>
-  <!-- The barley ear: stalk, grains and long awns. -->
-  <g stroke-linecap="round">
-    <path d="M24 60 Q25 40 27 18" fill="none" stroke="#b9852c" stroke-width="2.2" />
-    <g stroke="#d9a63a" stroke-width="1.1" fill="none">
-      <path d="M25 34 L15 22" /><path d="M28.5 31 L37 18" />
-      <path d="M25.5 28 L16 15" /><path d="M29 25 L36 11" />
-      <path d="M26 22 L19 8" /><path d="M29 19 L32 6" />
-    </g>
-    <g fill="#e8b84a" stroke="#b9852c" stroke-width="0.8">
-      <ellipse cx="23.6" cy="35.5" rx="2.6" ry="4" transform="rotate(-28 23.6 35.5)" />
-      <ellipse cx="29.6" cy="33" rx="2.6" ry="4" transform="rotate(28 29.6 33)" />
-      <ellipse cx="24.2" cy="29.5" rx="2.5" ry="3.8" transform="rotate(-28 24.2 29.5)" />
-      <ellipse cx="30" cy="27" rx="2.5" ry="3.8" transform="rotate(28 30 27)" />
-      <ellipse cx="25" cy="23.5" rx="2.3" ry="3.5" transform="rotate(-24 25 23.5)" />
-      <ellipse cx="29.8" cy="21" rx="2.3" ry="3.5" transform="rotate(24 29.8 21)" />
-      <ellipse cx="27.6" cy="16.5" rx="2" ry="3.2" />
-    </g>
+
+  <!-- The stalk and its leaves. -->
+  <g fill="#5a7234">
+    <path d="M10.5 48 C20 52 25.5 62 27.3 72 C28.6 79 28.8 83 28.6 86 C24 80.5 19.5 72.5 17.5 64 C15.6 57 13.5 52 10.5 48 Z" />
+    <path d="M35.5 91 C34 84 37.5 78.5 45 76 C41.5 80 39.5 85 37.8 91.5 Z" />
   </g>
-  <circle cx="32" cy="32" r="30" fill="none" stroke="#2f5d45" stroke-width="2.5" />
+  <path d="M33 70 C31.6 78 32.4 85 35.5 92" fill="none" stroke="#5a7234" stroke-width="2.6" stroke-linecap="round" />
+
+  <!-- The ear, drawn upright and leaned to the right: awns first, then grains from the top down. -->
+  <g transform="translate(34 74) rotate(27) scale(1.22)">
+    <g>
+      <use xlink:href="#awn" transform="translate(-10 -14) rotate(-6) scale(1 0.95)" />
+      <use xlink:href="#awn" transform="translate(-10 -24) rotate(-4) scale(1 0.9)" />
+      <use xlink:href="#awn" transform="translate(-8 -34) rotate(-2) scale(1 0.7)" />
+      <use xlink:href="#awn" transform="translate(11 -6) rotate(16) scale(1 0.8)" />
+      <use xlink:href="#awn" transform="translate(11 -15) rotate(14) scale(1 0.9)" />
+      <use xlink:href="#awn" transform="translate(10 -25) rotate(12) scale(1 0.9)" />
+      <use xlink:href="#awn" transform="translate(8 -35) rotate(9) scale(1 0.7)" />
+      <use xlink:href="#awn" transform="translate(5 -44) rotate(6) scale(1 0.45)" />
+    </g>
+    <use xlink:href="#grain" transform="translate(0 -44) scale(0.68)" />
+    <use xlink:href="#grain" transform="translate(-0.8 -36) rotate(-32) scale(0.72)" />
+    <use xlink:href="#grain" transform="translate(0.8 -36) rotate(32) scale(-0.72 0.72)" />
+    <use xlink:href="#grain" transform="translate(-0.8 -27) rotate(-34) scale(0.82)" />
+    <use xlink:href="#grain" transform="translate(0.8 -27) rotate(34) scale(-0.82 0.82)" />
+    <use xlink:href="#grain" transform="translate(-0.8 -18) rotate(-35) scale(0.9)" />
+    <use xlink:href="#grain" transform="translate(0.8 -18) rotate(35) scale(-0.9 0.9)" />
+    <use xlink:href="#grain" transform="translate(-0.8 -9) rotate(-36) scale(0.96)" />
+    <use xlink:href="#grain" transform="translate(0.8 -9) rotate(36) scale(-0.96 0.96)" />
+    <use xlink:href="#grain" transform="translate(-0.6 0) rotate(-30) scale(1)" />
+    <use xlink:href="#grain" transform="translate(0.6 0) rotate(30) scale(-1 1)" />
+  </g>
+
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#566b34" stroke-width="3.4" />
 </svg>

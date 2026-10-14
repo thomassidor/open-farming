@@ -1,7 +1,7 @@
 // Saving from the UI: the browser can refuse (storage full, private mode), and the player
 // should hear about it calmly rather than lose a farm without a word. What is saved is the
 // host's own copy of the game (`host.snapshot()`), not the page's, so a save is never an update behind.
-import { exportSave, saveGame } from '../save/persistence';
+import { AUTOSAVE, exportSave, saveGame } from '../save/persistence';
 import type { GameState } from '../sim/state';
 import { useStore } from './store';
 
@@ -31,4 +31,21 @@ export async function tryExport(): Promise<void> {
   const g = await hostSnapshot().catch(() => null);
   if (g) exportSave(g);
   else useStore.getState().toast(SAVE_FAILED, 'error');
+}
+
+/**
+ * Save the farm to the autosave and go back to the title screen, where "Continue" picks it up again.
+ * If the save fails the game stays open (the toast says why), so quitting never loses a farm.
+ */
+export async function quitToTitle(): Promise<void> {
+  const { me } = useStore.getState();
+  try {
+    const g = await hostSnapshot();
+    if (g?.farms[me]?.homeFieldId) await saveGame(AUTOSAVE, g, me);
+  } catch (e) {
+    console.warn(`Couldn't save before quitting: ${(e as Error)?.message ?? e}`);
+    useStore.getState().toast(SAVE_FAILED, 'error');
+    return;
+  }
+  useStore.getState().closeGame();
 }

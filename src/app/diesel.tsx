@@ -6,7 +6,8 @@ import { formatLitre, fuelCapacity } from '../sim/fuel';
 import { lockedReason } from '../sim/progress';
 import { toDate } from '../sim/calendar';
 import { useStore, type GameView } from './store';
-import { LevelBar, PriceButton, openFarmBook } from './ui';
+import { AssetIcon, LevelBar, PriceButton, openFarmBook } from './ui';
+import { buildingAsset } from '../assets';
 import { Sparkline } from './charts';
 
 const litres = (l: number) => `${Math.floor(l).toLocaleString('da-DK')} L`;
@@ -27,55 +28,64 @@ export function Diesel({ g }: { g: GameView }) {
   const buy = (l: number) => void send({ type: 'buyFuel', litres: l });
   const hasTank = farm.buildings.some((b) => b.type === 'fuelTank');
   const tankLocked = lockedReason(farm, 'building', 'fuelTank');
+  const trend = rel < 0.97 ? <span className="good">▼ cheap for the season</span> : rel > 1.03 ? <span className="warn">▲ dear for the season</span> : null;
   return (
-    <div className="diesel">
-      <div className="kv">
-        {cap > 0 ? (
-          <>
-            <span>
-              Diesel {litres(farm.fuel)} / {litres(cap)}
-            </span>
-            <LevelBar value={farm.fuel} max={cap} warnBelow={cap * 0.2} />
-          </>
-        ) : (
-          <span className="muted small">Diesel: place your farmhouse first; its yard tank holds {litres(BUILDINGS.farmhouse.fuel ?? 0)}.</span>
-        )}
-      </div>
-      <div className="kv">
-        <span>
-          Today {formatLitre(p)}{' '}
-          <span className={rel < 0.97 ? 'good' : rel > 1.03 ? 'warn' : 'muted'}>{rel < 0.97 ? '▼ cheap for the season' : rel > 1.03 ? '▲ dear for the season' : ''}</span>
+    <section className="diesel">
+      <header>
+        <span className="icon-line">
+          <AssetIcon id={buildingAsset('fuelTank')} size={24} />
+          <strong>Diesel</strong>
         </span>
-        <Sparkline values={[...w.fuelHistory, p]} base={FUEL.basePrice} />
-      </div>
-      {cap > 0 && (
-        <p>
-          <PriceButton className="btn small primary" price={Math.round(room * p)} disabled={room < 1} onClick={() => buy(room)}>
-            {room < 1 ? 'The tanks are full' : `Fill up · ${formatMoney(room * p)}`}
-          </PriceButton>{' '}
-          {half >= 1 && (
-            <PriceButton price={Math.round(half * p)} onClick={() => buy(half)}>
-              {litres(half)} · {formatMoney(half * p)}
-            </PriceButton>
-          )}
-        </p>
+        <span className="diesel-price">
+          {w.fuelHistory.length > 0 && <Sparkline values={[...w.fuelHistory, p]} base={FUEL.basePrice} />}
+          <strong>{formatLitre(p)}</strong>
+        </span>
+      </header>
+      {trend && <div className="small diesel-trend">{trend}</div>}
+      {cap > 0 ? (
+        <>
+          <div className="diesel-level">
+            <LevelBar value={farm.fuel} max={cap} warnBelow={cap * 0.2} />
+            <span className="small">
+              {litres(farm.fuel)} / {litres(cap)}
+            </span>
+          </div>
+          <div className="diesel-buy">
+            {room < 1 ? (
+              <span className="muted small">The tanks are full.</span>
+            ) : (
+              <>
+                <PriceButton className="btn small primary" price={Math.round(room * p)} onClick={() => buy(room)}>
+                  Fill up · {formatMoney(room * p)}
+                </PriceButton>
+                {half >= 1 && (
+                  <PriceButton price={Math.round(half * p)} onClick={() => buy(half)}>
+                    {litres(half)} · {formatMoney(half * p)}
+                  </PriceButton>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="muted small">Place your farmhouse first: its yard tank holds {litres(BUILDINGS.farmhouse.fuel ?? 0)}.</p>
       )}
       <p className="muted small">
-        Your own machines run on the diesel in the tank. If it runs dry, work still goes ahead, but the rest is bought on the spot for {Math.round((FUEL.shortfallFactor - 1) * 100)}% over the day’s price. Diesel is
+        Your machines run on the diesel in the tank. If it runs dry, work still goes ahead, but the rest is bought on the spot for {Math.round((FUEL.shortfallFactor - 1) * 100)}% over the day’s price. Diesel is
         dearest in May and cheapest in late autumn.
-        {!hasTank &&
-          (tankLocked ? (
-            <>
-              {' '}
-              Learn Fuel store in the farm book for a {litres(BUILDINGS.fuelTank.fuel ?? 0)} tank.{' '}
-              <button className="btn small ghost" onClick={openFarmBook} title={tankLocked}>
-                Farm book
-              </button>
-            </>
-          ) : (
-            ` Build a diesel tank for ${litres(BUILDINGS.fuelTank.fuel ?? 0)} more.`
-          ))}
       </p>
-    </div>
+      {!hasTank &&
+        (tankLocked ? (
+          <p className="muted small">
+            Learn Fuel store in the{' '}
+            <button className="link" onClick={openFarmBook} title={tankLocked}>
+              farm book
+            </button>{' '}
+            for a {litres(BUILDINGS.fuelTank.fuel ?? 0)} tank.
+          </p>
+        ) : (
+          <p className="muted small">Build a diesel tank for {litres(BUILDINGS.fuelTank.fuel ?? 0)} more.</p>
+        ))}
+    </section>
   );
 }

@@ -21,7 +21,7 @@ describe('asset registry', () => {
   });
 
   it('gives every job a true-size machine sprite on the map', () => {
-    const s = newGame('village-a', 1);
+    const s = newGame('toroe-huse', 1);
     const kinds: [JobKind, CropId | null][] = [['plow', null], ['sow', 'oats'], ['mow', 'grass'], ['spread', null], ['harvest', 'winterWheat'], ['harvest', 'potatoes'], ['harvest', 'sugarBeet'], ['harvest', 'maize'], ['spray', 'fieldBeans'], ['weed', 'sugarBeet']];
     for (const contractor of [false, true]) {
       for (const [kind, crop] of kinds) {

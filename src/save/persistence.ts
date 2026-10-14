@@ -12,6 +12,8 @@ export interface SaveMeta {
   fields: number;
   /** Where the farm is. */
   regionId?: string;
+  /** The farm's name, once the player has given it one. */
+  farmName?: string;
   /** The save format it was written in. */
   version?: number;
 }
@@ -98,7 +100,7 @@ export function fillMissing(target: Record<string, any>, template: Record<string
 export async function saveGame(slot: string, s: GameState, farmId = PLAYER): Promise<void> {
   const farm = s.farms[farmId] ?? s.farms[PLAYER];
   const file: SaveFile = {
-    meta: { slot, savedAt: Date.now(), hour: s.world.hour, money: farm.money, fields: Object.keys(farm.fields).length, regionId: s.world.regionId, version: s.version },
+    meta: { slot, savedAt: Date.now(), hour: s.world.hour, money: farm.money, fields: Object.keys(farm.fields).length, regionId: s.world.regionId, farmName: farm.named ? farm.name : undefined, version: s.version },
     state: JSON.parse(serialize(s)),
   };
   await set(PREFIX + slot, file);

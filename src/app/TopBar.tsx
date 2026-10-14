@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { LOGO_URL } from '../assets';
 import { SPEED_COUNT, SPEED_LABELS, useStore, useGameSelector, type PanelId } from './store';
+import { quitToTitle } from './saving';
 
 const SEASON_ICON = { winter: '❄️', spring: '🌱', summer: '🌻', autumn: '🍂' };
 
@@ -38,13 +39,15 @@ export function TopBar() {
   // The bar itself only cares whether there are neighbours; the clock, weather and money
   // re-render on their own, so the buttons around them stay put while the game runs.
   const hasRivals = useGameSelector(({ w }) => !!w.race);
+  const farmName = useGameSelector(({ farm }) => (farm.named ? farm.name : null));
   const speed = useStore((s) => s.speed);
   const dayNight = useStore((s) => s.dayNight);
   return (
     <div className="topbar">
-      <div className="brand">
+      {/* Once the farm has a name, it stands where the game's does. */}
+      <div className="brand" title={farmName ? 'Barley Bay' : undefined}>
         <img src={LOGO_URL} alt="" aria-hidden />
-        Barley & Bay
+        {farmName ?? 'Barley Bay'}
       </div>
       <DateChip />
       <WeatherChip />
@@ -85,7 +88,7 @@ const MENU: { panel: PanelId; icon: string; label: string }[] = [
   { panel: 'about', icon: 'ℹ️', label: 'About & what’s new' },
 ];
 
-/** The game menu: the encyclopedia, saves, settings and about, behind a single button at the end of the bar. */
+/** The game menu: the encyclopedia, saves, settings and about, and quitting to the title, behind a single button at the end of the bar. */
 function GameMenu() {
   const panel = useStore((s) => s.panel);
   const seasons = useStore((s) => s.seasons);
@@ -142,6 +145,18 @@ function GameMenu() {
             <span aria-hidden="true">{seasons ? '🍂' : '🌳'}</span>
             Seasons on the map
             <span className="menu-check" aria-hidden="true">{seasons ? '✓' : ''}</span>
+          </button>
+          <hr className="menu-sep" />
+          <button
+            role="menuitem"
+            title="Saves the farm and goes back to the title screen, where you can carry on later"
+            onClick={() => {
+              setOpen(false);
+              void quitToTitle();
+            }}
+          >
+            <span aria-hidden="true">🚪</span>
+            Quit to title
           </button>
         </div>
       )}

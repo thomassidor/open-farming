@@ -11,9 +11,9 @@ import { SoilBar } from './ui';
 import { About } from './About';
 import { LOGO_URL } from '../assets';
 
-/** Where a saved farm is; older saves were all made in Village A. */
+/** Where a saved farm is. */
 function placeName(meta: SaveMeta): string {
-  return REGIONS[meta.regionId ?? 'village-a']?.name ?? meta.regionId ?? '';
+  return (meta.regionId && REGIONS[meta.regionId]?.name) ?? meta.regionId ?? '';
 }
 
 /** The choices for a new farm, kept while the map reloads for another place. */
@@ -64,7 +64,7 @@ function Brand() {
     <header className="start-brand">
       <img className="start-art" src={LOGO_URL} alt="" aria-hidden />
       <div>
-        <h1>Barley & Bay</h1>
+        <h1>Barley Bay</h1>
         <p>A calm farming game on real Danish fields</p>
       </div>
     </header>
@@ -102,7 +102,7 @@ function Menu({ onNew, onAbout }: { onNew: () => void; onAbout: () => void }) {
       <div className="start-actions">
         {auto && (
           <button className="btn primary big" onClick={() => load(AUTOSAVE)}>
-            Continue farming
+            Continue farming{auto.farmName ? ` at ${auto.farmName}` : ''}
             <small>
               {placeName(auto)} · {formatShortDate(auto.hour)} · {formatMoney(auto.money)} · {auto.fields} field{auto.fields === 1 ? '' : 's'}
             </small>
@@ -120,6 +120,7 @@ function Menu({ onNew, onAbout }: { onNew: () => void; onAbout: () => void }) {
             <button key={s.slot} className="start-save" disabled={!canOpen(s)} onClick={() => load(s.slot)}>
               <strong>{s.slot}</strong>
               <span className="muted small">
+                {s.farmName ? `${s.farmName}, ` : ''}
                 {placeName(s)} · {canOpen(s) ? `${formatShortDate(s.hour)} · ${formatMoney(s.money)}` : CANT_OPEN[cantOpen(s.version)!].short}
               </span>
             </button>
@@ -150,7 +151,7 @@ function AboutView({ onBack }: { onBack: () => void }) {
         <button className="btn ghost small" onClick={onBack}>
           ← Back
         </button>
-        <h2>About Barley & Bay</h2>
+        <h2>About Barley Bay</h2>
       </header>
       <About />
     </>

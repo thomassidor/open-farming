@@ -16,14 +16,16 @@ export const REGION_RADIUS_M = 3450;
 
 // Coastal villages sit off-centre so the circle covers farmland, not sea.
 export const REGIONS: Record<string, RegionDef> = {
-  'village-a': { id: 'village-a', name: 'Village A', area: 'Zealand', center: [9.92, 55.26], radiusM: REGION_RADIUS_M },
-  village-b: { id: 'village-b', name: 'Village B', area: 'Zealand', center: [10.18, 55.305], radiusM: REGION_RADIUS_M },
+  // Eskebjerg's circle is larger, so it reaches Sejerø Bugt to the north-west.
+  eskebjerg: { id: 'eskebjerg', name: 'Eskebjerg', area: 'Near Kalundborg, Zealand', center: [11.29, 55.713], radiusM: 4500 },
+  'noerre-rubjerg': { id: 'noerre-rubjerg', name: 'Nørre Rubjerg', area: 'Near Lønstrup, North Jutland', center: [9.803, 57.433], radiusM: REGION_RADIUS_M },
+  hejsager: { id: 'hejsager', name: 'Hejsager', area: 'Near Haderslev, South Jutland', center: [9.58, 55.215], radiusM: REGION_RADIUS_M },
   'toroe-huse': { id: 'toroe-huse', name: 'Torø Huse', area: 'Near Assens, Funen', center: [9.925, 55.255], radiusM: REGION_RADIUS_M },
-  'village-c': { id: 'village-c', name: 'Village C', area: 'West Jutland', center: [9.355, 56.32], radiusM: REGION_RADIUS_M },
+  roloekke: { id: 'roloekke', name: 'Roløkke', area: 'Near Nakskov, Lolland', center: [11.1189, 54.9156], radiusM: REGION_RADIUS_M },
   oesterlars: { id: 'oesterlars', name: 'Østerlars', area: 'Bornholm', center: [14.967, 55.1645], radiusM: REGION_RADIUS_M },
 };
 
-export const DEFAULT_REGION = 'village-a';
+export const DEFAULT_REGION = 'toroe-huse';
 
 /** The square `[w, s, e, n]` around a circle, widened by `marginM` on every side. */
 export function circleBbox([lon, lat]: [number, number], radiusM: number, marginM = 0): [number, number, number, number] {

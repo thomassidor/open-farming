@@ -1,6 +1,6 @@
-# Barley & Bay
+# Barley Bay
 
-A calm, Sim Farm–style farming game on **real Danish fields**: around Village A or Village B on Zealand, Torø Huse on Funen, Village C in West Jutland or Østerlars on Bornholm. It runs entirely in the browser.
+A calm, Sim Farm–style farming game on **real Danish fields**: around Torø Huse on Funen, Eskebjerg on Zealand, Nørre Rubjerg or Hejsager in Jutland, Roløkke on Lolland or Østerlars on Bornholm. It runs entirely in the browser.
 
 Pick a real field, fence it in, plough and sow a dozen crops from barley and rapeseed to sugar beet and wildflower meadows, watch tractors work the lanes, keep dairy and beef cattle, sheep, pigs, laying hens, dairy goats and beehives, sell at the market or on contract, learn new skills in the farm book, and race up to four neighbouring farms to a net worth. Cars drive the real roads, and when the sun sets the windows and street lamps come on.
 
@@ -26,7 +26,7 @@ Without a token the game falls back to Esri World Imagery. To add another source
 Each region in `src/geo/regions.ts` has a pre-baked file in `public/data/regions/`, so no data APIs are called at runtime. To regenerate one or add a region (add it to `src/geo/regions.ts` first):
 
 ```bash
-npm run fetch-region -- village-a
+npm run fetch-region -- toroe-huse
 ```
 
 - Field polygons come from Landbrugsstyrelsen "Marker 2026" (open WFS, geodata.fvm.dk). Owner identifiers are dropped; only geometry, area and the declared crop are kept.

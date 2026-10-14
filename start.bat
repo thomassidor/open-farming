@@ -1,5 +1,5 @@
 @echo off
-rem Start the Barley & Bay dev server and open the game in the browser.
+rem Start the Barley Bay dev server and open the game in the browser.
 cd /d "%~dp0"
 if not exist node_modules (
   echo Installing packages...

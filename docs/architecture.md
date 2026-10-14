@@ -1,6 +1,6 @@
 # Architecture
 
-Barley & Bay is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
+Barley Bay is a static single-page app with no backend. Everything runs in the browser: a deterministic farm simulation, a MapLibre map over aerial imagery, and a React UI. Real-world data (fields, roads, buildings) is baked once into a static JSON file per region. The code is heading towards several competing farms in one region ([multiplayer.md](multiplayer.md)); choices behind that are in [decisions.md](decisions.md).
 
 ```
              ┌──────────────────────────────── browser ─────────────────────────────────┐
@@ -62,7 +62,7 @@ A neighbour is a `Farm` like a player's, with empty machines, herds and building
 ## Data flow
 
 ### Startup (`App.tsx`)
-1. `loadRegion('village-a')` fetches `public/data/regions/village-a.json`, builds `region.info` (`FieldInfo` per field, including perimeter) and `region.feature` (GeoJSON per field id).
+1. `loadRegion('toroe-huse')` fetches `public/data/regions/toroe-huse.json`, builds `region.info` (`FieldInfo` per field, including perimeter) and `region.feature` (GeoJSON per field id).
 2. `new MapView(container, region, activeProvider(), callbacks)` creates the map, registers every sprite and texture, and adds all sources and layers (`setup()`).
 3. Meanwhile `createHost(region)` (`app/hosting.ts`) starts the game host: a `WorkerHost`, whose worker fetches the same region JSON and builds its own `ApplyContext`, or a `LocalHost` (`?host=local`, or when a worker can't start).
 4. When both are ready, the store gets `{ region, map, host }` (`attachHost`), a save waiting for this region is opened on the host, and `startLoop()` begins.

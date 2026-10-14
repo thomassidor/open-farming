@@ -52,7 +52,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `work` | `work` | The strip a machine has worked so far, up to the last route point sent (see below). |
 | `work-tips` | custom | The rest of each strip, on to its machine (`StripLayer`). |
 | `season-farm` | `farm` | Snow on the farms' own crops, the same as `season-fields`. |
-| `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). |
+| `fields-outline` | `fields` | Outline styled by feature-state (owned, leased, selected, hover). Other fields' edges are hidden unless the player turns on "Show every field's outline" in Settings (`fieldOutlines` in the store, per browser) or is still choosing a home; the loop sends it with `MapView.setFieldOutlines`, which swaps the opacity expression (`fieldOutlineOpacity`). |
 | `hedges`, `hedges-crown` | `hedges` | Shelterbelts on any farm's fields: the field's outline drawn 2 m inside its edge (`insetOutline` in `geo/inset.ts`, a polygon buffer made once per field and cached in `MapView`; the module, with its geometry library, loads with the first hedge), a dark band with round bush dots on top, wider and darker as the hedge grows (`g`, in tenths so it redraws a few times a year). Width from `HEDGE.width` with `HEDGE_BOOST`. |
 | `fences-casing`, `fences` | `farm` | Dashed fence line on fenced fields. |
 | `yard-gravel` | `courtyards` | Each farmstead's gravel yard (`yardShape`: `yardOutline` kept within the field), in the `p-gravel` texture. |
@@ -65,7 +65,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `traffic` | custom | Ambient cars, with their headlight and tail-light glow under them at night (`SpriteLayer`). |
 | `yards` | `yards` | Contractor yard signs (`mk-yard`), screen-sized. |
 | `entities` | custom | Machines (sort key z=10) and animals (z=1) (`SpriteLayer`). |
-| `signs` | `signs` | Field signs (`mk-harvest`, `mk-care`, …): one per field, its most urgent need from `fieldSigns` (`sim/advice.ts`) among the groups turned on in Settings (`fieldSigns` in the store, per browser). The loop works them out when the game or the choice changes and `MapView.setFieldSigns` re-sends them only when they differ. A field with work ordered shows none. |
+| `signs` | `signs` | Field signs (`mk-harvest`, `mk-care`, …): one per field, its most urgent need from `fieldSigns` (`sim/advice.ts`) among the groups turned on (`fieldSigns` in the store: all of them for players; development builds can choose in Settings, remembered per browser). The loop works them out when the game or the choice changes and `MapView.setFieldSigns` re-sends them only when they differ. A field with work ordered shows none. |
 | `markers` | `markers` | "Work waiting" badges (`mk-waiting`) on fields whose job hasn't set off yet. |
 | `fish` | custom | Leaping fish over their rings (`SpriteLayer`, two passes), on top of everything so a click finds them. |
 
@@ -121,7 +121,7 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
 
 ## Machines on the road (`geo/roads.ts`, `geo/dispatch.ts`)
 - `RoadNet` is a graph of major and minor roads **and farm tracks**, snapped to its largest connected part. `route(a, b)` drives straight onto the nearest road, takes the shortest path (Dijkstra), then drives straight off to the field's route start.
-- **Contractor yards:** OSM has no tag for machine contractors, so `contractorYards` picks the largest rural farmyards (clustered buildings with big sheds, outside villages, near a road), spread at least 1.8 km apart. Only farmyards inside the circle count, though the baked buildings reach past it. Village A gets three. A job uses the yard with the shortest road route to the field, not the nearest one as the crow flies. Across the fjord those can differ by several kilometres.
+- **Contractor yards:** OSM has no tag for machine contractors, so `contractorYards` picks the largest rural farmyards (clustered buildings with big sheds, outside villages, near a road), spread at least 1.8 km apart. Only farmyards inside the circle count, though the baked buildings reach past it. A job uses the yard with the shortest road route to the field, not the nearest one as the crow flies. Across the fjord those can differ by several kilometres.
 - **Own machines** set off from the machine shed nearest the field, or from the farmhouse if there is no shed.
 - **Clickable icons:** machines, animals, waiting badges, field signs and yard signs carry a flat `pick` property (`MapPick`, in `map/interaction.ts`). `Interaction.pickAt` finds the topmost one within a few pixels of a click (`PICK_RANK`: badges, then machines, animals, buildings, yards) and reports it through `onPick`. `app/MapPopup.tsx` then shows a MapLibre popup with React content from the game state. Icons take the click and the hover tooltip ahead of the field underneath.
 - `Machines.step` (`map/machines.ts`) draws each job by its `jobPhase`: a waiting badge while queued, the machine parked at the yard or shed while it hitches up (the trip's `TRAVEL.setupHours`), then along the road route at `TRAVEL.kmPerHour`, the field route while working. When the work is done, the machine drives the same route home (`trips`, visual only) and disappears into the yard or shed.

@@ -27,7 +27,7 @@ import { SUMMER_DAY, resetSeason, seasonLook, setSeason, type SeasonLook } from 
 import { Herds, MAX_SPRITES } from './animals';
 import { Machines } from './machines';
 import { Interaction, type MapCallbacks } from './interaction';
-import { addLayers, spriteLayers, type SpriteLayers } from './layers';
+import { addLayers, fieldOutlineOpacity, spriteLayers, type SpriteLayers } from './layers';
 import { SpriteAtlas } from './sprites';
 
 /** Where a building stands, as far as drawing it goes (a farmhouse's wing sides shape its yard). */
@@ -98,6 +98,7 @@ export class MapView {
   private darkness = 0;
   private season = seasonLook(SUMMER_DAY);
   private setupDone = false;
+  private outlines = false;
   private destroyed = false;
 
   constructor(container: HTMLElement, region: Region, provider: ImageryProvider, cb: MapCallbacks) {
@@ -209,6 +210,7 @@ export class MapView {
     this.setupDone = true;
     this.setDarkness(this.darkness);
     this.setSeason(this.season);
+    this.setFieldOutlines(this.outlines);
     this.interaction.attach();
   }
 
@@ -248,6 +250,12 @@ export class MapView {
         sprites.traffic.setOpacity(1, dim);
         sprites.entities.setOpacity(0, dim);
       });
+  }
+
+  /** Draw every field's edge (true), or only the selected, hovered, owned and neighbours' fields. */
+  setFieldOutlines(always: boolean) {
+    this.outlines = always;
+    if (this.setupDone) this.map.setPaintProperty('fields-outline', 'line-opacity', fieldOutlineOpacity(always) as any);
   }
 
   setSelected(fieldId: string | null) {

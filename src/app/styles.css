@@ -411,8 +411,76 @@ h3 {
 .field-panel h2 {
   margin: 0 24px 0 0;
 }
-.facts.land {
-  margin: 8px 0 4px;
+.field-panel .land {
+  margin: 10px 0 4px;
+}
+/*
+ * Inside the field pane: section headings outrank everything in them, each piece of field work
+ * sits in its own well with its buttons, and an open fold hangs from its summary.
+ */
+.field-panel .section {
+  margin-top: 14px;
+  padding-top: 10px;
+}
+.field-panel .section h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+.field-panel .section p {
+  margin: 4px 0;
+}
+/* Fixed labels, so every bar in the pane starts at the same edge and its word fits beside it. */
+.field-panel .kv {
+  grid-template-columns: 96px 1fr;
+  gap: 10px;
+}
+.field-panel .kv > :first-child {
+  color: var(--muted);
+}
+.field-panel .task {
+  margin: 8px 0;
+  padding: 8px 10px 4px;
+  background: var(--paper-2);
+  border-radius: 10px;
+}
+.field-panel .task-title {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.field-panel .task .choices {
+  margin: 6px 0 4px;
+}
+.field-panel .own-missing {
+  margin: 0;
+}
+.field-panel .more summary {
+  font-size: 12.5px;
+  list-style: none;
+}
+.field-panel .more summary::-webkit-details-marker {
+  display: none;
+}
+.field-panel .more summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 1em;
+}
+.field-panel .more[open] summary::before {
+  content: '▾';
+}
+/* The line runs down from the open arrow, along everything the fold holds. */
+.field-panel .more[open] {
+  margin-left: 4px;
+  padding: 0 0 2px 12px;
+  border-left: 2px solid var(--line);
+}
+.field-panel .more[open] > summary {
+  margin-left: -18px;
+  padding: 2px 0 2px 2px;
+  background: var(--paper);
 }
 .field-progress {
   margin-top: 8px;
@@ -1591,6 +1659,52 @@ select {
 }
 
 
+/* The farm's diesel (Machinery and Market): a small card of its own. */
+.diesel {
+  background: var(--paper-2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 4px 0 12px;
+}
+.diesel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.diesel-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.diesel-trend {
+  text-align: right;
+}
+.diesel-level {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.diesel .bar {
+  background: var(--paper); /* the card is paper-2, the usual track colour */
+}
+.diesel-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.diesel p {
+  margin: 8px 0 0;
+}
+.diesel .link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
 .sparkline {
   vertical-align: middle;
   overflow: visible;
@@ -2888,6 +3002,24 @@ select {
 }
 .celebrate .btn-row {
   justify-content: center;
+}
+.name-farm-input {
+  display: block;
+  width: min(320px, 100%);
+  margin: 14px auto 0;
+  padding: 8px 12px;
+  font-size: 18px;
+  text-align: center;
+}
+.name-farm-note {
+  margin: 4px 0 8px;
+}
+.name-farm-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 .confetti {
   position: absolute;

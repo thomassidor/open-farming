@@ -77,7 +77,6 @@ export function MarketPanel() {
           })}
         </tbody>
       </table>
-      <h3>Diesel</h3>
       <Diesel g={g} />
       <Contracts g={g} />
       <Organic g={g} />

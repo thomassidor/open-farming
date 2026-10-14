@@ -5,7 +5,7 @@ import { regionFromData, type Region } from './region';
 import { insideCircle, REGIONS } from './regions';
 import { newGame } from '../sim/state';
 
-function region(id = 'village-a'): Region {
+function region(id = 'toroe-huse'): Region {
   return regionFromData(JSON.parse(readFileSync(`public/data/regions/${id}.json`, 'utf8')));
 }
 
@@ -19,9 +19,9 @@ describe('dispatch', () => {
   });
 
   it('routes contractors to every field in a sensible time', () => {
-    const s = newGame('village-a', 1);
+    const s = newGame('toroe-huse', 1);
     const hours: number[] = [];
-    for (const id of ['f0', 'f10', 'f31', 'f62', 'f144', 'f200', 'f300', 'f400']) {
+    for (const id of ['f0', 'f10', 'f31', 'f62', 'f144', 'f200', 'f240', 'f280']) {
       const trip = d.plan(s.farms.p1, id, true)!;
       expect(trip).not.toBeNull();
       const r = d.route(trip.from, id)!;
@@ -44,14 +44,17 @@ describe('dispatch', () => {
     }
   });
 
-  it('sends the yard nearest by road, not across the fjord', () => {
-    // Village B's fields across the fjord took over 3.5 h from the yard nearest as the crow flies.
-    const j = new Dispatch(region('village-b'));
-    const s = newGame('village-b', 1);
-    for (const id of ['f2', 'f33', 'f87', 'f111']) expect(j.plan(s.farms.p1, id, true)!.hours).toBeLessThan(3);
-  });
+  it('sends the yard nearest by road, so no field in any region is far off', () => {
+    // Picking the yard nearest as the crow flies once sent contractors round a fjord: over 3.5 h a trip.
+    for (const def of Object.values(REGIONS)) {
+      const reg = region(def.id), r = new Dispatch(reg);
+      const s = newGame(def.id, 1);
+      // Every eighth field: routing every field in every region takes over 15 s.
+      for (const id of [...reg.info.keys()].filter((_, i) => i % 8 === 0)) expect(r.plan(s.farms.p1, id, true)!.hours, `${def.id} ${id}`).toBeLessThan(3);
+    }
+  }, 20_000);
 
   it('has no depot before the farmhouse is built', () => {
-    expect(d.plan(newGame("village-a", 1).farms.p1, "f31", false)).toBeNull();
+    expect(d.plan(newGame('toroe-huse', 1).farms.p1, 'f31', false)).toBeNull();
   });
 });

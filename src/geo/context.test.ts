@@ -13,7 +13,7 @@ import { DRIVE_MIN_M, carvedField, driveway, yardOutline } from './farmstead';
 
 const turfDistance = (a: [number, number], b: [number, number]) => turfDistanceKm(a, b, { units: 'meters' });
 
-const region = regionFromData(JSON.parse(readFileSync('public/data/regions/village-a.json', 'utf8')));
+const region = regionFromData(JSON.parse(readFileSync('public/data/regions/toroe-huse.json', 'utf8')));
 const ctx = regionContext(region);
 /** An affordable home field, and a point inside it where a farmhouse fits. */
 const midpoint = (id: string) => pathPoint(fieldPath(region.feature.get(id)!.geometry), 0.5).pos;
@@ -52,7 +52,7 @@ describe('regionContext', () => {
   });
 
   it('finds natural water on a field, and lets troughs onto leased land', () => {
-    expect(ctx.fieldInfo('f38')!.water).toBe(true);
+    expect(ctx.fieldInfo('f56')!.water).toBe(true);
     expect(ctx.fieldInfo(home.id)!.water).toBe(false);
     const s = started();
     s.farms.p1.money = 1e7;
