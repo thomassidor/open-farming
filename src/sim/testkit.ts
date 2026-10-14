@@ -88,6 +88,7 @@ export function testContext(fields: FieldInfo[]): ApplyContext {
     fieldInfo: (id) => byId.get(id),
     planTrip: () => null,
     placementError: () => null,
+    hasSea: () => true,
     inField: (id) => byId.has(id),
     // Made-up fields have no shapes: a wing stands where the farmhouse does.
     wingPlacement(farm) {

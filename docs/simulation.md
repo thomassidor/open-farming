@@ -110,6 +110,12 @@ stubble ──plough──► plowed ──sow(crop)──► growing ──(gro
 - `fuelPrice = FUEL.basePrice × fuelSeasonal(month) × world.fuelDrift`: dearest in May, cheapest in November, with a daily random walk a little livelier than the crop markets (`FUEL.volatility`), clamped like them. `world.fuelHistory` keeps a weekly sample for the sparkline. Diesel is a world price, not a `Commodity` (see [decisions](decisions.md)).
 - Neighbours' field work is abstract (`RivalWork`) and buys no diesel.
 
+## Fishing (`fishing.ts`)
+- Fish leap in the bay on the map (`map/fish.ts`); clicking one sends `catchFish`, which carries nothing but its type, so the client can't choose the fish or its price.
+- `catchFish` is refused without sea in the region (`ApplyContext.hasSea`) and after `FISHING.perDay` (3) catches in a game day (`Farm.fishing`, `{ day, caught }`, unset until the first catch).
+- The kind of fish and its value come from the farm's own stream (`farmRand`): herring 60%, mackerel 25%, cod 12%, garfish 3%, worth 40–280 kr (`FISH` in `data/fishing.ts`). Booked as 'Fishing' (other income) with a diary line; `App` also shows it as a card, since good news otherwise goes only to the diary.
+- A treat, not a living: a year of full catches comes to about 100,000 kr, which a guard in `balance.test.ts` keeps under 120,000.
+
 ## Weather risk
 - `weather.soilMoisture` is a bucket (`nextMoisture` in `weather.ts`): it keeps most of yesterday's water, rain and storms fill it, snow a little, sun dries it. Above `WET_SOIL.work` ploughing, sowing and spreading stop; above `WET_SOIL.harvest` harvesting stops too (`weatherBlock`). The drought rule still uses `dryDays`.
 - Hard frost costs young winter crops `frostKill` health; a storm costs nearly ripe combine crops `stormLodging`.

@@ -1,4 +1,4 @@
-# Homefield Farms on the Hetzner VPS: Caddy serves the static build and gets HTTPS itself.
+# Barley & Bay on the Hetzner VPS: Caddy serves the static build and gets HTTPS itself.
 # scripts/deploy.mjs fills in the site address and uploads this file with every release,
 # so edit it here, never on the server. See docs/development.md#deploying.
 {$SITE_ADDRESS} {

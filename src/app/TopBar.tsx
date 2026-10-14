@@ -6,6 +6,7 @@ import { standings } from '../sim/rivals';
 import { LEVELS, levelProgress } from '../sim/progress';
 import { useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
+import { LOGO_URL } from '../assets';
 import { SPEED_COUNT, SPEED_LABELS, useStore, useGameSelector, type PanelId } from './store';
 
 const SEASON_ICON = { winter: '❄️', spring: '🌱', summer: '🌻', autumn: '🍂' };
@@ -41,7 +42,10 @@ export function TopBar() {
   const dayNight = useStore((s) => s.dayNight);
   return (
     <div className="topbar">
-      <div className="brand">🌾 Homefield Farms</div>
+      <div className="brand">
+        <img src={LOGO_URL} alt="" aria-hidden />
+        Barley & Bay
+      </div>
       <DateChip />
       <WeatherChip />
       <MoneyChip />

@@ -447,6 +447,8 @@ export interface Farm {
   progress: Progress;
   /** The feed contract, since the hour it was signed, or unset without one. */
   feedDeal?: { since: number };
+  /** Fish landed on game day `day` (`fishing.ts`); unset until the first catch. Optional. */
+  fishing?: { day: number; caught: number };
 }
 
 /** The whole game, as saved: the shared world and every farm in it, by id. Plain JSON. */

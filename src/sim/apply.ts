@@ -39,6 +39,7 @@ import { buyFuel } from './fuel';
 import { learnNode } from './progress';
 import { movePlan, planCrop, unplanCrop } from './planning';
 import { MAX_RIVALS, addRivals, type RivalSeed } from './rivals';
+import { catchFish } from './fishing';
 import { nextId, type Farm, type FarmId, type FieldInfo, type GameState, type Herd, type JobOpts, type Trip, type World } from './state';
 
 /** Where animals go: a fenced field or a building, by id. */
@@ -93,7 +94,8 @@ export type Command =
   /** Buy `litres` of diesel into the farm's tanks at today's price. */
   | { type: 'buyFuel'; litres: number }
   /** Spend know-how on a node of the farm book. */
-  | { type: 'learnNode'; node: NodeId };
+  | { type: 'learnNode'; node: NodeId }
+  | { type: 'catchFish' };
 
 export type CommandType = Command['type'];
 
@@ -126,6 +128,8 @@ export interface ApplyContext {
   wingRoom(farm: Readonly<Farm>, house: Pose, moving?: string): WingSide[];
   /** Whether lon/lat lies inside the field (on its real outline). */
   inField(fieldId: string, lon: number, lat: number): boolean;
+  /** Whether the region has sea, where fish jump to be caught. */
+  hasSea(): boolean;
   /** Homes and nearby prospects for `n` neighbours around a player's home field, fixed by the seed. */
   rivalSeeds(homeFieldId: string, n: number, seed: number): RivalSeed[];
 }
@@ -214,6 +218,8 @@ function wellFormed(c: Command): boolean {
       return isNum(c.litres);
     case 'learnNode':
       return has(TREE, c.node);
+    case 'catchFish':
+      return true;
     default:
       return false;
   }
@@ -346,6 +352,8 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return buyFuel(w, farm, cmd.litres);
     case 'learnNode':
       return learnNode(w, farm, cmd.node);
+    case 'catchFish':
+      return catchFish(w, farm, ctx.hasSea());
     default: {
       const never: never = cmd;
       return never;

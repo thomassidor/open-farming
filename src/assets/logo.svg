@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Barley & Bay: a ripe barley ear over a sheltered bay with a dinghy on it. -->
+  <defs>
+    <clipPath id="badge"><circle cx="32" cy="32" r="30" /></clipPath>
+  </defs>
+  <g clip-path="url(#badge)">
+    <rect width="64" height="64" fill="#f4ecd2" />
+    <!-- The sea, and the green shore curving round it. -->
+    <path d="M0 38 Q22 33 40 37 T64 36 V64 H0 Z" fill="#2f6d99" />
+    <path d="M0 46 Q14 42 26 46 T52 46 T64 45" fill="none" stroke="#7fb3d5" stroke-width="2" stroke-linecap="round" />
+    <path d="M6 54 Q20 50 32 54 T58 53" fill="none" stroke="#7fb3d5" stroke-width="2" stroke-linecap="round" />
+    <path d="M0 37 Q10 31 22 34 Q12 37 0 41 Z" fill="#6f9a4a" />
+    <!-- The dinghy: hull, mast and sail. -->
+    <path d="M42 41 H54 L52 43.5 H44 Z" fill="#8a5a33" />
+    <path d="M48 40.5 V26 L55 39.5 Z" fill="#ffffff" />
+    <path d="M47.2 40.5 V29 L42.5 39 Z" fill="#d9573b" />
+  </g>
+  <!-- The barley ear: stalk, grains and long awns. -->
+  <g stroke-linecap="round">
+    <path d="M24 60 Q25 40 27 18" fill="none" stroke="#b9852c" stroke-width="2.2" />
+    <g stroke="#d9a63a" stroke-width="1.1" fill="none">
+      <path d="M25 34 L15 22" /><path d="M28.5 31 L37 18" />
+      <path d="M25.5 28 L16 15" /><path d="M29 25 L36 11" />
+      <path d="M26 22 L19 8" /><path d="M29 19 L32 6" />
+    </g>
+    <g fill="#e8b84a" stroke="#b9852c" stroke-width="0.8">
+      <ellipse cx="23.6" cy="35.5" rx="2.6" ry="4" transform="rotate(-28 23.6 35.5)" />
+      <ellipse cx="29.6" cy="33" rx="2.6" ry="4" transform="rotate(28 29.6 33)" />
+      <ellipse cx="24.2" cy="29.5" rx="2.5" ry="3.8" transform="rotate(-28 24.2 29.5)" />
+      <ellipse cx="30" cy="27" rx="2.5" ry="3.8" transform="rotate(28 30 27)" />
+      <ellipse cx="25" cy="23.5" rx="2.3" ry="3.5" transform="rotate(-24 25 23.5)" />
+      <ellipse cx="29.8" cy="21" rx="2.3" ry="3.5" transform="rotate(24 29.8 21)" />
+      <ellipse cx="27.6" cy="16.5" rx="2" ry="3.2" />
+    </g>
+  </g>
+  <circle cx="32" cy="32" r="30" fill="none" stroke="#2f5d45" stroke-width="2.5" />
+</svg>

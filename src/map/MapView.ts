@@ -17,6 +17,9 @@ import { MAP_PIXEL_RATIO, directedPattern, mapImagesReady, patternDir, patternId
 import type { FieldSignKind } from '../sim/advice';
 import { tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
+import { Boats } from './boats';
+import { Fish } from './fish';
+import { toDate } from '../sim/calendar';
 import { OUTSIDE_DIM, outsideMask } from './outside';
 import { LIGHTS, farmLights, houseLights, nightLights, setDarkness, streetLamps } from './night';
 import type { LightLayer } from './lights';
@@ -29,6 +32,9 @@ import { SpriteAtlas } from './sprites';
 
 /** Where a building stands, as far as drawing it goes (a farmhouse's wing sides shape its yard). */
 const buildingKey = (b: Building) => `${b.lon},${b.lat},${b.rotation},${(b.slots ?? []).join('+')}`;
+
+/** Extra pixels of slack round a leaping fish: it moves, and a calm game shouldn't need quick hands. */
+const FISH_SLACK = 14;
 
 /** Metres inside the field's edge that a shelterbelt is drawn. */
 const HEDGE_INSET_M = 2;
@@ -77,6 +83,11 @@ export class MapView {
   /** The traffic version last sent to its source. */
   private trafficSent = -1;
   private traffic: Traffic;
+  /** The boats and fish versions last sent to their layers. */
+  private boatsSent = -1;
+  private fishSent = -1;
+  private boats: Boats;
+  private fish: Fish;
   private herds: Herds;
   private machines: Machines;
   private interaction: Interaction;
@@ -92,6 +103,8 @@ export class MapView {
   constructor(container: HTMLElement, region: Region, provider: ImageryProvider, cb: MapCallbacks) {
     this.region = region;
     this.traffic = new Traffic(region.roads, region.buildings);
+    this.boats = new Boats(region.sea, region.center, region.radiusM);
+    this.fish = new Fish(region.sea);
     this.dispatch = dispatchFor(region);
     // Animals graze the field as it is farmed: the largest piece left round the farmstead.
     this.herds = new Herds((id) => carvedField(region, this.dispatch.net, id, this.herdFarm)?.main);
@@ -117,7 +130,9 @@ export class MapView {
         layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#3d4a35' } }],
       },
     });
-    this.interaction = new Interaction(this.map, region, cb, (pt, slack) => this.sprites?.entities.pickAt(pt, slack) ?? []);
+    this.interaction = new Interaction(this.map, region, cb, (pt, slack) =>
+      this.sprites ? [...this.sprites.fish.pickAt(pt, slack + FISH_SLACK), ...this.sprites.entities.pickAt(pt, slack)] : [],
+    );
     this.map.touchZoomRotate.disableRotation();
     this.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     this.map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -482,10 +497,34 @@ export class MapView {
       this.trafficSent = this.traffic.version;
       this.sprites?.traffic.setFeatures(this.traffic.features());
     }
+    // Boats sail at their own calm pace, like the cars; fish leap in real time, only while the clock runs.
+    const hourOfDay = (s.world.hour + fracHour) % 24;
+    if (animDt > 0) {
+      this.boats.step(Math.sqrt(animDt * dt), hourOfDay, toDate(s.world.hour).month);
+      const b = this.map.getBounds();
+      this.fish.step(dt, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], this.map.getZoom(), hourOfDay >= 6 && hourOfDay < 21);
+    }
+    if (this.boatsSent !== this.boats.version) {
+      this.boatsSent = this.boats.version;
+      this.sprites?.boats.setFeatures(this.boats.features());
+    }
+    this.sendFish();
     this.sprites?.entities.setFeatures(mach.entities.concat(animals));
     if (mach.work) this.setData('work', mach.work);
     this.sprites?.workTips.setStrips(mach.tips);
     if (mach.markers) this.setData('markers', mach.markers);
+  }
+
+  /** A leaping fish was clicked: it goes under with a splash (the catch itself is the sim's, by command). */
+  catchFish(fishId: number) {
+    this.fish.caught(fishId);
+    this.sendFish();
+  }
+
+  private sendFish() {
+    if (this.fishSent === this.fish.version) return;
+    this.fishSent = this.fish.version;
+    this.sprites?.fish.setFeatures(this.fish.features());
   }
 
   /**

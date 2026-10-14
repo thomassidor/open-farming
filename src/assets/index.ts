@@ -11,9 +11,11 @@ import { cobbles, driveGravel, gravel, roof } from './buildings';
 import { beefCow, beehive, dairyCow, goat, hen, pig, sheep } from './animals';
 import { markerAnimals, markerCare, markerFertilise, markerHarvest, markerMow, markerPlough, markerSow, markerWaiting, markerYard } from './markers';
 import { snow } from './snow';
+import { DINGHIES, dinghy, fish, splash } from './boats';
 import { BUS_BODY, CAR_BODIES, HIRE_COLOUR, HIRE_HARVESTER_COLOUR, LORRY_COLOURS, OWN_COLOUR, OWN_HARVESTER_COLOUR, VAN_BODIES } from './palette';
 import { IMPLEMENTS, TRAFFIC_PX_PER_M, VEHICLE_PX_PER_M, articulated, bus, car, combine, forageHarvester, lorry, milkTanker, rig, tractor, van, vehicleGlow, type ImplementType } from './vehicles';
 import type { Ctx, Shape } from './draw';
+import logoUrl from './logo.svg?url';
 
 export { patternId, cropPatternId, directedPattern, patternDir } from './crops';
 export { BUILDING_PX_PER_M } from './buildings';
@@ -33,6 +35,9 @@ export interface AssetDef {
   metres?: number;
   draw(g: Ctx): void;
 }
+
+/** The game's logo (`logo.svg`, also the favicon), for `<img>`. A file, not a drawn asset: it is never on the map. */
+export const LOGO_URL: string = logoUrl;
 
 /** Map images are rasterised at this pixel ratio. */
 export const MAP_PIXEL_RATIO = 2;
@@ -88,6 +93,15 @@ roadVehicle('lorry', LORRY_COLOURS.map(([c, b]) => lorry(c, b)));
 roadVehicle('articulated', LORRY_COLOURS.map(([c, t]) => articulated(c, t)));
 roadVehicle('tanker', [milkTanker('#f1f1ee'), milkTanker('#2d5d9f')]);
 roadVehicle('bus', [bus(BUS_BODY)]);
+
+// Dinghies on the bay, true size, one picked per boat.
+export const DINGHY_ICONS = DINGHIES.map((d, i) => {
+  add(`dinghy-${i}`, 'vehicle', dinghy(d), 4.5);
+  return `dinghy-${i}`;
+});
+// A fish leaping (larger than life, so it can be caught) and the rings where it went in.
+add('fish', 'effect', fish, 1.6);
+add('splash', 'effect', splash, 1.8);
 
 add('cow', 'animal', dairyCow, 2.4);
 add('beef', 'animal', beefCow, 2.4);

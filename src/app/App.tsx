@@ -77,6 +77,16 @@ export function App() {
             useStore.getState().toast(msg, 'error');
           },
           onPick(pick, at) {
+            // A leaping fish is caught at once; the sim decides what it was and what it fetches.
+            if (pick?.pick === 'fish') {
+              view?.catchFish(pick.fishId);
+              // Good news goes only to the diary, but a catch is the click's whole point: show it as a card too.
+              void useStore.getState().send({ type: 'catchFish' }).then((ok) => {
+                const st = useStore.getState(), e = st.game?.farms[st.me]?.log.at(-1);
+                if (ok && e) st.toast(e.msg, 'good');
+              });
+              return;
+            }
             useStore.setState({ picked: pick ? { pick, at } : null });
           },
         });

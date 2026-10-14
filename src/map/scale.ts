@@ -26,6 +26,14 @@ export const SPRITE_BOOST: Stops = [
   [19, 1.5],
   [22, 1],
 ];
+/** Leaping fish: about the same size on screen at every zoom, so one can be caught when zoomed out. */
+export const FISH_BOOST: Stops = [
+  [13, 70],
+  [15, 18],
+  [17, 5],
+  [19, 1.3],
+  [22, 1],
+];
 /** Cars: a milder boost, so they read as traffic rather than blobs when zoomed out. */
 export const CAR_BOOST: Stops = [
   [13, 8],

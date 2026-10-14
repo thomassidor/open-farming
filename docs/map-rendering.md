@@ -12,6 +12,8 @@ All drawing goes through MapLibre GL. The game is 2D top-down: aerial imagery un
 | `machines.ts` | `Machines`: waiting badges, machines on the road and on the field, worked strips, the drive home. |
 | `animals.ts` | `Herds`: grazing animals. No MapLibre dependency; `step(herds, dt)` returns sprites. |
 | `traffic.ts` | `Traffic`: ambient road traffic, the same way. |
+| `boats.ts` | `Boats`: dinghies sailing on the region's sea, the same way. |
+| `fish.ts` | `Fish`: fish leaping in the sea in view, which can be clicked to catch. |
 | `night.ts` | Night shade, the lights' data and `setDarkness`. |
 | `sprites.ts` | `SpriteAtlas`, `SpriteLayer` (cars with their night glow, machines and animals) and `StripLayer` (the newest stretch of each worked strip): custom WebGL layers. |
 | `lights.ts` | `LightLayer`: house, farm and street lights, a custom WebGL layer. |
@@ -43,6 +45,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `imagery` | `imagery` (raster) | From the active provider. Replaced by `setImagery()`. Its saturation, hue, contrast and brightness follow the season (`season.ts`). |
 | `season-wash`, `season-fields`, `season-woods`, `season-ice` | `season-wash`, `fields`, `woods`, `water` | The seasons: a pale wash, snow on the fields, tints on the woods and ice on the water (see below). Inserted before `outside`; hidden when unused. |
 | `roads` | `roads` | Region roads (subtle). |
+| `boats` | custom | Dinghies on the sea (`SpriteLayer`), under `outside`, so beyond the round map they are dimmed with the sea there. |
 | `outside` | `outside` | The land beyond the round region, dimmed: a world polygon with the circle and its border fields cut out (`outsideMask`, `map/outside.ts`), so the dim never cuts a field. The circle is drawn in the same flat projection as `insideCircle`, and fields within 3 m of the edge also count as border fields, because the 96-gon's sides cut up to 1.9 m inside the radius. The mask is built once per region and cached. Opacity 0.35 in play, 0.6 while choosing a home field (`MapView.setPicking`). |
 | `fields-hit` | `fields` | Near-invisible fill used for hover and click picking. Feature-state `hover`, `selected`, `owned`, `tenure`. |
 | `farm-fill` | `farm` | Owned fields: `fill-pattern` from `directedPattern(patternId(field), dir)` (crop and stage texture, rows along the field). |
@@ -64,6 +67,7 @@ Anything that should keep its real size uses an `['interpolate', ['exponential',
 | `entities` | custom | Machines (sort key z=10) and animals (z=1) (`SpriteLayer`). |
 | `signs` | `signs` | Field signs (`mk-harvest`, `mk-care`, …): one per field, its most urgent need from `fieldSigns` (`sim/advice.ts`) among the groups turned on in Settings (`fieldSigns` in the store, per browser). The loop works them out when the game or the choice changes and `MapView.setFieldSigns` re-sends them only when they differ. A field with work ordered shows none. |
 | `markers` | `markers` | "Work waiting" badges (`mk-waiting`) on fields whose job hasn't set off yet. |
+| `fish` | custom | Leaping fish over their rings (`SpriteLayer`, two passes), on top of everything so a click finds them. |
 
 Visual properties that change come from **feature-state** (cheap) or from rebuilding GeoJSON in `syncFarm` (only when `visualKey` changes, and then only the sources whose content changed: a crop growing re-sends `farm`, not the buildings; feature-state is set only where it differs). Each frame, `frame()` hands the cars, machines and animals to their sprite layers; `work` is re-sent only when a job starts or ends, or a few times a second while machines pass route points (`WORK_RESEND_MS`), and `markers` only when they changed. While paused, nothing is resent unless the game changed.
 
@@ -144,6 +148,11 @@ Every picture in the game, on the map and in the UI, comes from one registry in 
 - **Volume and speed:** up to 180 cars, following `trafficLevel(hour)` (rush hours, quiet nights). Speeds are 22 m/s on major roads and 14 m/s on minor ones, and cars keep right (1.8 m from the centre line).
 - **Vehicles:** each trip is a car, van, lorry, articulated lorry, milk tanker or bus (`MIX`: about three in four are cars). Heavy vehicles drive a little slower and never start local trips from town streets. Their sprites (`ROAD_VEHICLES` in the asset registry) are all drawn at `TRAFFIC_PX_PER_M`, so one icon size fits them all.
 - **Smoothing:** each car's drawn position eases towards its exact lane position over about 3 m of driving, and its heading over about 2.5 m. That rounds corners and makes U-turns into arcs.
+
+## The bay: boats and fish (`boats.ts`, `fish.ts`)
+Both use the region's sea mask (`Region.sea`, see [data.md](data.md#the-sea-scriptsseats-bakesea-in-geoseats)) and `openSeaCells`, the sea cells some way from land (60 m for boats, 40 m for fish). Neither touches the sim, so both use `Math.random`.
+- **Boats:** about one per 2 km² of open water within 1.2 km of the circle, at most 5, none with less than 0.3 km². They sail by day (7:00–20:30), all of them from May to September, 60% in April and October, a quarter in winter; they set out or come in one at a time, 20 s apart (all at once when the map opens). Each sails at 1.5–3 m/s towards a waypoint 150 m–1.5 km off with open water all the way (sampled every half cell), turning at most 12° a second. They move like the cars, `√(animDt · dt)`, so they stay calm at Very fast.
+- **Fish:** every 20–45 real seconds while the clock runs, in daylight and at zoom 13.5 or closer, a fish leaps at a random open-sea spot in the middle 80% of the view, twice in a row (1.1 s a leap, about 22 screen pixels long at that zoom), and the rings fade over 1.2 s. They are sized with `FISH_BOOST`, about 20 px at every zoom. The fish is pickable (`MapPick` `fish`, ranked first, with 14 px more slack than other sprites); `App` then calls `MapView.catchFish` (the fish goes under with a splash) and sends the `catchFish` command, and the sim decides the catch ([simulation.md](simulation.md#fishing-fishingts)).
 
 ## Day and night (`night.ts`, `loop.ts`)
 - **Darkness:** each frame, `darkness(hour + fraction, lat)` from the sun sets the darkness (0–1). It eases only after jumps: toggling, crossing the Very fast threshold, or loading a game. At Very fast (48 h/s) it stays day to avoid strobing.

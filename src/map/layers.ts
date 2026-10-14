@@ -8,7 +8,7 @@ import type { LightLayer } from './lights';
 import { addNightLayers } from './night';
 import { addSeasonLayers } from './season';
 import { OUTSIDE_DIM } from './outside';
-import { CAR_BOOST, HEDGE_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
+import { CAR_BOOST, FISH_BOOST, HEDGE_BOOST, SPRITE_BOOST, metresExpr, type Stops } from './scale';
 import { HEDGE } from '../sim/data';
 import { DRIVE_WIDTH_M } from '../geo/farmstead';
 
@@ -48,7 +48,15 @@ export function spriteLayers(atlas: SpriteAtlas, lat: number) {
   // `k` is the sprite's metres per px (assetMetresPerPx).
   const entities = new SpriteLayer('entities', atlas, lat, [{ icon: (p) => p.icon, metresPerPx: (p) => p.k, stops: SPRITE_BOOST }], (p) => p.z ?? 0);
   const workTips = new StripLayer('work-tips', lat, WORK_OPACITY);
-  return { traffic, entities, workTips };
+  // Dinghies on the bay, true size but boosted like the farm's sprites when zoomed out.
+  const boats = new SpriteLayer('boats', atlas, lat, [{ icon: (p) => p.icon, metresPerPx: (p) => p.k, stops: SPRITE_BOOST }], undefined, 12.5);
+  // Leaping fish over the rings where they broke the water; `k` grows and shrinks as they leap.
+  const fish = new SpriteLayer('fish', atlas, lat, [
+    { icon: (p) => p.splash, metresPerPx: (p) => p.k, stops: FISH_BOOST },
+    { icon: (p) => p.icon, metresPerPx: (p) => p.k, stops: FISH_BOOST },
+  ]);
+  fish.setOpacity(0, 1);
+  return { traffic, entities, workTips, boats, fish };
 }
 
 /** The custom layers `spriteLayers` makes. */
@@ -64,6 +72,8 @@ export function addLayers(m: MLMap, lat: number, sprites: SpriteLayers, lights: 
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': '#f5f1e6', 'line-opacity': 0.18, 'line-width': metresExpr(lat, 6, ROAD_STOPS, 0.5) as any },
   });
+  // Boats sail under the dim, so out beyond the round map they are dimmed with the land and sea there.
+  m.addLayer(sprites.boats);
   // Beyond the round map: dimmed, more so while choosing a home field (MapView.setPicking).
   m.addLayer({
     id: 'outside',
@@ -269,6 +279,8 @@ export function addLayers(m: MLMap, lat: number, sprites: SpriteLayers, lights: 
   // Field signs (what a field needs) stand over the animals; a field with work ordered shows the waiting badge instead.
   m.addLayer({ id: 'signs', type: 'symbol', source: 'signs', layout: markerLayout });
   m.addLayer({ id: 'markers', type: 'symbol', source: 'markers', layout: markerLayout });
+  // Fish leap over everything, so a click always finds them.
+  m.addLayer(sprites.fish);
 
   addNightLayers(m, 'ghost', lights);
   addSeasonLayers(m, 'outside', 'fields-outline');

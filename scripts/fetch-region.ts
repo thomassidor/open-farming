@@ -6,6 +6,7 @@
  * Sources:
  *  - Field polygons: Landbrugsstyrelsen "Marker" (open WFS at geodata.fvm.dk)
  *  - Roads, buildings, water, woods: OpenStreetMap via Overpass
+ *  - The sea: OpenStreetMap's coastline (see scripts/sea.ts; `fetch-sea.ts` refreshes only that)
  *
  * Only geometry, area and crop type are kept — owner identifiers (CVR, journal no.) are dropped.
  */
@@ -16,6 +17,7 @@ import { REGIONS, circleBbox, insideCircle } from '../src/geo/regions';
 import { roadKind } from '../src/geo/roadKinds';
 import { hash2 } from '../src/geo/hash';
 import { bakeBuildings } from '../src/geo/region';
+import { fetchSea } from './sea';
 
 const regionId = process.argv[2] ?? 'kirke-hyllinge';
 const region = REGIONS[regionId];
@@ -127,7 +129,7 @@ out geom;`;
   const data = await fetchJson(OVERPASS, {
     method: 'POST',
     body: 'data=' + encodeURIComponent(q),
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'homefield-farms/0.1' },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'barley-and-bay/0.1' },
   });
   const roads: Feature<LineString>[] = [];
   const buildings: Feature<Polygon>[] = [];
@@ -163,6 +165,7 @@ out geom;`;
 
 const fields = await fetchFields();
 const osm = await fetchOsm();
+const sea = await fetchSea(region);
 const out = {
   id: regionId,
   name: region.name,
@@ -178,6 +181,7 @@ const out = {
   buildings: bakeBuildings(osm.buildings, region.center),
   water: turf.featureCollection(osm.water),
   woods: turf.featureCollection(osm.woods),
+  ...(sea ? { sea } : {}),
 };
 mkdirSync('public/data/regions', { recursive: true });
 const path = `public/data/regions/${regionId}.json`;

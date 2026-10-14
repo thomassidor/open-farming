@@ -24,6 +24,7 @@ function makeContext(region: Region): ApplyContext {
       return info && { ...info, water: fieldHasWater(region, id) };
     },
     planTrip: (farm, fieldId, contractor) => dispatchFor(region).plan(farm, fieldId, contractor),
+    hasSea: () => !!region.sea,
     placementError(farm, p) {
       // Water points may go on leased land too; buildings only on land the farm owns.
       const water = BUILDINGS[p.building].kind === 'water';

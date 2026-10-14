@@ -25,7 +25,7 @@ export interface MapCallbacks {
   onPlaceError(msg: string): void;
   /** A spot inside their field was chosen for the beehives being set down (`apply` checks it again). */
   onPlaceHives(lon: number, lat: number): void;
-  /** A map icon was clicked (a machine, animal, waiting badge, field sign or yard sign), or null for empty ground. */
+  /** A map icon was clicked (a leaping fish, machine, animal, waiting badge, field sign or yard sign), or null for empty ground. */
   onPick(pick: MapPick | null, at: [number, number]): void;
 }
 
@@ -47,10 +47,11 @@ export type MapPick =
   | { pick: 'sign'; fieldId: string }
   | { pick: 'machine'; jobId: string; contractor: boolean; home: boolean }
   | { pick: 'herd'; herdId: string }
-  | { pick: 'building'; buildingId: string };
+  | { pick: 'building'; buildingId: string }
+  | { pick: 'fish'; fishId: number };
 
-/** Which icon wins when several are under the pointer: markers first, then machines over animals, then buildings and yards underneath. */
-const PICK_RANK: MapPick['pick'][] = ['waiting', 'sign', 'machine', 'herd', 'building', 'yard'];
+/** Which icon wins when several are under the pointer: a leaping fish (it won't wait), markers, then machines over animals, then buildings and yards underneath. */
+const PICK_RANK: MapPick['pick'][] = ['fish', 'waiting', 'sign', 'machine', 'herd', 'building', 'yard'];
 /** Icon layers that answer clicks, besides the machines and animals (`pickSprites`). */
 const PICKABLE = ['markers', 'signs', 'yards', 'buildings'];
 /** Pixels of slack around an icon, so small machines are easy to hit. */
@@ -71,6 +72,8 @@ function toPick(p: Record<string, any>): MapPick {
       return { pick: 'machine', jobId: String(p.jobId), contractor: p.contractor === true || p.contractor === 'true', home: p.home === true || p.home === 'true' };
     case 'building':
       return { pick: 'building', buildingId: String(p.buildingId) };
+    case 'fish':
+      return { pick: 'fish', fishId: Number(p.fishId) };
     default:
       return { pick: 'herd', herdId: String(p.herdId) };
   }
@@ -95,7 +98,7 @@ export class Interaction {
     private map: MLMap,
     private region: Region,
     private cb: MapCallbacks,
-    /** Machines and animals near a screen point: they are drawn by a custom layer, which can't be queried. */
+    /** Machines, animals and fish near a screen point: they are drawn by custom layers, which can't be queried. */
     private pickSprites: (pt: { x: number; y: number }, slack: number) => Feature<Point>[],
   ) {}
 

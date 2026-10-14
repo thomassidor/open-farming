@@ -30,6 +30,7 @@ The start screen offers every region in `REGIONS`, and the browser remembers the
 | `roads` | `FeatureCollection<LineString, { kind: 'major'\|'minor'\|'track'\|'path', name }>` |
 | `buildings` | `[firstLon, firstLat, centreLon, centreLat, areaM2][]` (`bakeBuildings` in `geo/region.ts`): where each outline starts (the building-density grid counts that point), its centre and its floor area at the region's centre latitude. Outlines are never drawn, so the bake doesn't keep them; this made the files about half the size (Jyllinge 6.5 → 2.9 MB). `regionFromData` turns them into `RegionBuilding`s, and still reads older files that hold outlines. |
 | `water`, `woods` | `FeatureCollection<Polygon>`. `water` (OSM `natural=water`) gives fields their natural water for animals (`geo/region.fieldHasWater`, worked out per field when asked and cached). |
+| `sea` (optional) | The sea, as a grid (`SeaFile` in `geo/sea.ts`): `cellM` (25 m) cells from the `origin` `[west, north]`, `cols` × `rows`, run-length encoded row by row from the north as alternating land and sea runs, starting with land. Missing where there is no sea. `regionFromData` decodes it into `Region.sea` (`SeaMask`), for the boats, the fish and `ApplyContext.hasSea`. A few KB. |
 
 For Kirke Hyllinge that's 461 fields (53 with holes), 2,188 roads and 7,928 buildings.
 
@@ -38,7 +39,7 @@ For Kirke Hyllinge that's 461 fields (53 with holes), 2,188 roads and 7,928 buil
 | Data | Source | Licence and notes |
 |---|---|---|
 | Field polygons | Landbrugsstyrelsen "Marker" (`Marker:Marker_2026`, open WFS at geodata.fvm.dk) | Open data. **Owner identifiers (CVR and journal numbers) are dropped** while baking. Only geometry, area and the declared crop name (`realCrop`, shown as flavour text) are kept. The service answers in Latin-1, so the script decodes it as UTF-8 and falls back to windows-1252 (otherwise "Vårbyg" breaks). |
-| Roads, buildings, water, woods | © OpenStreetMap contributors via the Overpass API | ODbL. Keep the attribution visible on the map. |
+| Roads, buildings, water, woods, coastline | © OpenStreetMap contributors via the Overpass API | ODbL. Keep the attribution visible on the map. |
 | Soil quality | Generated: `0.45 + 0.55 × valueNoise(x, y)`, seeded | Not real soil data. |
 | Imagery | Dataforsyningen orthophoto, or Esri World Imagery | Loaded live as tiles. See [map-rendering.md](map-rendering.md#imagery-providers-mapimageryprovidersts). |
 
@@ -53,7 +54,21 @@ npm run fetch-region -- kirke-hyllinge
    - `minor`: tertiary, unclassified, residential and living street.
    - `track`: track and service.
    - `path`: everything else.
-4. Write the JSON file, with `radiusM` and the `bbox` of the circle and the kept fields.
+4. Bake the sea (`fetchSea` in `scripts/sea.ts`, below).
+5. Write the JSON file, with `radiusM` and the `bbox` of the circle and the kept fields.
+
+### The sea (`scripts/sea.ts`, `bakeSea` in `geo/sea.ts`)
+```bash
+npm run fetch-sea -- all        # or one region id
+```
+`fetch-sea` refreshes only the `sea` key of already baked files, so their fields (and saves) stay as they are; `fetch-region` bakes it too.
+
+OpenStreetMap has no sea polygons: the sea is implied by `natural=coastline` ways, which run with the land on their left. Lakes and ponds are `natural=water`, never coastline, so they are never sea; fjords (Roskilde Fjord, Isefjord) are inside the coastline, so they are.
+1. Fetch coastline ways from 4 km past the circle (`COAST_SEARCH_M`), so the nearest coastline to every cell is among them.
+2. Lay a grid of 25 m cells over the circle's square grown by `SEA_MARGIN_M` (1.5 km, so the sea just past the play area is in).
+3. Mark the cells the coastline passes through, and flood the rest four ways into stretches walled off by it.
+4. Each stretch is sea when most of up to 15 of its cells lie to the right of their nearest coastline segment (`seaSide`; at a corner shared by segments, each has a say). Cells on the coastline count as land.
+5. No coastline nearby, no sea. Overpass's main server often answers 504 to this; the script tries mirrors.
 
 ### Adding a new region
 1. Add an entry to `REGIONS` in `src/geo/regions.ts` (with `radiusM: REGION_RADIUS_M`; larger areas mean larger files and more traffic and lights).
