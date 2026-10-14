@@ -3,6 +3,7 @@ import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
 import type { FieldInfo } from '../sim/state';
 import { metresPerDeg, type XY } from './local';
 import { ringArea, ringCentre } from './polygon';
+import { decodeSea, type SeaFile, type SeaMask } from './sea';
 
 export interface FieldProps {
   id: string;
@@ -25,6 +26,8 @@ export interface RegionData {
   buildings: RegionBuilding[];
   water: FeatureCollection<Polygon>;
   woods: FeatureCollection<Polygon>;
+  /** The sea (`scripts/sea.ts`); missing in files baked before it and where there is none. */
+  sea?: SeaFile;
 }
 
 /**
@@ -44,7 +47,9 @@ export type BakedBuilding = [number, number, number, number, number];
 /** A region file as fetched: buildings baked as tuples, or as outlines in files from before that. */
 export type RegionFile = Omit<RegionData, 'buildings'> & { buildings: BakedBuilding[] | FeatureCollection<Polygon> };
 
-export interface Region extends RegionData {
+export interface Region extends Omit<RegionData, 'sea'> {
+  /** The sea, decoded, or null without any. */
+  sea: SeaMask | null;
   info: Map<string, FieldInfo>;
   feature: Map<string, Feature<Polygon, FieldProps>>;
 }
@@ -98,7 +103,7 @@ export function regionFromData(file: RegionFile): Region {
       perimeterM: turf.length(turf.polygonToLine(f) as Feature<LineString>, { units: 'meters' }),
     });
   }
-  return { ...data, info, feature };
+  return { ...data, sea: decodeSea(file.sea), info, feature };
 }
 
 const waterCache = new WeakMap<Region, Map<string, boolean>>();

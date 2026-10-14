@@ -9,7 +9,7 @@ import type { FieldProps, Region, RegionData } from './region';
 function region(): Region {
   const data: RegionData = JSON.parse(readFileSync('public/data/regions/village-a.json', 'utf8'));
   const feature = new Map<string, Feature<Polygon, FieldProps>>(data.fields.features.map((f) => [f.properties.id, f]));
-  return { ...data, info: new Map(), feature };
+  return { ...data, sea: null, info: new Map(), feature };
 }
 
 describe('validatePlacement', () => {

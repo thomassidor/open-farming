@@ -47,6 +47,10 @@ Short records of choices that shape the code, newest last, so they aren't argued
 **Decision.** `contractorYards` only picks farmyards inside the circle, though the bake keeps buildings 600 m past it. For a job, `Dispatch.yard` picks the yard with the shortest road route to the field (three routes per field, cached), not the yard nearest as the crow flies.
 **Why.** Yards beyond the edge sent contractors out of the dimmed land. In Village B, picking by straight-line distance sent contractors to fields across the fjord the long way round: 40 fields took 3.7–4.2 h a trip. By road, the slowest trip in any region is 3.2 h. Building a region's dispatch costs about 0.3 s, and the extra routes are only worked out when a job needs them.
 
+## 2026-10 · Renamed to Barley & Bay; storage keys and server paths stay
+**Decision.** The game is called Barley & Bay: farming by the sea, which the regions will move towards. The name changed everywhere players and developers read it, with a logo of its own (`src/assets/logo.svg`, also the favicon). As with the earlier renames, browser storage keys stay (`open-farming:region`, `open-farming:daynight`, `marklands.analytics`, the replay's `kind: 'open-farming-replay'`), and so do the server's paths (`/srv/homefield`).
+**Why.** Renaming the keys would quietly forget each player's settings for no gain a player can see, and moving the server's directories means redoing the VPS set-up for nothing.
+
 ## 2026-10 · Renamed to Homefield Farms; storage keys stay
 **Decision.** The game is called Homefield Farms (after Marklands). As with the earlier rename, the name changed everywhere players and developers read it, and in downloaded file names, but browser storage keys stay as they are: `open-farming:region`, `open-farming:daynight`, `marklands.analytics`, and the replay format's `kind: 'open-farming-replay'`.
 **Why.** Renaming the keys would quietly forget each player's settings, including their choice about usage counts, for no gain a player can see.

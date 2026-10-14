@@ -200,6 +200,13 @@ h3 {
 }
 .brand {
   font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand img {
+  width: 22px;
+  height: 22px;
 }
 .topbar .date {
   display: flex;
@@ -874,8 +881,8 @@ select {
   gap: 12px;
 }
 .start-brand .start-art {
-  font-size: 40px;
-  line-height: 1;
+  width: 56px;
+  height: 56px;
 }
 .start-brand h1 {
   font-size: 28px;

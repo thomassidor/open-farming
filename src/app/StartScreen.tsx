@@ -9,6 +9,7 @@ import { useStore } from './store';
 import { LOAD_FAILED } from './saving';
 import { SoilBar } from './ui';
 import { About } from './About';
+import { LOGO_URL } from '../assets';
 
 /** Where a saved farm is; older saves were all made in Village A. */
 function placeName(meta: SaveMeta): string {
@@ -61,11 +62,9 @@ function Opening({ name }: { name: string }) {
 function Brand() {
   return (
     <header className="start-brand">
-      <span className="start-art" aria-hidden>
-        🌾
-      </span>
+      <img className="start-art" src={LOGO_URL} alt="" aria-hidden />
       <div>
-        <h1>Homefield Farms</h1>
+        <h1>Barley & Bay</h1>
         <p>A calm farming game on real Danish fields</p>
       </div>
     </header>
@@ -151,7 +150,7 @@ function AboutView({ onBack }: { onBack: () => void }) {
         <button className="btn ghost small" onClick={onBack}>
           ← Back
         </button>
-        <h2>About Homefield Farms</h2>
+        <h2>About Barley & Bay</h2>
       </header>
       <About />
     </>

@@ -17,6 +17,8 @@ import {
   MACHINES,
   haPerHour,
   MILESTONE_SPECS,
+  FISH,
+  FISHING,
   FUEL,
   FUEL_PER_HA,
   REPAIR_SHARE,
@@ -368,5 +370,13 @@ describe('balance guards', () => {
     // A pasture full of hens (with the overstock allowed) earns no more than about 20,000 kr/ha.
     const perHa = (free * PASTURE_AU_PER_HA * 1.5) / SPECIES.hen.au;
     expect(perHa).toBeLessThan(22_000);
+  });
+
+  it('fish from the bay are a treat, not a living', () => {
+    // Every day's catch for a whole year, which takes a player watching the sea all game long.
+    const average = Object.values(FISH).reduce((t, f) => t + f.chance * ((f.value[0] + f.value[1]) / 2), 0);
+    expect(Object.values(FISH).reduce((t, f) => t + f.chance, 0)).toBeCloseTo(1);
+    expect(FISHING.perDay * average * 365).toBeLessThan(120_000);
+    expect(Math.max(...Object.values(FISH).map((f) => f.value[1]))).toBeLessThanOrEqual(300);
   });
 });

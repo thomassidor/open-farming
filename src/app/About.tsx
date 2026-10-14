@@ -14,7 +14,7 @@ export function About() {
   return (
     <div className="about">
       <p>
-        <strong>Homefield Farms</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
+        <strong>Barley & Bay</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
         farm one hectare at a time, at your own pace or alongside neighbouring farms.
       </p>
       <p>
@@ -29,7 +29,7 @@ export function About() {
 
       <h3>Made by</h3>
       <p>
-        Homefield Farms is made by Thomas René Sidor. Questions, ideas and bug reports are welcome at{' '}
+        Barley & Bay is made by Thomas René Sidor. Questions, ideas and bug reports are welcome at{' '}
         <a href="mailto:mail@thomassidor.com">mail@thomassidor.com</a>.
       </p>
 

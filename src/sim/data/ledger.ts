@@ -16,6 +16,7 @@ export const CATEGORY_GROUPS = {
   Grants: { kind: 'income', group: 'Support' },
   'Farm visits': { kind: 'income', group: 'Other' },
   'Farm shop': { kind: 'income', group: 'Other' },
+  Fishing: { kind: 'income', group: 'Other' },
   Fuel: { kind: 'cost', group: 'Field work' },
   Seed: { kind: 'cost', group: 'Field work' },
   // Seed and fuel were booked together before diesel was kept in a tank; older ledgers still have it.

@@ -1,5 +1,5 @@
 {
-  "name": "homefield-farms",
+  "name": "barley-and-bay",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
     "cycles": "dpdm --no-tree --no-warning --no-progress --exit-code circular:1 \"src/**/*.ts\" \"src/**/*.tsx\"",
     "check": "tsc --noEmit && npm run lint && npm test && npm run cycles",
     "fetch-region": "tsx scripts/fetch-region.ts",
+    "fetch-sea": "tsx scripts/fetch-sea.ts",
     "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
