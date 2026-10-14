@@ -49,8 +49,9 @@ export function SettingsPanel() {
         </div>
       ))}
       <p className="muted small">Tokens are stored only in this browser.</p>
-      <FieldSignSettings />
+      <MapSettings />
       <Privacy />
+      {import.meta.env.DEV && <FieldSignSettings />}
       {import.meta.env.DEV && <DevMode />}
       <h3>Controls</h3>
       <ul className="muted small keys">
@@ -65,13 +66,28 @@ export function SettingsPanel() {
   );
 }
 
-/** Which signs the map shows on fields that need something. */
+/** How the map draws the fields. */
+function MapSettings() {
+  const outlines = useStore((s) => s.fieldOutlines);
+  const set = useStore((s) => s.setFieldOutlines);
+  return (
+    <>
+      <h3>Map</h3>
+      <label>
+        <input type="checkbox" checked={outlines} onChange={(e) => set(e.target.checked)} /> Show every field’s outline
+      </label>
+      <p className="muted small">Your own fields, your neighbours’ and the one under the pointer are always outlined.</p>
+    </>
+  );
+}
+
+/** Development builds only: which signs the map shows on fields that need something. */
 function FieldSignSettings() {
   const prefs = useStore((s) => s.fieldSigns);
   const set = useStore((s) => s.setFieldSigns);
   return (
     <>
-      <h3>Signs on the map</h3>
+      <h3>Signs on the map (development)</h3>
       <label className="sign-setting">
         <input type="checkbox" checked={prefs.work} onChange={(e) => set('work', e.target.checked)} />
         <AssetIcon id={signAsset('harvest')} size={22} />

@@ -11,10 +11,11 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    date: '2026-10-13',
+    date: '2026-10-14',
     changes: [
-      'The first release of Homefield Farms.',
-      'Farm real fields in five Danish villages, seen from the air, with neighbouring farms working the land around you.',
+      'The first release of Barley Bay.',
+      'Farm real fields around six Danish villages, seen from the air, with neighbouring farms working the land around you.',
+      'Name your farm, and take a dinghy out to fish where the fields run down to the sea.',
       'Plough, sow, spray and harvest with contractors or your own machines, and plan your crops years ahead.',
       'Keep cows, pigs, sheep, goats, hens and bees on fenced and watered fields.',
       'Build up your farmstead, plant shelterbelts, and sell at the market or on contract.',

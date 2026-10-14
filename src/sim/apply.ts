@@ -16,6 +16,7 @@ import {
   leaseField,
   moveBuilding,
   moveHerd,
+  nameFarm,
   placeBuilding,
   placeHives,
   plantHedge,
@@ -95,7 +96,9 @@ export type Command =
   | { type: 'buyFuel'; litres: number }
   /** Spend know-how on a node of the farm book. */
   | { type: 'learnNode'; node: NodeId }
-  | { type: 'catchFish' };
+  | { type: 'catchFish' }
+  /** Name the farm, once, after placing the farmhouse. */
+  | { type: 'nameFarm'; name: string };
 
 export type CommandType = Command['type'];
 
@@ -220,6 +223,8 @@ function wellFormed(c: Command): boolean {
       return has(TREE, c.node);
     case 'catchFish':
       return true;
+    case 'nameFarm':
+      return typeof c.name === 'string' && c.name.length <= 200;
     default:
       return false;
   }
@@ -354,6 +359,8 @@ export function apply(s: GameState, farmId: FarmId, cmd: Command, ctx: ApplyCont
       return learnNode(w, farm, cmd.node);
     case 'catchFish':
       return catchFish(w, farm, ctx.hasSea());
+    case 'nameFarm':
+      return nameFarm(s, farm, cmd.name);
     default: {
       const never: never = cmd;
       return never;

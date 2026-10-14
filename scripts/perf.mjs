@@ -23,7 +23,7 @@ const outFile = process.argv[2] ?? 'perf-out.json';
 const url = process.argv[3] ?? 'http://localhost:5173/';
 const gameFile = process.env.PERF_GAME ?? path.join(path.dirname(outFile), 'perf-game.json');
 const SECONDS = Number(process.env.PERF_SECONDS ?? 12);
-const REGION = process.env.PERF_REGION ?? 'jyllinge';
+const REGION = process.env.PERF_REGION ?? 'toroe-huse';
 const PROFILE = !!process.env.PERF_PROFILE;
 /** PERF_ONLY: a pattern; only scenarios whose name matches run. */
 const ONLY = process.env.PERF_ONLY ? new RegExp(process.env.PERF_ONLY) : null;

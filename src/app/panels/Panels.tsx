@@ -51,7 +51,7 @@ const TITLES = {
   log: 'Farm diary',
   saves: 'Saves',
   settings: 'Settings',
-  about: 'About Barley & Bay',
+  about: 'About Barley Bay',
   encyclopedia: 'Encyclopedia',
 };
 

@@ -51,7 +51,7 @@ export function MachineryPanel() {
       />
       {tab === 'buy' ? (
         <>
-          <p className="muted small">Your own machines run on diesel from your tank; contractors charge per hectare and are booked up in busy seasons. New machines are kept at the farmstead.</p>
+          <p className="muted small">Contractors charge per hectare and are booked up in busy seasons; your own machines only cost their diesel and upkeep. New machines are kept at the farmstead.</p>
           {bought && (
             <p className="small">
               ✓ {MACHINES[bought].name} bought, waiting in the farmyard.{' '}

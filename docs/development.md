@@ -58,7 +58,7 @@ Dev builds expose hooks (see `app/store.ts`):
 ```js
 const st = () => __of.getState(), send = (cmd) => st().send(cmd);
 await st().newGame('cozy');                                   // a new game on the host, as the start screen does
-await send({ type: 'startFarm', fieldId: 'f5', rivals: 2 });          // an affordable field in Kirke Hyllinge
+await send({ type: 'startFarm', fieldId: 'f6', rivals: 2 });          // an affordable field in Torø Huse
 // Cheats run on the host, after startFarm (which resets money). The function must be
 // self-contained (it may run in the worker): pass data as the second argument, and use `kit`
 // (the sim's state and farm-book helpers) rather than imports. The replay record starts afresh after it.
@@ -97,7 +97,7 @@ Playwright isn't a project dependency: the script finds a global install through
 ```bash
 EDGE=1 PLAYWRIGHT_MODULE=<path to playwright-core> node scripts/perf.mjs /tmp/perf/run.json
 ```
-It times the start (page to store, new game to the map's set-up), then opens a mature game (aged ten years on the host with the debug kit's `tickHours`, kept in `perf-game.json` beside the output for later runs) in Jyllinge with contractor work on every field. It then runs scenarios: Normal, Fast and Very fast at several zooms, mouse hover, placing a farmhouse, each panel open at Fast, and the field pane. For each it records frame times, long tasks, the main thread's script and task time per second, the host's updates (rate, bytes, time applying them) and how often each map source is re-sent. `PERF_ONLY=<pattern>` runs some scenarios, `PERF_SECONDS` sets their length and `PERF_PROFILE=1` adds the functions with the most self time. Headless frame pacing follows the machine (120–144 fps here), so compare main-thread time per second rather than frame rates.
+It times the start (page to store, new game to the map's set-up), then opens a mature game (aged ten years on the host with the debug kit's `tickHours`, kept in `perf-game.json` beside the output for later runs) in Torø Huse (the region with the most buildings) with contractor work on every field. It then runs scenarios: Normal, Fast and Very fast at several zooms, mouse hover, placing a farmhouse, each panel open at Fast, and the field pane. For each it records frame times, long tasks, the main thread's script and task time per second, the host's updates (rate, bytes, time applying them) and how often each map source is re-sent. `PERF_ONLY=<pattern>` runs some scenarios, `PERF_SECONDS` sets their length and `PERF_PROFILE=1` adds the functions with the most self time. Headless frame pacing follows the machine (120–144 fps here), so compare main-thread time per second rather than frame rates.
 
 ### Lint, cycles and CI
 - `npm run lint` runs ESLint with a small rule set in `eslint.config.js` about the project's rules, not style:
@@ -124,7 +124,7 @@ The game is served by Caddy from a small Hetzner Cloud VPS (EU, about €5 a mon
 
 **Deploying.** Put `DEPLOY_HOST=<the server's IP>` in `.env`, then `npm run deploy`. It builds with your `.env` (the Dataforsyningen token and Aptabase key go into the bundle), streams `dist/` to `/srv/homefield/releases/<time>`, uploads `deploy/Caddyfile`, switches the `current` link in one step and reloads Caddy. The last five releases are kept, and `npm run deploy -- --rollback` switches back one. `--no-build` uploads the `dist/` that is already there.
 
-**A domain.** Point the domain's A record at the server, set `DEPLOY_SITE=<the domain>` in `.env` and deploy again; Caddy gets the certificate itself. Restrict the Dataforsyningen token to the address players use.
+**A domain.** Point the domain's A record at the server, set `DEPLOY_SITE=<the domain>` (the game's is `barleybay.net`) in `.env` and deploy again; Caddy gets the certificate itself. To send other addresses to it, point them at the server too and list them in `DEPLOY_REDIRECT` (`DEPLOY_REDIRECT=www.barleybay.net`); each gets its own certificate and a permanent redirect to the same path on the site. Restrict the Dataforsyningen token to the address players use.
 
 **Releasing, step by step.**
 1. **What's new.** Add an entry at the top of `CHANGELOG` in `src/app/changelog.ts`, dated today, with a few brief bullets (one line each, in the game's calm farming words) on what a player will notice since the last release. `git log <commit>..HEAD`, with the commit from `src/save/released.json`, lists what changed. Fold small things together and leave out what players can't see. The About page shows it, and the newest date is the version analytics report.
@@ -193,7 +193,7 @@ Saves aren't migrated step by step. When a save opens, `restore()` in `save/pers
 - **Commands, not calls:** a new player action is a new `Command` variant in `sim/apply.ts` (with its shape check in `wellFormed`), sent with `send`. Anything that needs the region's geometry goes through `ApplyContext` (`geo/context.ts`), never as data in the command: commands carry ids and choices, and `apply` works out prices, routes and placement itself.
 
 ## Writing UI
-- Read the game with `useGame()` in panels, or `useGameSelector(fn, isEqual?)` for a small value in something always on screen (the top bar's money, date and weather), so it only re-renders when that value changes. Both give `{ s, w, farm, me }`: the whole state, the world, this browser's farm and its id. Show another farm by its name (`farmLabel(farm, me)` says "Your farm" for your own).
+- Read the game with `useGame()` in panels, or `useGameSelector(fn, isEqual?)` for a small value in something always on screen (the top bar's money, date and weather), so it only re-renders when that value changes. Both give `{ s, w, farm, me }`: the whole state, the world, this browser's farm and its id. Show another farm by its name (`farmLabel(farm, me)` gives your own as "Engly (you)", or "Your farm" before it is named).
 - Game rules and wording the UI shows go in the sim (`sim/advice.ts`, `sim/labels.ts`) with a test, not in components.
 - Reuse the parts in `app/ui.tsx`: `PriceButton`/`Choice` with a price for anything that costs money, `ConfirmButton` for anything that can't be undone, `ShopTile` for shop tiles, `LevelBar` for health and condition bars, and `app/charts.tsx` for charts.
 - Change the selection or placement mode through `selectField` and `setPlacing`, so the map follows. Save through `trySave` (`app/saving.ts`), which tells the player when the browser refuses.

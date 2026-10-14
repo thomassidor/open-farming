@@ -6,7 +6,7 @@ import type { FieldProps, RegionData } from './region';
 import { rivalSeeds } from './rivals';
 
 function region() {
-  const data: RegionData = JSON.parse(readFileSync('public/data/regions/kirke-hyllinge.json', 'utf8'));
+  const data: RegionData = JSON.parse(readFileSync('public/data/regions/toroe-huse.json', 'utf8'));
   const feature = new Map<string, Feature<Polygon, FieldProps>>(data.fields.features.map((f) => [f.properties.id, f]));
   const info = new Map<string, FieldInfo>(data.fields.features.map((f) => [f.properties.id, { ...f.properties, perimeterM: 1000 }]));
   return { info, feature };

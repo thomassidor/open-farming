@@ -51,6 +51,21 @@ describe('apply', () => {
     expect(apply(s, PLAYER, { type: 'startFarm', fieldId: PASTURE.id }, CTX)).toBe('Your farm has already begun.');
   });
 
+  it('names the farm once, after the farmhouse, and never as another farm', () => {
+    const s = newGame('test', 7);
+    expect(apply(s, PLAYER, { type: 'startFarm', fieldId: HOME.id, rivals: 1 }, CTX)).toBeNull();
+    expect(apply(s, PLAYER, { type: 'nameFarm', name: 'Toftegården' }, CTX)).toBe('Place your farmhouse first.');
+    debtFree(s);
+    expect(apply(s, PLAYER, { type: 'placeBuilding', building: 'farmhouse', fieldId: HOME.id, lon: 11.88, lat: 55.7, rotation: 0 }, CTX)).toBeNull();
+    expect(apply(s, PLAYER, { type: 'nameFarm', name: ' \n ' }, CTX)).toBe('Give your farm a name.');
+    expect(apply(s, PLAYER, { type: 'nameFarm', name: 'x'.repeat(31) }, CTX)).toMatch(/30 letters/);
+    expect(apply(s, PLAYER, { type: 'nameFarm', name: npcFarms(s)[0].name.toUpperCase() }, CTX)).toMatch(/already a farm called/);
+    expect(apply(s, PLAYER, { type: 'nameFarm', name: '  Tofte\tgården  ' }, CTX)).toBeNull();
+    expect(s.farms.p1.name).toBe('Tofte gården');
+    expect(apply(s, PLAYER, { type: 'nameFarm', name: 'Something else' }, CTX)).toBe('Your farm already has its name.');
+    expect(s.farms.p1.name).toBe('Tofte gården');
+  });
+
   it('checks placement itself through the context', () => {
     const fussy: ApplyContext = { ...CTX, placementError: (_s, p) => (p.lon > 12 ? 'You cannot build on a road.' : null) };
     const s = started(fussy);

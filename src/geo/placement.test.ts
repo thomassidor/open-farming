@@ -7,7 +7,7 @@ import { validatePlacement } from './placement';
 import type { FieldProps, Region, RegionData } from './region';
 
 function region(): Region {
-  const data: RegionData = JSON.parse(readFileSync('public/data/regions/kirke-hyllinge.json', 'utf8'));
+  const data: RegionData = JSON.parse(readFileSync('public/data/regions/toroe-huse.json', 'utf8'));
   const feature = new Map<string, Feature<Polygon, FieldProps>>(data.fields.features.map((f) => [f.properties.id, f]));
   return { ...data, sea: null, info: new Map(), feature };
 }

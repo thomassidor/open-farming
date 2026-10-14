@@ -19,6 +19,7 @@ import { MapPopup } from './MapPopup';
 import { Hints } from './Hints';
 import { PlacementBar } from './PlacementBar';
 import { Celebration } from './Celebration';
+import { NameFarm } from './NameFarm';
 
 export function App() {
   const mapEl = useRef<HTMLDivElement>(null);
@@ -175,6 +176,7 @@ export function App() {
           <PlacementBar />
           <MapPopup />
           <Celebration />
+          <NameFarm />
         </>
       )}
       {region && <HoverTip />}

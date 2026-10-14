@@ -212,6 +212,8 @@ try {
         if (!ctx.placementError(__smoke.farm(), p)) spot = p;
       }
     r.goodPlace = spot ? await S.send({ type: 'placeBuilding', ...spot }) : { ok: false, msg: 'no spot found' };
+    // The farmhouse brings up the card for naming the farm, which pauses the game until it's named.
+    r.nameFarm = await S.send({ type: 'nameFarm', name: 'Engly' });
     // A spot on one of the farm's fields where a building of this type fits.
     const spotIn = (fieldId, building) => {
       const ring = region.feature.get(fieldId).geometry.coordinates[0];
@@ -271,7 +273,7 @@ try {
     return r;
   });
   const want = {
-    badPlace: false, goodPlace: true, loan: true, buy: true, buyAgain: false, lease: true, buyRival: false, fence: true, learn: true, sheepDry: false, trough: true, buySheep: true,
+    badPlace: false, goodPlace: true, nameFarm: true, loan: true, buy: true, buyAgain: false, lease: true, buyRival: false, fence: true, learn: true, sheepDry: false, trough: true, buySheep: true,
     moveUnfenced: false, fenceHome: true, troughHome: true, moveHerd: true, sellSheep: true, buyTractor: true, buyPlow: true, ownJob: true, contractorJob: true, sellEmpty: false, repay: true, barnBad: false,
   };
   for (const [k, ok] of Object.entries(want)) {

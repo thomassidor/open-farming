@@ -14,7 +14,7 @@ export function About() {
   return (
     <div className="about">
       <p>
-        <strong>Barley & Bay</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
+        <strong>Barley Bay</strong> is a calm farming game on real Danish fields. Choose a field, fence it in, plough, sow and harvest, keep animals and grow your
         farm one hectare at a time, at your own pace or alongside neighbouring farms.
       </p>
       <p>
@@ -24,12 +24,13 @@ export function About() {
 
       <h3>The name</h3>
       <p>
-        The home field is the one nearest the farmhouse, the field a farm begins with and knows best. Every farm in the game grows out from its own.
+        Barley for the fields, bay for the sea they run down to. Denmark is never far from the coast, and a farm here can take a dinghy out as well as bring in
+        the harvest.
       </p>
 
       <h3>Made by</h3>
       <p>
-        Barley & Bay is made by Thomas René Sidor. Questions, ideas and bug reports are welcome at{' '}
+        Barley Bay is made by Thomas René Sidor. Questions, ideas and bug reports are welcome at{' '}
         <a href="mailto:mail@thomassidor.com">mail@thomassidor.com</a>.
       </p>
 

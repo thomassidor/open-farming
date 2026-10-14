@@ -1,5 +1,5 @@
 #cloud-config
-# Barley & Bay web server. Paste this into "Cloud config" when creating an Ubuntu 24.04 or 26.04 server
+# Barley Bay web server. Paste this into "Cloud config" when creating an Ubuntu 24.04 or 26.04 server
 # in the Hetzner console, with your SSH key selected. It installs Caddy, opens only SSH and the
 # web ports, and adds a `deploy` user (same SSH key) that owns /srv/homefield and may only reload
 # Caddy. Releases are uploaded by `npm run deploy`; see docs/development.md#deploying.
@@ -47,7 +47,7 @@ write_files:
       # A placeholder site until the first deploy, at <ip-with-dashes>.sslip.io so HTTPS works without a domain.
       ip=$(curl -s http://169.254.169.254/hetzner/v1/metadata/public-ipv4)
       install -d -o deploy -g deploy /srv/homefield /srv/homefield/releases
-      printf '%s.sslip.io {\n\trespond "Barley & Bay is on its way."\n}\n' "$(echo "$ip" | tr . -)" > /srv/homefield/Caddyfile
+      printf '%s.sslip.io {\n\trespond "Barley Bay is on its way."\n}\n' "$(echo "$ip" | tr . -)" > /srv/homefield/Caddyfile
       chown deploy:deploy /srv/homefield/Caddyfile
       echo 'import /srv/homefield/Caddyfile' > /etc/caddy/Caddyfile
       systemctl restart caddy

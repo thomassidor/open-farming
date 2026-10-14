@@ -8,7 +8,7 @@ import { serviceCost, type Pose } from './farmstead';
 import { animalUnits, grazersOn, herdsAt, mergeIntoHerd, spaceFor, waterCapacity, waterRoom } from './animals';
 import { CONTRACT_DUE, offerContracts, owed } from './contracts';
 import { goalEvent, rollGoals } from './goals';
-import { fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost, locationError, machinePrice, machineSlots, relocateCost } from './rules';
+import { MAX_FARM_NAME, fieldPrice, hedgeBlocker, hedgeCost, hedgeRemovalCost, locationError, machinePrice, machineSlots, relocateCost, tidyFarmName } from './rules';
 import { lockedReason } from './progress';
 import { fieldLabel } from './query';
 import { dropFieldPlans } from './planning';
@@ -68,6 +68,21 @@ export function startFarm(s: GameState, farm: Farm, home: FieldInfo): string | n
   log(w, farm, 'Welcome to your new farm! Place your farmhouse on your field to get started.', 'good');
   offerContracts(w, farm, CONTRACT_DUE.spring);
   rollGoals(w, farm);
+  return null;
+}
+
+/** Name a player's farm, once, after its farmhouse stands. The name can't be one another farm in the game has. */
+export function nameFarm(s: GameState, farm: Farm, raw: string): string | null {
+  if (farm.named) return 'Your farm already has its name.';
+  if (!farm.buildings.some((b) => b.type === 'farmhouse')) return 'Place your farmhouse first.';
+  const name = tidyFarmName(raw);
+  if (!name) return 'Give your farm a name.';
+  if ([...name].length > MAX_FARM_NAME) return `Keep the name to ${MAX_FARM_NAME} letters or fewer.`;
+  const taken = Object.values(s.farms).some((f) => f.id !== farm.id && f.name.toLocaleLowerCase('da') === name.toLocaleLowerCase('da'));
+  if (taken) return `There is already a farm called ${name} nearby.`;
+  farm.name = name;
+  farm.named = true;
+  log(s.world, farm, `The sign is up: welcome to ${name}.`, 'good');
   return null;
 }
 

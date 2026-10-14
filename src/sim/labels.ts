@@ -123,7 +123,8 @@ export function offerText(w: World, o: Offer): string {
 /** How a neighbour's temper is described. */
 export const TEMPER_LABEL: Record<Temper, string> = { careful: 'careful', steady: 'steady', bold: 'bold' };
 
-/** What a farm is called on this player's screen: "Your farm" for their own, else its name. */
-export function farmLabel(farm: { id: string; name: string }, me: string): string {
-  return farm.id === me ? 'Your farm' : farm.name;
+/** What a farm is called on this player's screen: its name, marked "(you)" for their own, or "Your farm" before it has one. */
+export function farmLabel(farm: { id: string; name: string; named?: boolean }, me: string): string {
+  if (farm.id !== me) return farm.name;
+  return farm.named ? `${farm.name} (you)` : 'Your farm';
 }

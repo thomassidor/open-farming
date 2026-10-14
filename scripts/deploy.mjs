@@ -4,8 +4,9 @@
 //   npm run deploy -- --no-build    upload the dist/ that is already there
 //   npm run deploy -- --no-news     deploy without a new What's new entry (nothing a player would notice)
 //   npm run deploy -- --rollback    switch back to the release before the live one
-// Reads DEPLOY_HOST (the server's IP or name) and optionally DEPLOY_SITE (the address Caddy serves,
-// by default <ip-with-dashes>.sslip.io) from the environment or .env. See docs/development.md#deploying.
+// Reads DEPLOY_HOST (the server's IP or name), optionally DEPLOY_SITE (the address Caddy serves,
+// by default <ip-with-dashes>.sslip.io) and DEPLOY_REDIRECT (comma-separated addresses, such as
+// www.<domain>, that redirect to the site) from the environment or .env. See docs/development.md#deploying.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -20,6 +21,7 @@ const host = process.env.DEPLOY_HOST;
 if (!host) fail('set DEPLOY_HOST (the server\'s IP) in .env or the environment.');
 const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(host);
 const site = process.env.DEPLOY_SITE || (isIp ? `${host.replaceAll('.', '-')}.sslip.io` : host);
+const redirects = (process.env.DEPLOY_REDIRECT ?? '').split(',').map((a) => a.trim()).filter(Boolean);
 const target = `deploy@${host}`;
 
 function fail(msg) {
@@ -91,7 +93,9 @@ const release = new Date().toISOString().replace(/[:.]/g, '-');
 console.log(`deploy: uploading release ${release} to ${host}`);
 await upload(release);
 
-const caddyfile = readFileSync('deploy/Caddyfile', 'utf8').replace(/\r/g, '').replaceAll('{$SITE_ADDRESS}', site);
+// Each redirect address gets its own certificate and sends visitors on to the same path on the site.
+const redirectBlocks = redirects.map((a) => `\n${a} {\n\tredir https://${site}{uri} permanent\n}\n`).join('');
+const caddyfile = readFileSync('deploy/Caddyfile', 'utf8').replace(/\r/g, '').replaceAll('{$SITE_ADDRESS}', site) + redirectBlocks;
 remote(`set -e; cd ${ROOT}
 cat > Caddyfile.new
 if ! out=$(caddy validate --adapter caddyfile --config Caddyfile.new 2>&1); then echo "$out" | tail -n 20 >&2; exit 1; fi

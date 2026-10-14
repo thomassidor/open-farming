@@ -63,6 +63,25 @@ export function spriteLayers(atlas: SpriteAtlas, lat: number) {
 export type SpriteLayers = ReturnType<typeof spriteLayers>;
 
 /** Add every layer above the imagery; `lat` is the region's latitude, for true-size scaling. */
+/**
+ * How strongly each field's edge is drawn: the selected, owned, hovered and neighbours' fields
+ * always; every other field only when `always` (the "field outlines" setting, or choosing a home).
+ */
+export function fieldOutlineOpacity(always: boolean) {
+  return [
+    'case',
+    ['boolean', ['feature-state', 'selected'], false],
+    1,
+    ['boolean', ['feature-state', 'owned'], false],
+    0.95,
+    ['boolean', ['feature-state', 'hover'], false],
+    0.85,
+    ['>=', ['coalesce', ['feature-state', 'rival'], -1], 0],
+    0.8,
+    always ? 0.32 : 0,
+  ];
+}
+
 export function addLayers(m: MLMap, lat: number, sprites: SpriteLayers, lights: LightLayer) {
   m.addLayer({
     id: 'roads',
@@ -133,18 +152,7 @@ export function addLayers(m: MLMap, lat: number, sprites: SpriteLayers, lights: 
         ['to-color', ['at', ['max', 0, ['coalesce', ['feature-state', 'rival'], 0]], ['literal', RIVAL_COLOURS]]],
         '#ffffff',
       ],
-      'line-opacity': [
-        'case',
-        ['boolean', ['feature-state', 'selected'], false],
-        1,
-        ['boolean', ['feature-state', 'owned'], false],
-        0.95,
-        ['boolean', ['feature-state', 'hover'], false],
-        0.85,
-        ['>=', ['coalesce', ['feature-state', 'rival'], -1], 0],
-        0.8,
-        0.32,
-      ],
+      'line-opacity': fieldOutlineOpacity(false) as any,
       'line-width': [
         'case',
         ['boolean', ['feature-state', 'selected'], false],
