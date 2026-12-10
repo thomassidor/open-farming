@@ -118,20 +118,16 @@ It times the start (page to store, new game to the map's set-up), then opens a m
 3. `npm run build` for larger changes.
 
 ## Deploying
-The game is served by Caddy from a small Hetzner Cloud VPS (EU, about €5 a month with 20 TB of traffic), which can later run the multiplayer host too.
+The game is served at https://barleybay.net/ by Caddy on Thomas's Hetzner server, which is run from [sitekeeper](https://github.com/thomassidor/sitekeeper) (private). sitekeeper holds the server setup, DNS and the site's Caddy config (`sites/barleybay.net/site.yaml`: the `www` redirect, caching and headers); this repo only builds the game and hands `dist/` to sitekeeper's `hostctl deploy`.
 
-**Setting up a server (once).** In the Hetzner console, create a server: Ubuntu 24.04 or newer (the live one runs 26.04), a small shared plan (CX23 or similar) in Falkenstein, Nuremberg or Helsinki, your SSH public key, and the contents of `deploy/cloud-init.yaml` pasted under *Cloud config*. After a few minutes `https://<ip-with-dashes>.sslip.io/` shows a placeholder. The server allows only SSH (keys only) and the web ports, applies security updates by itself, and has a `deploy` user that owns `/srv/homefield` and may only reload Caddy. Admin work is done as root over SSH.
-
-**Deploying.** Put `DEPLOY_HOST=<the server's IP>` in `.env`, then `npm run deploy`. It builds with your `.env` (the Dataforsyningen token and Aptabase key go into the bundle), streams `dist/` to `/srv/homefield/releases/<time>`, uploads `deploy/Caddyfile`, switches the `current` link in one step and reloads Caddy. The last five releases are kept, and `npm run deploy -- --rollback` switches back one. `--no-build` uploads the `dist/` that is already there.
-
-**A domain.** Point the domain's A record at the server, set `DEPLOY_SITE=<the domain>` (the game's is `barleybay.net`) in `.env` and deploy again; Caddy gets the certificate itself. To send other addresses to it, point them at the server too and list them in `DEPLOY_REDIRECT` (`DEPLOY_REDIRECT=www.barleybay.net`); each gets its own certificate and a permanent redirect to the same path on the site. Restrict the Dataforsyningen token to the address players use.
+**Deploying.** Check out sitekeeper next to this repo (`../sitekeeper`, with its `.env`), or set `SITEKEEPER=<path to it>` in `.env`, or run `npm link` in sitekeeper so `hostctl` is on PATH. Then `npm run deploy`. It builds with your `.env` (the Dataforsyningen token and Aptabase key go into the bundle) and runs `hostctl deploy barleybay.net --dir dist`, which uploads only the changed files as a new release, checks every file on the server and switches to it in one step. The last three releases are kept, and `npm run deploy -- --rollback` switches back one. `--no-build` uploads the `dist/` that is already there. Restrict the Dataforsyningen token to the address players use.
 
 **Releasing, step by step.**
 1. **What's new.** Add an entry at the top of `CHANGELOG` in `src/app/changelog.ts`, dated today, with a few brief bullets (one line each, in the game's calm farming words) on what a player will notice since the last release. `git log <commit>..HEAD`, with the commit from `src/save/released.json`, lists what changed. Fold small things together and leave out what players can't see. The About page shows it, and the newest date is the version analytics report.
 2. `npm run check`, commit, then `npm run deploy`. It refuses if `src/` changed since the last release but the changelog didn't (pass `--no-news` for a release with nothing a player would notice), and warns if the newest entry isn't dated today or the working tree has uncommitted changes.
 3. **Commit `src/save/released.json`**, which the deploy rewrote with the save version and the commit that went live (see [Change the save format](#change-the-save-format)).
 
-**Caching.** `deploy/Caddyfile` marks Vite's hashed `/assets/*` as cacheable for a year and everything else (the page, the region data) as `no-cache`, so browsers check back and get a 304 when nothing changed.
+**Caching.** sitekeeper's `sites/barleybay.net/site.yaml` marks Vite's hashed `/assets/*` as cacheable for a year and everything else (the page, the region data) as `no-cache`, so browsers check back and get a 304 when nothing changed.
 
 ## Recipes
 
