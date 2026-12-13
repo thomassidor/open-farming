@@ -4,12 +4,64 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Barley Bay</title>
+    <meta name="description" content="Barley Bay is a calm, free farming game on real Danish fields, played in the browser over aerial imagery: plough, sow and harvest, keep animals, and grow your farm one hectare at a time." />
+    <link rel="canonical" href="https://barleybay.net/" />
     <link rel="icon" type="image/svg+xml" href="/src/assets/logo.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Barley Bay" />
+    <meta property="og:title" content="Barley Bay: a calm farming game on real Danish fields" />
+    <meta property="og:description" content="Pick a real field in Denmark, plough, sow and harvest, keep animals and grow your farm. Free, in the browser." />
+    <meta property="og:url" content="https://barleybay.net/" />
+    <meta property="og:image" content="https://barleybay.net/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Barley Bay: farm fields seen from the air, with the game's start screen" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- A data block, not a script: the CSP (script-src 'self') doesn't run it, and search engines read it. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Barley Bay",
+        "url": "https://barleybay.net/",
+        "description": "A calm, Sim Farm–style farming game on real Danish fields, shown over aerial imagery. Pick a real field, fence it in, plough and sow a dozen crops, keep cattle, sheep, pigs, hens, goats and bees, sell at the market or on contract, and race neighbouring farms to a net worth.",
+        "image": "https://barleybay.net/og-image.jpg",
+        "genre": ["Simulation", "Farming"],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "author": { "@type": "Person", "name": "Thomas René Sidor", "url": "https://thomassidor.com/" }
+      }
+    </script>
     <!-- eventkeeper (Thomas's own analytics): sitekeeper proxies /_ek/* on barleybay.net to it. -->
     <script defer src="/_ek/script.js" data-outbound data-downloads></script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- What the page says before the game mounts (and to search engines): React replaces it with the
+         start screen, so it is styled like the start screen's sheet to avoid a flash. -->
+    <div id="root">
+      <div class="start-shade">
+        <main class="start-sheet">
+          <header class="start-brand">
+            <img class="start-art" src="/src/assets/logo.svg" alt="" />
+            <div>
+              <h1>Barley Bay</h1>
+              <p>A calm farming game on real Danish fields</p>
+            </div>
+          </header>
+          <p class="start-lead">Pick a real field around a Danish village, seen from the air, fence it in, plough, sow and harvest a dozen crops, keep cows, sheep, pigs, hens, goats and bees, and grow your farm one hectare at a time.</p>
+          <p class="start-lead">Free, in your browser, with nothing to install. Your farm is saved on your own device.</p>
+          <footer class="start-foot">
+            <span class="start-wait">Loading the game…</span>
+            <span class="start-links"><a class="link-btn" href="https://thomassidor.com/">by Thomas René Sidor</a></span>
+          </footer>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
