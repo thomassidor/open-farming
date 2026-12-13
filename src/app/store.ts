@@ -11,7 +11,6 @@ import { SPEEDS } from '../host/protocol';
 import { NODE_IDS } from '../sim/progress';
 import type { MapPick, MapView } from '../map/MapView';
 import type { EntryRef } from './encyclopedia';
-import { setPlaying, track, trackCommand } from './analytics';
 
 /** Game hours per real second for each speed setting (the host's clock runs at these). */
 export { SPEEDS };
@@ -358,7 +357,6 @@ export const useStore = create<Store>((set, get) => ({
     // The change arrived before the answer: show it at once.
     set((s) => ({ game: host.game, rev: s.rev + 1 }));
     if (caughtUp) get().markDiarySeen(entryKey(host.game?.farms[me]?.log.at(-1)));
-    trackCommand(cmd);
     return true;
   },
   async debug(fn, arg) {
@@ -392,7 +390,6 @@ export const useStore = create<Store>((set, get) => ({
     if (get().diarySeen !== key) set({ diarySeen: key });
   },
   celebrate({ levels = [], nodes = [] }) {
-    for (const level of levels) track('level_reached', { level });
     const cur = get().celebration;
     set({
       celebration: cur ? { ...cur, levels: [...cur.levels, ...levels], nodes: [...cur.nodes, ...nodes] } : { levels, nodes, resume: get().speed },
@@ -406,7 +403,6 @@ export const useStore = create<Store>((set, get) => ({
   },
   setPanel(p) {
     const open = get().panel === p ? null : p;
-    if (open) track('panel_opened', { panel: open });
     set({ panel: open });
   },
   openEncyclopedia: (entry) => set((s) => ({ panel: 'encyclopedia', encyclopediaEntry: entry ?? s.encyclopediaEntry })),
@@ -482,8 +478,6 @@ export const useStore = create<Store>((set, get) => ({
     if (!host || !region) return;
     set({ ...FRESH_UI, me: PLAYER });
     await host.open({ newGame: { regionId: region.id, seed: Date.now() % 2 ** 31, difficulty } });
-    track('game_started', { region: region.id, difficulty });
-    setPlaying(true);
     set((s) => ({ rev: s.rev + 1 }));
   },
   async openGame(g) {
@@ -491,8 +485,6 @@ export const useStore = create<Store>((set, get) => ({
     const regionId = g.world.regionId;
     // Keep playing the same farm if the game has it; otherwise the first player's.
     const me = g.farms[st.me] ? st.me : PLAYER;
-    track('game_loaded', { region: regionId });
-    setPlaying(true);
     // Only while the loaded map is the chosen place: just after switching place the old region and host linger until App swaps them.
     if (regionId === st.region?.id && st.region.id === st.regionId && st.host) {
       set({ ...FRESH_UI, me });
@@ -512,7 +504,6 @@ export const useStore = create<Store>((set, get) => ({
   closeGame() {
     const st = get();
     set({ ...FRESH_UI, rev: st.rev + 1 });
-    setPlaying(false);
     // The host's copy goes at once (`game` becomes null through the update).
     void st.host?.close().catch(() => {});
     st.map?.setSelected(null);
