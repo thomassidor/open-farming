@@ -6,6 +6,8 @@ export interface ImageryProvider {
   id: string;
   name: string;
   attribution: string;
+  /** Where the credit links to: the data owner's page for the imagery. */
+  attributionUrl?: string;
   /** Tile URL templates with {z}/{x}/{y}; `{token}` is replaced with the provider token. */
   tiles: string[];
   tileSize: number;
@@ -19,7 +21,9 @@ export const PROVIDERS: ImageryProvider[] = [
   {
     id: 'dataforsyningen-orto',
     name: 'Danish orthophoto (Dataforsyningen)',
-    attribution: 'Orthophoto © SDFI / Dataforsyningen',
+    // Dataforsyningen's terms (CC BY 4.0): name the owner, say CC BY, link to the data.
+    attribution: 'Orthophoto © Klimadatastyrelsen, CC BY 4.0, via Dataforsyningen',
+    attributionUrl: 'https://dataforsyningen.dk/',
     tiles: [
       'https://api.dataforsyningen.dk/orto_foraar_webm_DAF?service=WMTS&request=GetTile&version=1.0.0' +
         '&layer=orto_foraar_webm&style=default&format=image/jpeg&tilematrixset=DFD_GoogleMapsCompatible' +
@@ -39,6 +43,11 @@ export const PROVIDERS: ImageryProvider[] = [
     maxZoom: 19,
   },
 ];
+
+/** The provider's credit as MapLibre attribution HTML: a link when it has one. */
+export function attributionHtml(p: ImageryProvider): string {
+  return p.attributionUrl ? `<a href="${p.attributionUrl}" target="_blank" rel="noopener">${p.attribution}</a>` : p.attribution;
+}
 
 const LS_PROVIDER = 'of.imagery.provider';
 const lsToken = (id: string) => `of.imagery.token.${id}`;
