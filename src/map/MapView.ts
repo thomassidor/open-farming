@@ -15,7 +15,7 @@ import { numericId, type Region } from '../geo/region';
 import { buildingDensity } from '../geo/density';
 import { MAP_PIXEL_RATIO, directedPattern, mapImagesReady, patternDir, patternId, signAsset, type MapImage } from '../assets';
 import type { FieldSignKind } from '../sim/advice';
-import { tileUrls, type ImageryProvider } from './imagery/providers';
+import { attributionHtml, tileUrls, type ImageryProvider } from './imagery/providers';
 import { Traffic } from './traffic';
 import { Boats } from './boats';
 import { Fish } from './fish';
@@ -225,7 +225,7 @@ export class MapView {
       tiles: tileUrls(p),
       tileSize: p.tileSize,
       maxzoom: p.maxZoom,
-      attribution: p.attribution,
+      attribution: attributionHtml(p),
     });
     const first = m.getStyle().layers.find((l) => l.id !== 'bg')?.id;
     m.addLayer({ id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-fade-duration': 150 } }, first);
