@@ -2,7 +2,7 @@
 // away. The place's fields, roads and game host load only once they are needed (`MapView`).
 import * as maplibregl from 'maplibre-gl';
 import type { RegionDef } from '../geo/regions';
-import { tileUrls, type ImageryProvider } from './imagery/providers';
+import { attributionHtml, tileUrls, type ImageryProvider } from './imagery/providers';
 
 /** A still view of a place's imagery, with no game data. Call `destroy()` to remove it. */
 export class TitleMap {
@@ -18,7 +18,7 @@ export class TitleMap {
       style: {
         version: 8,
         sources: {
-          imagery: { type: 'raster', tiles: tileUrls(provider), tileSize: provider.tileSize, maxzoom: provider.maxZoom, attribution: provider.attribution },
+          imagery: { type: 'raster', tiles: tileUrls(provider), tileSize: provider.tileSize, maxzoom: provider.maxZoom, attribution: attributionHtml(provider) },
         },
         layers: [
           { id: 'bg', type: 'background', paint: { 'background-color': '#3d4a35' } },

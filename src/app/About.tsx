@@ -51,7 +51,18 @@ export function About() {
       <h3>Thanks to</h3>
       <p className="muted small">
         Fields © Landbrugsstyrelsen (Marker 2026) · Roads and buildings © OpenStreetMap contributors
-        {PROVIDERS.map((p) => ` · ${p.attribution}`).join('')}
+        {PROVIDERS.map((p) => (
+          <span key={p.id}>
+            {' · '}
+            {p.attributionUrl ? (
+              <a href={p.attributionUrl} target="_blank" rel="noopener">
+                {p.attribution}
+              </a>
+            ) : (
+              p.attribution
+            )}
+          </span>
+        ))}
       </p>
     </div>
   );
