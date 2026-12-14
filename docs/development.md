@@ -118,6 +118,8 @@ It times the start (page to store, new game to the map's set-up), then opens a m
 3. `npm run build` for larger changes.
 
 ## Deploying
+This section is for the maintainer: `npm run deploy` needs access to the server. To host your own copy, `npm run build` and serve `dist/` from any static host (give it your own `VITE_DATAFORSYNINGEN_TOKEN`, restricted to your address, or players get Esri imagery until they enter one).
+
 The game is served at https://barleybay.net/ by Caddy on Thomas's Hetzner server, which is run from [sitekeeper](https://github.com/thomassidor/sitekeeper) (private). sitekeeper holds the server setup, DNS and the site's Caddy config (`sites/barleybay.net/site.yaml`: the `www` redirect, caching and headers); this repo only builds the game and hands `dist/` to sitekeeper's `hostctl deploy`.
 
 **Deploying.** Check out sitekeeper next to this repo (`../sitekeeper`, with its `.env`), or set `SITEKEEPER=<path to it>` in `.env`, or run `npm link` in sitekeeper so `hostctl` is on PATH. Then `npm run deploy`. It builds with your `.env` (the Dataforsyningen token goes into the bundle; without it players must enter their own) and runs `hostctl deploy barleybay.net --dir dist`, which uploads only the changed files as a new release, checks every file on the server and switches to it in one step. The last three releases are kept, and `npm run deploy -- --rollback` switches back one. `--no-build` uploads the `dist/` that is already there. Restrict the Dataforsyningen token to the address players use.
