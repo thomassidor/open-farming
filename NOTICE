@@ -1,0 +1,14 @@
+Barley Bay: data and imagery
+
+The MIT licence in LICENSE covers the code. The baked region data in
+public/data/regions/ is not covered by it:
+
+- Roads, buildings, water, woods and coastline are © OpenStreetMap
+  contributors and available under the Open Database License (ODbL) 1.0,
+  https://opendatacommons.org/licenses/odbl/1-0/. The region files are
+  derived databases and are shared under the same licence.
+- Field polygons and declared crops come from Landbrugsstyrelsen ("Marker"),
+  published as Danish open data; credit Landbrugsstyrelsen when reusing them.
+
+Aerial imagery is not part of this repository; it is loaded at runtime from
+its providers under their own terms.
