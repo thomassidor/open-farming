@@ -59,3 +59,9 @@ Click a field · Space pauses · 1–4 set the speed · R / Shift+R rotate a bui
 | `src/app/` | React UI (HUD, field panel, dock panels), Zustand store and the game loop |
 | `src/save/` | IndexedDB saves, autosave, JSON export and import |
 | `scripts/fetch-region.ts` | Bakes the region data |
+
+## Contributing
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Releases to <https://barleybay.net/> are made by the maintainer (`npm run deploy` needs access to the server); `npm run build` gives a static site you can host anywhere.
+
+## Licence
+The code is under the [MIT licence](LICENSE). The baked region data in `public/data/regions/` is not: roads, buildings, water and woods are © OpenStreetMap contributors under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), and the fields come from Landbrugsstyrelsen's open data. Aerial imagery is loaded at runtime under each provider's own terms. See [LICENSE](LICENSE) and [docs/data.md](docs/data.md#sources).
