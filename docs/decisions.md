@@ -173,4 +173,4 @@ Short records of choices that shape the code, newest last, so they aren't argued
 
 ## 2026-12 · barleybay.net ships without a Dataforsyningen token
 **Decision.** Production builds have no `VITE_DATAFORSYNINGEN_TOKEN`, and never have. Players see Esri imagery until they enter their own Dataforsyningen token in the game. `npm run deploy` warns that the token is empty; that is expected.
-**Why.** A token in the build is in the bundle for anyone to read and use against its quota. Entering one's own keeps that off the maintainer's account. Self-hosted copies can still build with one.
+**Why.** It is how the live game has always run; recorded so the deploy's warning isn't taken for a mistake. A token in `.env` would be built into the bundle, readable by anyone, so self-hosted copies that add one should restrict it to their address.
