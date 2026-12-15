@@ -11,6 +11,7 @@ import { SPEEDS } from '../host/protocol';
 import { NODE_IDS } from '../sim/progress';
 import type { MapPick, MapView } from '../map/MapView';
 import type { EntryRef } from './encyclopedia';
+import { track, trackCommand } from './analytics';
 
 /** Game hours per real second for each speed setting (the host's clock runs at these). */
 export { SPEEDS };
@@ -357,6 +358,7 @@ export const useStore = create<Store>((set, get) => ({
     // The change arrived before the answer: show it at once.
     set((s) => ({ game: host.game, rev: s.rev + 1 }));
     if (caughtUp) get().markDiarySeen(entryKey(host.game?.farms[me]?.log.at(-1)));
+    trackCommand(cmd);
     return true;
   },
   async debug(fn, arg) {
@@ -390,6 +392,7 @@ export const useStore = create<Store>((set, get) => ({
     if (get().diarySeen !== key) set({ diarySeen: key });
   },
   celebrate({ levels = [], nodes = [] }) {
+    for (const level of levels) track('Level reached', { level });
     const cur = get().celebration;
     set({
       celebration: cur ? { ...cur, levels: [...cur.levels, ...levels], nodes: [...cur.nodes, ...nodes] } : { levels, nodes, resume: get().speed },
@@ -403,6 +406,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   setPanel(p) {
     const open = get().panel === p ? null : p;
+    if (open) track('Panel opened', { panel: open });
     set({ panel: open });
   },
   openEncyclopedia: (entry) => set((s) => ({ panel: 'encyclopedia', encyclopediaEntry: entry ?? s.encyclopediaEntry })),
@@ -478,6 +482,7 @@ export const useStore = create<Store>((set, get) => ({
     if (!host || !region) return;
     set({ ...FRESH_UI, me: PLAYER });
     await host.open({ newGame: { regionId: region.id, seed: Date.now() % 2 ** 31, difficulty } });
+    track('Game started', { village: region.id, difficulty });
     set((s) => ({ rev: s.rev + 1 }));
   },
   async openGame(g) {
@@ -492,6 +497,7 @@ export const useStore = create<Store>((set, get) => ({
       st.map?.setPlacement(null);
       st.map?.setHivePlacement(null);
       await st.host.open({ state: g });
+      track('Game loaded', { village: regionId }); // here, not above: a save from another place comes through twice
       set((s) => ({ rev: s.rev + 1 }));
       const home = g.farms[me].homeFieldId;
       if (home) st.map?.flyToField(home);
