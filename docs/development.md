@@ -110,7 +110,7 @@ It times the start (page to store, new game to the map's set-up), then opens a m
   - `src/host`: no imports from React, MapLibre, idb-keyval, zustand, `app/`, `map/`, `assets/` or `save/`. `host/core.ts` and `host/protocol.ts` also use no browser globals (`window`, `self`, `fetch`, `performance`, …), import nothing from `geo/` and know no transport, so the core runs in a page, a worker or Node.
   - `src/assets`: no imports from `app/` or `map/`.
 - ESLint parses TypeScript with Babel (`@babel/eslint-parser`), and import cycles are found with dpdm (`npm run cycles`). typescript-eslint and madge need TypeScript's JS API, which TypeScript 7 doesn't ship; switch to them once they support it if type-aware rules are wanted.
-- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request, on Node 22: `npm ci`, `tsc --noEmit`, lint, tests, the cycle check and the build.
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`, on Node 24 (a branch without a pull request isn't tested until one is opened): `npm ci`, `tsc --noEmit`, lint, tests, the cycle check and the build.
 
 ### Before you finish a change
 1. `npm run check` passes (type check, lint, tests and cycles).
